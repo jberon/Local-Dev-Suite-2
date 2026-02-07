@@ -21,6 +21,7 @@ import {
   MessageSquare,
   Trash2,
   ExternalLink,
+  GitBranch,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +49,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DocumentationPage } from "@/components/documentation-page";
+import { GitPublishingPanel } from "@/components/git-publishing-panel";
 import type { Project } from "@shared/schema";
 
 type ProjectListItem = Pick<Project, "id" | "name" | "updatedAt"> & { messageCount?: number } & Record<string, any>;
@@ -220,6 +222,16 @@ export function HomeScreen({
                       <span>Settings</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={activeNav === "GitPublishing"}
+                      onClick={() => setActiveNav("GitPublishing")}
+                      data-testid="nav-git-publishing"
+                    >
+                      <GitBranch className="h-4 w-4" />
+                      <span>Git Publishing</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -327,6 +339,11 @@ export function HomeScreen({
             </div>
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
+          ) : activeNav === "GitPublishing" ? (
+            <GitPublishingPanel
+              onBack={() => setActiveNav("Home")}
+              projects={projects.map(p => ({ id: p.id, name: p.name }))}
+            />
           ) : (
             <div className="flex flex-col items-center pt-12 pb-16 px-4 min-h-full relative">
               <div className="absolute top-3 right-3">

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, memo } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Send, User, Sparkles, FileCode, Loader2, Mic, MicOff, Paperclip, Image, Puzzle, ArrowUp } from "lucide-react";
 import type { Message, DataModel, MessageAttachment, DreamTeamDiscussion, DreamTeamSettings as DreamTeamSettingsType } from "@shared/schema";
@@ -133,6 +134,40 @@ const FormattedMessageContent = memo(function FormattedMessageContent({ content 
 
   return <>{elements}</>;
 });
+
+const SUGGESTION_CHIPS = [
+  "Make it responsive",
+  "Add dark mode toggle",
+  "Improve the styling",
+  "Add form validation",
+  "Add loading states",
+  "Make it mobile-friendly",
+  "Add error handling",
+  "Improve accessibility",
+];
+
+function SuggestionChips({ onSend }: { onSend: (content: string) => void }) {
+  const chips = useMemo(() => {
+    const shuffled = [...SUGGESTION_CHIPS].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 4);
+  }, []);
+
+  return (
+    <div className="pl-9 flex flex-wrap gap-1.5 mt-2" data-testid="suggestion-chips">
+      {chips.map((chip) => (
+        <Badge
+          key={chip}
+          variant="outline"
+          className="cursor-pointer text-xs font-normal"
+          onClick={() => onSend(chip)}
+          data-testid={`chip-${chip.toLowerCase().replace(/\s+/g, '-')}`}
+        >
+          {chip}
+        </Badge>
+      ))}
+    </div>
+  );
+}
 
 function getStatusFromPhase(phase: string | null | undefined): StatusType {
   if (!phase) return "thinking";
@@ -296,6 +331,9 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
                       <div className="pl-9 space-y-2" data-testid={`text-assistant-message-${message.id}`}>
                         <FormattedMessageContent content={message.content} />
                       </div>
+                    )}
+                    {index === messages.length - 1 && !isLoading && message.content && (
+                      <SuggestionChips onSend={onSendMessage} />
                     )}
                   </div>
                 )}

@@ -29,6 +29,7 @@ import { GenerationProvider, useGeneration } from "@/contexts/generation-context
 import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileToolsPanel } from "@/components/mobile-tools-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useSwipeGesture } from "@/hooks/use-swipe";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -140,6 +141,23 @@ function HomeInner() {
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
+  const [previewReady, setPreviewReady] = useState(false);
+  const TAB_ORDER: MobileTab[] = ["chat", "preview", "team", "tools"];
+  const handleMobileTabChange = useCallback((tab: MobileTab) => {
+    setMobileTab(tab);
+    if (tab === "preview") setPreviewReady(false);
+  }, []);
+  const swipeHandlers = useSwipeGesture({
+    onSwipeLeft: () => {
+      const idx = TAB_ORDER.indexOf(mobileTab);
+      if (idx < TAB_ORDER.length - 1) handleMobileTabChange(TAB_ORDER[idx + 1]);
+    },
+    onSwipeRight: () => {
+      const idx = TAB_ORDER.indexOf(mobileTab);
+      if (idx > 0) handleMobileTabChange(TAB_ORDER[idx - 1]);
+    },
+    threshold: 80,
+  });
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const {
     isGenerating, setIsGenerating,
@@ -267,7 +285,7 @@ function HomeInner() {
         const discussion = await response.json();
         setActiveDiscussion(discussion);
         if (isMobile) {
-          setMobileTab("team");
+          handleMobileTabChange("team");
         } else {
           setCenterTab("team");
         }
@@ -540,6 +558,10 @@ function HomeInner() {
                   if (data.success) {
                     setShowCelebration(true);
                     setPanel('showQuickUndo', true);
+                    if (isMobile) {
+                      setPreviewReady(true);
+                      handleMobileTabChange("preview");
+                    }
                     toast({
                       title: "AI Dream Team Complete!",
                       description: "Your app was built by the planning & building models working together.",
@@ -666,6 +688,10 @@ function HomeInner() {
                   if (data.success) {
                     setShowCelebration(true);
                     setPanel('showQuickUndo', true);
+                    if (isMobile) {
+                      setPreviewReady(true);
+                      handleMobileTabChange("preview");
+                    }
                     toast({
                       title: "Production Build Complete!",
                       description: `Quality Score: ${qualityScore}/100. ${data.files?.length || 0} files generated with tests.`,
@@ -770,6 +796,10 @@ function HomeInner() {
           
           setShowCelebration(true);
           setPanel('showQuickUndo', true);
+          if (isMobile) {
+            setPreviewReady(true);
+            handleMobileTabChange("preview");
+          }
           toast({
             title: "Full-Stack Project Generated!",
             description: "Check the Files tab to view and download your project.",
@@ -1131,6 +1161,10 @@ function HomeInner() {
                 await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
                 setShowCelebration(true);
                 setPanel('showQuickUndo', true);
+                if (isMobile) {
+                  setPreviewReady(true);
+                  handleMobileTabChange("preview");
+                }
                 toast({
                   title: "Build Complete!",
                   description: "Your app has been generated successfully.",
@@ -1660,7 +1694,7 @@ function HomeInner() {
           isMobile
         />
 
-        <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))" }} {...swipeHandlers}>
           {mobileTab === "chat" && (
             <div className="flex flex-col h-full" data-testid="mobile-chat-view">
               {lastError && !isGenerating && (
@@ -1765,7 +1799,7 @@ function HomeInner() {
                   isModeDisabled={isGenerating || isPlanning || isBuilding}
                   completedDiscussions={discussionHistory}
                   dreamTeamSettings={dreamTeamSettings}
-                  onViewTeamDiscussion={() => setMobileTab("team")}
+                  onViewTeamDiscussion={() => handleMobileTabChange("team")}
                   isBuilding={isBuilding}
                 />
               </div>
@@ -1862,10 +1896,11 @@ function HomeInner() {
 
         <MobileTabBar
           activeTab={mobileTab}
-          onTabChange={setMobileTab}
+          onTabChange={handleMobileTabChange}
           hasCode={!!displayCode}
           isGenerating={isGenerating}
           hasActiveDiscussion={!!activeDiscussion}
+          previewReady={previewReady && mobileTab !== "preview"}
         />
 
         <Sheet open={showFileExplorer} onOpenChange={(v) => setPanel('showFileExplorer', v)}>

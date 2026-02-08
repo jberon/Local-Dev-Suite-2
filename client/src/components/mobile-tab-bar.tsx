@@ -9,9 +9,10 @@ interface MobileTabBarProps {
   hasCode: boolean;
   isGenerating: boolean;
   hasActiveDiscussion?: boolean;
+  previewReady?: boolean;
 }
 
-export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, hasActiveDiscussion }: MobileTabBarProps) {
+export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, hasActiveDiscussion, previewReady }: MobileTabBarProps) {
   const tabs: { id: MobileTab; label: string; icon: typeof MessageSquare }[] = [
     { id: "chat", label: "Chat", icon: MessageSquare },
     { id: "preview", label: "Preview", icon: Eye },
@@ -29,6 +30,7 @@ export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, ha
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const Icon = tab.icon;
+          const isPreviewPulse = tab.id === "preview" && previewReady && !isActive;
           return (
             <button
               key={tab.id}
@@ -37,16 +39,25 @@ export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, ha
                 "flex-1 flex flex-col items-center justify-center gap-1 transition-colors relative",
                 isActive
                   ? "text-primary"
-                  : "text-muted-foreground"
+                  : isPreviewPulse
+                    ? "text-emerald-500"
+                    : "text-muted-foreground"
               )}
               data-testid={`mobile-tab-${tab.id}`}
             >
               {isActive && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 rounded-full bg-primary" />
               )}
+              {isPreviewPulse && (
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 rounded-full bg-emerald-500 animate-pulse" />
+              )}
               <div className="relative">
-                <Icon className={cn("h-5 w-5", isActive && "stroke-[2.5px]")} />
-                {tab.id === "preview" && hasCode && (
+                <Icon className={cn(
+                  "h-5 w-5",
+                  isActive && "stroke-[2.5px]",
+                  isPreviewPulse && "animate-pulse stroke-[2.5px]"
+                )} />
+                {tab.id === "preview" && hasCode && !isPreviewPulse && (
                   <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-background" />
                 )}
                 {tab.id === "chat" && isGenerating && (
@@ -58,8 +69,9 @@ export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, ha
               </div>
               <span className={cn(
                 "text-[11px] leading-none",
-                isActive ? "font-semibold" : "font-medium"
-              )}>{tab.label}</span>
+                isActive ? "font-semibold" : "font-medium",
+                isPreviewPulse && "font-semibold text-emerald-500"
+              )}>{isPreviewPulse ? "Ready!" : tab.label}</span>
             </button>
           );
         })}

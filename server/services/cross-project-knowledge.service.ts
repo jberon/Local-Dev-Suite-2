@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 type PatternCategory = 'component' | 'api' | 'state-management' | 'form' | 'auth' | 'data-fetching' | 'layout' | 'utility' | 'hook' | 'middleware';
 
@@ -516,4 +517,4 @@ class CrossProjectKnowledgeService extends BaseService {
   }
 }
 
-export const crossProjectKnowledgeService = CrossProjectKnowledgeService.getInstance();
+export const crossProjectKnowledgeService = lazyService(() => CrossProjectKnowledgeService.getInstance());

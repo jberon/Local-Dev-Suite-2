@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface DecompositionStrategy {
   id: string;
@@ -408,4 +409,4 @@ class AdaptiveDecompositionService extends BaseService {
   }
 }
 
-export const adaptiveDecompositionService = AdaptiveDecompositionService.getInstance();
+export const adaptiveDecompositionService = lazyService(() => AdaptiveDecompositionService.getInstance());

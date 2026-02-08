@@ -1074,7 +1074,7 @@ export function PreviewPanel({
     }
   }, [localCode, generateAndRunTests]);
 
-  const { result: envResult, detect: detectEnv, dismiss: dismissEnv, hasEnvVars } = useEnvDetection(projectId);
+  const { result: envResult, detect: detectEnv, dismiss: dismissEnv, hasEnvVars } = useEnvDetection(projectId ?? "");
 
   useEffect(() => {
     setShowFeedback(true);
@@ -1346,17 +1346,21 @@ export function PreviewPanel({
       let processed = rawCode;
       processed = processed.replace(/^\s*import\s+.*from\s+['"][^'"]+['"];?\s*$/gm, '');
       processed = processed.replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '');
+      processed = processed.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*require\s*\([^)]+\)\s*;?\s*$/gm, '');
       processed = processed.replace(/^\s*export\s+default\s+(\w+);?\s*$/gm, '');
       processed = processed.replace(/^\s*export\s+default\s+function\s+/gm, 'function ');
       processed = processed.replace(/^\s*export\s+default\s+class\s+/gm, 'class ');
       processed = processed.replace(/^\s*export\s+(?:const|function|class|let|var)\s+/gm, (match) => match.replace('export ', ''));
       
-      if (!processed.match(/ReactDOM\s*\.\s*(?:render|createRoot)/)) {
-        const appMatch = processed.match(/(?:function|const)\s+([A-Z][a-zA-Z0-9]*)\b/);
-        const componentName = appMatch ? appMatch[1] : null;
-        if (componentName) {
-          processed += `\n\nconst root = ReactDOM.createRoot(document.getElementById('root'));\nroot.render(React.createElement(${componentName}));`;
-        }
+      processed = processed.replace(/^\s*(?:const|let|var)\s+\w+\s*=\s*ReactDOM\s*\.\s*createRoot\s*\([^)]*\)\s*;?\s*$/gm, '');
+      processed = processed.replace(/^\s*\w+\s*\.\s*render\s*\(\s*<[^>]+\/?\s*>\s*\)\s*;?\s*$/gm, '');
+      processed = processed.replace(/ReactDOM\s*\.\s*createRoot\s*\([^)]*\)\s*\.\s*render\s*\([^)]*\)\s*;?/g, '');
+      processed = processed.replace(/ReactDOM\s*\.\s*render\s*\([^)]*\)\s*;?/g, '');
+      
+      const appMatch = processed.match(/(?:function|const)\s+([A-Z][a-zA-Z0-9]*)\b/);
+      const componentName = appMatch ? appMatch[1] : null;
+      if (componentName) {
+        processed += `\n\nconst root = ReactDOM.createRoot(document.getElementById('root'));\nroot.render(React.createElement(${componentName}));`;
       }
       
       return processed;
@@ -1365,7 +1369,7 @@ export function PreviewPanel({
     const previewCode = processCodeForPreview(localCode);
     
     const wrappedCode = `
-const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext, Fragment } = React;
+const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext, Fragment, memo, forwardRef, useId, lazy, Suspense, useLayoutEffect, useTransition, useDeferredValue } = React;
 
 try {
 ${previewCode}

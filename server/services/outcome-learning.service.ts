@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface GenerationOutcome {
   id: string;
@@ -351,4 +352,4 @@ class OutcomeLearningService extends BaseService {
   }
 }
 
-export const outcomeLearningService = OutcomeLearningService.getInstance();
+export const outcomeLearningService = lazyService(() => OutcomeLearningService.getInstance());

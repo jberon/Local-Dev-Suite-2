@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -360,4 +361,4 @@ class AccessibilityCheckerService extends BaseService {
   }
 }
 
-export const accessibilityCheckerService = AccessibilityCheckerService.getInstance();
+export const accessibilityCheckerService = lazyService(() => AccessibilityCheckerService.getInstance());

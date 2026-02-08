@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface CodePattern {
   id: string;
@@ -540,4 +541,4 @@ function SearchComponent() {
   }
 }
 
-export const patternLibraryService = PatternLibraryService.getInstance();
+export const patternLibraryService = lazyService(() => PatternLibraryService.getInstance());

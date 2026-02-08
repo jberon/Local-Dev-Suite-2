@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { modelPoolManager } from "./model-pool-manager.service";
+import { lazyService } from "../lib/lazy-service";
 
 interface SpeculativeConfig {
   enabled: boolean;
@@ -788,5 +789,4 @@ class SpeculativeGenerationService extends BaseService {
   }
 }
 
-export const speculativeGenerationService =
-  SpeculativeGenerationService.getInstance();
+export const speculativeGenerationService = lazyService(() => SpeculativeGenerationService.getInstance());

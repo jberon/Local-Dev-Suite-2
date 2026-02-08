@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { getLLMConfig } from "../llm-client";
+import { lazyService } from "../lib/lazy-service";
 
 export interface EmbeddingResult {
   text: string;
@@ -398,4 +399,4 @@ class LocalEmbeddingService extends BaseService {
   }
 }
 
-export const localEmbeddingService = LocalEmbeddingService.getInstance();
+export const localEmbeddingService = lazyService(() => LocalEmbeddingService.getInstance());

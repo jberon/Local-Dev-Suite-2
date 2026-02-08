@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface Template {
   id: string;
@@ -248,4 +249,4 @@ class TemplateGalleryService extends BaseService {
   }
 }
 
-export const templateGalleryService = TemplateGalleryService.getInstance();
+export const templateGalleryService = lazyService(() => TemplateGalleryService.getInstance());

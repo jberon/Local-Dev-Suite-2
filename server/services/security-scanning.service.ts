@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -372,4 +373,4 @@ class SecurityScanningService extends BaseService {
   }
 }
 
-export const securityScanningService = SecurityScanningService.getInstance();
+export const securityScanningService = lazyService(() => SecurityScanningService.getInstance());

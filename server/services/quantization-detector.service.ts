@@ -1,6 +1,7 @@
 import { logger } from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { checkConnection, getLLMConfig } from "../llm-client";
+import { lazyService } from "../lib/lazy-service";
 
 export type QuantizationLevel = 
   | "f16"    // Full 16-bit floating point
@@ -430,4 +431,4 @@ class QuantizationDetectorService extends BaseService {
   }
 }
 
-export const quantizationDetectorService = QuantizationDetectorService.getInstance();
+export const quantizationDetectorService = lazyService(() => QuantizationDetectorService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -427,4 +428,4 @@ class ApiContractValidationService extends BaseService {
   }
 }
 
-export const apiContractValidationService = ApiContractValidationService.getInstance();
+export const apiContractValidationService = lazyService(() => ApiContractValidationService.getInstance());

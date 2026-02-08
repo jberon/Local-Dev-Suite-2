@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { generateCompletion, streamCompletion, createLLMClient, getLLMConfig } from "../llm-client";
 import { localModelOptimizerService, ModelFamily } from "./local-model-optimizer.service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface SpeculativeConfig {
   draftModel: string;
@@ -582,4 +583,4 @@ IMPORTANT: Output ONLY the final code. Do not explain changes.`
   }
 }
 
-export const speculativeDecodingService = SpeculativeDecodingService.getInstance();
+export const speculativeDecodingService = lazyService(() => SpeculativeDecodingService.getInstance());

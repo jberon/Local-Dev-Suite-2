@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -466,4 +467,4 @@ class ImportOptimizerService extends BaseService {
   }
 }
 
-export const importOptimizerService = ImportOptimizerService.getInstance();
+export const importOptimizerService = lazyService(() => ImportOptimizerService.getInstance());

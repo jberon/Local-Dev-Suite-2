@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ElementMapping {
   id: string;
@@ -721,4 +722,4 @@ class VisualEditorService extends BaseService {
   }
 }
 
-export const visualEditorService = VisualEditorService.getInstance();
+export const visualEditorService = lazyService(() => VisualEditorService.getInstance());

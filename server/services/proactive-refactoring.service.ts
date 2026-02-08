@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ComplexityMetrics {
   cyclomaticComplexity: number;
@@ -451,4 +452,4 @@ class ProactiveRefactoringService extends BaseService {
   }
 }
 
-export const proactiveRefactoringService = ProactiveRefactoringService.getInstance();
+export const proactiveRefactoringService = lazyService(() => ProactiveRefactoringService.getInstance());

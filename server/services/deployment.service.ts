@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export type DeploymentPlatform = "vercel" | "netlify" | "railway" | "render" | "replit";
 
@@ -625,4 +626,4 @@ For more details, see the [${platformConfig.name} documentation](${platformConfi
   }
 }
 
-export const deploymentService = DeploymentService.getInstance();
+export const deploymentService = lazyService(() => DeploymentService.getInstance());

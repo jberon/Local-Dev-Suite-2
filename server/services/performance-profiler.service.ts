@@ -2,6 +2,7 @@ import logger from "../lib/logger";
 import { EventEmitter } from "events";
 import { ManagedMap } from "../lib/base-service";
 import { serviceRegistry } from "../lib/service-registry";
+import { lazyService } from "../lib/lazy-service";
 
 interface PerformanceMetric {
   id: string;
@@ -402,4 +403,4 @@ class PerformanceProfilerService extends EventEmitter {
   }
 }
 
-export const performanceProfilerService = PerformanceProfilerService.getInstance();
+export const performanceProfilerService = lazyService(() => PerformanceProfilerService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -329,4 +330,4 @@ describe('${functionName}', () => {
   }
 }
 
-export const testCoverageService = TestCoverageService.getInstance();
+export const testCoverageService = lazyService(() => TestCoverageService.getInstance());

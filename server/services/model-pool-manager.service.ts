@@ -1,6 +1,7 @@
 import { BaseService } from "../lib/base-service";
 import { llmConnectionPool } from "../lib/llm-connection-pool";
 import OpenAI from "openai";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ModelSlot {
   id: string;
@@ -447,4 +448,4 @@ class ModelPoolManagerService extends BaseService {
   }
 }
 
-export const modelPoolManager = ModelPoolManagerService.getInstance();
+export const modelPoolManager = lazyService(() => ModelPoolManagerService.getInstance());

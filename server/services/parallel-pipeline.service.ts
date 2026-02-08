@@ -5,6 +5,7 @@ import { chunkService } from "./chunk.service";
 import { generationChunks } from "@shared/schema";
 import { generateCompletion } from "../llm-client";
 import logger from "../lib/logger";
+import { lazyService } from "../lib/lazy-service";
 
 type ChunkRow = typeof generationChunks.$inferSelect;
 
@@ -441,4 +442,4 @@ class ParallelPipelineService extends BaseService {
   }
 }
 
-export const parallelPipelineService = ParallelPipelineService.getInstance();
+export const parallelPipelineService = lazyService(() => ParallelPipelineService.getInstance());

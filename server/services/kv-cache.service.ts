@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import * as crypto from "crypto";
+import { lazyService } from "../lib/lazy-service";
 
 export interface CacheEntry {
   id: string;
@@ -445,4 +446,4 @@ class KVCacheService extends BaseService {
   }
 }
 
-export const kvCacheService = KVCacheService.getInstance();
+export const kvCacheService = lazyService(() => KVCacheService.getInstance());

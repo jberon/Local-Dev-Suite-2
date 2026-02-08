@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface CodeChunk {
   id: string;
@@ -424,4 +425,4 @@ class SemanticContextService extends BaseService {
   }
 }
 
-export const semanticContextService = SemanticContextService.getInstance();
+export const semanticContextService = lazyService(() => SemanticContextService.getInstance());

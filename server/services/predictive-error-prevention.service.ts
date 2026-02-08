@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ErrorRiskPattern {
   id: string;
@@ -426,4 +427,4 @@ class PredictiveErrorPreventionService extends BaseService {
   }
 }
 
-export const predictiveErrorPreventionService = PredictiveErrorPreventionService.getInstance();
+export const predictiveErrorPreventionService = lazyService(() => PredictiveErrorPreventionService.getInstance());

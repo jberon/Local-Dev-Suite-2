@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface DependencyInfo {
   name: string;
@@ -375,4 +376,4 @@ class DependencyHealthService extends BaseService {
   }
 }
 
-export const dependencyHealthService = DependencyHealthService.getInstance();
+export const dependencyHealthService = lazyService(() => DependencyHealthService.getInstance());

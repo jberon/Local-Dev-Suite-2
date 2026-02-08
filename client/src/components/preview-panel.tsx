@@ -1352,7 +1352,7 @@ export function PreviewPanel({
       processed = processed.replace(/^\s*export\s+(?:const|function|class|let|var)\s+/gm, (match) => match.replace('export ', ''));
       
       if (!processed.match(/ReactDOM\s*\.\s*(?:render|createRoot)/)) {
-        const appMatch = processed.match(/(?:function|const)\s+(App|Main|Root|Counter|Calculator|Dashboard|Home|Page|Layout)\b/);
+        const appMatch = processed.match(/(?:function|const)\s+([A-Z][a-zA-Z0-9]*)\b/);
         const componentName = appMatch ? appMatch[1] : null;
         if (componentName) {
           processed += `\n\nconst root = ReactDOM.createRoot(document.getElementById('root'));\nroot.render(React.createElement(${componentName}));`;

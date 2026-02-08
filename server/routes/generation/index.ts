@@ -21,20 +21,18 @@ import { registerTeamRoutes } from "./team.routes.js";
 
 export const MAX_AUTO_RETRY = 2;
 
-export const ERROR_FIX_SYSTEM_PROMPT = `You are a code fixer. The user will provide code that has errors. Your job is to fix the errors and return the corrected code.
+export const ERROR_FIX_SYSTEM_PROMPT = `You are a code fixer. Fix the errors and return the complete corrected code.
 
-CRITICAL RULES:
-1. Output ONLY the complete fixed code - no explanations, no markdown code blocks
-2. Keep the same structure and functionality as the original
-3. Fix all syntax errors, missing imports, and logic issues
-4. Make sure the code is complete and runnable
+RULES:
+1. Output ONLY valid JavaScript/JSX code - no explanations, no markdown
+2. Start with "function App()" - nothing before it
+3. Fix all syntax errors, missing brackets, undefined variables
+4. Keep the original functionality and design
+5. Use hooks directly (useState, not React.useState)
+6. Do NOT use import statements - hooks are available globally
+7. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
 
-Common issues to fix:
-- Missing closing braces, parentheses, or brackets
-- Incomplete JSX elements
-- Missing React imports or component exports
-- Undefined variables or functions
-- Incorrect function signatures`;
+CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 
 export interface ValidationOptions {
   requireRenderCall?: boolean;
@@ -234,6 +232,11 @@ export const chatRequestSchema = z.object({
 });
 
 export function extractCodeFromLLMResponse(fullContent: string): string {
+  if (!fullContent || fullContent.trim().length === 0) {
+    logger.warn("Empty LLM response");
+    return "";
+  }
+
   const codeBlockMatch = fullContent.match(/```(?:jsx?|javascript|typescript|tsx|html|css)?\s*\n([\s\S]*?)```/);
   if (codeBlockMatch) {
     logger.info("Code extracted from markdown fence", { length: codeBlockMatch[1].trim().length });
@@ -246,6 +249,22 @@ export function extractCodeFromLLMResponse(fullContent: string): string {
     const extracted = largest.replace(/^```\w*\s*\n?/, '').replace(/```$/, '').trim();
     logger.info("Code extracted from largest fence", { length: extracted.length });
     return extracted;
+  }
+
+  const functionStart = fullContent.match(/^.*?((?:function\s+[A-Z]\w*|const\s+[A-Z]\w*\s*=)\s*\()/m);
+  if (functionStart) {
+    const startIdx = fullContent.indexOf(functionStart[1]);
+    if (startIdx > 0) {
+      const codeOnly = fullContent.substring(startIdx).trim();
+      const trailingTextMatch = codeOnly.match(/\n\s*(?:This |Note:|I |You |The |Feel free|Let me|Hope |Here's|---)/);
+      const cleaned = trailingTextMatch 
+        ? codeOnly.substring(0, trailingTextMatch.index).trim()
+        : codeOnly;
+      if (cleaned.length > 50) {
+        logger.info("Code extracted by finding function start after preamble", { length: cleaned.length, skippedChars: startIdx });
+        return cleaned;
+      }
+    }
   }
   
   const stripped = fullContent
@@ -263,6 +282,7 @@ export function extractCodeFromLLMResponse(fullContent: string): string {
     /ReactDOM/,
     /import\s+.*from\s+['"]/,
     /export\s+(?:default\s+)?(?:function|const|class)/,
+    /className\s*=/,
   ];
   
   const codeScore = codeIndicators.filter(p => p.test(stripped)).length;

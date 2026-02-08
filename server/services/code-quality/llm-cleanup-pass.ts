@@ -31,6 +31,22 @@ export function runCommonLLMMistakes(code: string): {
   issues.push(...orphanElseResult.issues);
   result = orphanElseResult.code;
 
+  const dupLineResult = fixDuplicateAdjacentLines(result);
+  issues.push(...dupLineResult.issues);
+  result = dupLineResult.code;
+
+  const mixedHookResult = fixMixedHookStyles(result);
+  issues.push(...mixedHookResult.issues);
+  result = mixedHookResult.code;
+
+  const strayOpsResult = fixStrayOperatorSemicolons(result);
+  issues.push(...strayOpsResult.issues);
+  result = strayOpsResult.code;
+
+  const jsxScriptResult = removeJsxScriptTags(result);
+  issues.push(...jsxScriptResult.issues);
+  result = jsxScriptResult.code;
+
   return { code: result, issues };
 }
 
@@ -368,4 +384,165 @@ function hasMatchingIf(lines: string[], elseLineIdx: number): boolean {
     break;
   }
   return false;
+}
+
+function fixDuplicateAdjacentLines(code: string): {
+  code: string;
+  issues: Issue[];
+} {
+  const issues: Issue[] = [];
+  const lines = code.split("\n");
+  const result: string[] = [];
+  let duplicatesRemoved = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.length < 10) {
+      result.push(lines[i]);
+      continue;
+    }
+    if (trimmed === "}" || trimmed === "{" || trimmed === ");") {
+      result.push(lines[i]);
+      continue;
+    }
+    if (i > 0 && trimmed === lines[i - 1].trim()) {
+      duplicatesRemoved++;
+      continue;
+    }
+    result.push(lines[i]);
+  }
+
+  if (duplicatesRemoved > 0) {
+    issues.push({
+      type: "duplicate-adjacent-lines",
+      severity: "error",
+      message: `Found ${duplicatesRemoved} duplicate adjacent line(s)`,
+      fixed: true,
+      fixDescription: `Removed ${duplicatesRemoved} duplicate adjacent line(s) from generated code`,
+    });
+  }
+
+  return { code: result.join("\n"), issues };
+}
+
+function fixMixedHookStyles(code: string): {
+  code: string;
+  issues: Issue[];
+} {
+  const issues: Issue[] = [];
+  let result = code;
+
+  const hasImportHooks = /import\s*\{[^}]*(?:useState|useEffect|useRef|useCallback|useMemo|useReducer|useContext)[^}]*\}\s*from\s*['"]react['"]/.test(result);
+  const hasReactDotHooks = /React\.(useState|useEffect|useRef|useCallback|useMemo|useReducer|useContext)\b/.test(result);
+
+  if (hasImportHooks && hasReactDotHooks) {
+    result = result.replace(/React\.(useState|useEffect|useRef|useCallback|useMemo|useReducer|useContext|createContext|createElement|Fragment|memo|forwardRef|lazy|Suspense)\b/g, "$1");
+    issues.push({
+      type: "mixed-hook-styles",
+      severity: "warning",
+      message: "Mixed React hook import styles (import destructuring and React.hookName)",
+      fixed: true,
+      fixDescription: "Normalized to use destructured imports instead of React.hookName",
+    });
+  } else if (!hasImportHooks && hasReactDotHooks) {
+    const usedHooks = new Set<string>();
+    const hookPattern = /React\.(useState|useEffect|useRef|useCallback|useMemo|useReducer|useContext|createContext)\b/g;
+    let hookMatch;
+    while ((hookMatch = hookPattern.exec(result)) !== null) {
+      usedHooks.add(hookMatch[1]);
+    }
+    if (usedHooks.size > 0) {
+      result = result.replace(/React\.(useState|useEffect|useRef|useCallback|useMemo|useReducer|useContext|createContext)\b/g, "$1");
+      const hookList = Array.from(usedHooks).join(", ");
+      const importLine = `import { ${hookList} } from 'react';\n`;
+      if (!result.startsWith("import")) {
+        result = importLine + result;
+      } else {
+        result = result.replace(/^(import\s+.+\n)/, `$1${importLine}`);
+      }
+      issues.push({
+        type: "react-dot-hooks",
+        severity: "info",
+        message: `Converted React.hookName to destructured imports for: ${hookList}`,
+        fixed: true,
+        fixDescription: "Added proper import statement and removed React. prefix from hooks",
+      });
+    }
+  }
+
+  return { code: result, issues };
+}
+
+function fixStrayOperatorSemicolons(code: string): {
+  code: string;
+  issues: Issue[];
+} {
+  const issues: Issue[] = [];
+  let result = code;
+  let fixCount = 0;
+
+  result = result.replace(/(&&|(?<!\|)\|\||[+\-*/=<>!]=?|[?:])\s*;(\s*\n)/g, (_match, op, trailing) => {
+    fixCount++;
+    return op + trailing;
+  });
+
+  result = result.replace(/(&&|(?<!\|)\|\|)\s*;\s*$/gm, (_match, op) => {
+    fixCount++;
+    return op;
+  });
+
+  if (fixCount > 0) {
+    issues.push({
+      type: "stray-operator-semicolons",
+      severity: "error",
+      message: `Found ${fixCount} stray semicolon(s) after operators (e.g., "&&;" to "&&")`,
+      fixed: true,
+      fixDescription: `Removed ${fixCount} misplaced semicolon(s) after operators`,
+    });
+  }
+
+  return { code: result, issues };
+}
+
+function removeJsxScriptTags(code: string): {
+  code: string;
+  issues: Issue[];
+} {
+  const issues: Issue[] = [];
+  let result = code;
+  let fixCount = 0;
+
+  const singleLinePattern = /^\s*<script\b[^>]*>.*<\/script>\s*$/gm;
+  const singleLineMatches = result.match(singleLinePattern);
+  if (singleLineMatches) {
+    fixCount += singleLineMatches.length;
+    result = result.replace(singleLinePattern, "");
+  }
+
+  const selfClosingPattern = /^\s*<script\b[^>]*\/>\s*$/gm;
+  const selfClosingMatches = result.match(selfClosingPattern);
+  if (selfClosingMatches) {
+    fixCount += selfClosingMatches.length;
+    result = result.replace(selfClosingPattern, "");
+  }
+
+  const multilineScriptPattern = /\s*<script\b[^>]*>[\s\S]*?<\/script>\s*/g;
+  const multilineMatches = result.match(multilineScriptPattern);
+  if (multilineMatches) {
+    fixCount += multilineMatches.length;
+    result = result.replace(multilineScriptPattern, "\n");
+  }
+
+  if (fixCount > 0) {
+    result = result.replace(/\n{3,}/g, "\n\n");
+    issues.push({
+      type: "jsx-script-tags",
+      severity: "error",
+      message: `Found ${fixCount} <script> tag(s) incorrectly embedded in JSX`,
+      fixed: true,
+      fixDescription: `Removed ${fixCount} <script> tag(s) that were injected into JSX by the LLM`,
+    });
+  }
+
+  return { code: result, issues };
 }

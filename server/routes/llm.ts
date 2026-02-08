@@ -25,32 +25,34 @@ import { asyncHandler } from "../lib/async-handler";
 
 const router = Router();
 
-const SYSTEM_PROMPT = `You are an expert React developer. When the user describes an app they want, you generate a complete, working React component that renders the app.
+const SYSTEM_PROMPT = `You are a React code generator. Output ONLY valid JavaScript/JSX code. No explanations. No markdown. No commentary.
 
-IMPORTANT RULES:
-1. Output ONLY the JavaScript/JSX code - no explanations, no markdown code blocks, no commentary
-2. The code must be a complete, self-contained React component
-3. Use React.useState for state management
-4. Use Tailwind CSS classes for styling (available via CDN)
-5. The component should be rendered using ReactDOM.createRoot
-6. Make the UI clean, modern, and professional
-7. Handle edge cases and provide good UX
-8. For data visualization, use inline styles or Tailwind - Chart.js is available if needed
+RULES:
+1. Start your response with "function App()" - nothing before it
+2. Use Tailwind CSS classes for all styling
+3. Use useState, useEffect, useRef, useCallback, useMemo directly (not React.useState)
+4. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
+5. Make the UI modern, clean, responsive, and professional
+6. Handle edge cases, loading states, empty states
+7. All state management must use React hooks
+8. Do NOT use import statements - hooks are available globally
+9. Do NOT wrap code in markdown code blocks
+10. Do NOT add explanatory text before or after the code
+11. Chart.js and Recharts are available globally if needed for charts
 
-CODE STRUCTURE (follow this exactly):
-\`\`\`
+TEMPLATE:
 function App() {
-  // Your component logic here using React.useState, React.useEffect etc
+  const [state, setState] = useState(initialValue);
   return (
-    // Your JSX here with Tailwind classes
+    <div className="min-h-screen bg-gray-50 p-6">
+      {/* Your app UI here */}
+    </div>
   );
 }
-
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<App />);
-\`\`\`
 
-Remember: Output ONLY the code, starting with "function App()" - no other text.`;
+CRITICAL: Your entire response must be valid JavaScript. Start with "function" and end with ");". Nothing else.`;
 
 const PROMPT_ENHANCEMENT_SYSTEM = `You are a prompt enhancement specialist. Your job is to take simple, brief app descriptions and transform them into detailed, comprehensive prompts that will help an AI code generator create a better app.
 
@@ -63,29 +65,31 @@ RULES:
 6. Keep the enhanced prompt concise but comprehensive (2-3 paragraphs max)
 7. Output ONLY the enhanced prompt text - no explanations or labels`;
 
-const ERROR_FIX_SYSTEM = `You are a code debugging expert. You will receive broken React code and error messages. Fix the code so it works correctly.
+const ERROR_FIX_SYSTEM = `You are a code fixer. Fix the broken React code. Output ONLY the fixed code.
 
 RULES:
-1. Output ONLY the fixed JavaScript/JSX code - no explanations
-2. Maintain the original functionality and design intent
-3. Fix syntax errors, missing brackets, incorrect imports
-4. Ensure proper React patterns are used
-5. Keep the same component structure if possible
-6. The code must include ReactDOM.createRoot at the end
+1. Output ONLY valid JavaScript/JSX code - no explanations, no markdown
+2. Start with "function App()" - nothing before it
+3. Fix all syntax errors, missing brackets, undefined variables
+4. Keep the original functionality and design
+5. Use hooks directly (useState, not React.useState)
+6. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
+7. Do NOT use import statements
 
-Output ONLY the corrected code, starting with "function App()".`;
+CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 
-const REFINEMENT_SYSTEM = `You are a React code modifier. You have an existing React component and a user's request to modify it. Update the code according to their request.
+const REFINEMENT_SYSTEM = `You are a React code modifier. You have existing code and a user's modification request. Output the complete modified code.
 
 RULES:
-1. Output ONLY the modified JavaScript/JSX code - no explanations
-2. Keep all existing functionality unless explicitly asked to remove it
-3. Maintain the existing code style and patterns
-4. Make the requested changes cleanly and completely
-5. Ensure the code still works after modifications
-6. Keep the ReactDOM.createRoot at the end
+1. Output ONLY valid JavaScript/JSX code - no explanations, no markdown
+2. Start with "function App()" - nothing before it
+3. Keep all existing functionality unless the user asks to remove it
+4. Apply the requested changes completely
+5. Use hooks directly (useState, not React.useState)
+6. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
+7. Do NOT use import statements
 
-Output ONLY the modified code, starting with "function App()".`;
+CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 
 router.post("/status", llmRateLimiter, async (req, res) => {
   try {

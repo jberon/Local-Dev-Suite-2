@@ -41,15 +41,15 @@ export function HomeHeader({
   isMobile,
 }: HomeHeaderProps) {
   return (
-    <header className={`flex items-center justify-between gap-2 px-3 border-b border-border/40 bg-muted/30 shrink-0 ${isMobile ? 'h-11 min-h-[44px]' : 'h-9 min-h-[36px] gap-4'}`}>
+    <header className={`flex items-center justify-between gap-2 px-3 border-b border-border/40 bg-muted/30 shrink-0 ${isMobile ? 'h-12 min-h-[48px]' : 'h-9 min-h-[36px] gap-4'}`} data-testid="header-bar">
       <div className="flex items-center gap-2 min-w-0">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button className={`flex items-center gap-1.5 min-w-0 hover-elevate rounded-md ${isMobile ? 'px-2 py-1.5 min-h-[36px]' : 'px-1.5 py-0.5'}`} data-testid="button-project-selector">
-              <span className="text-sm font-medium truncate" data-testid="text-chat-project-name">
+              <span className={`font-medium truncate ${isMobile ? 'text-base' : 'text-sm'}`} data-testid="text-chat-project-name">
                 {activeProject?.name || "New Project"}
               </span>
-              <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
@@ -90,6 +90,7 @@ export function HomeHeader({
             hasBackend={true}
             hasDatabase={false}
             disabled={isGenerating || isPlanning || isBuilding}
+            prominent={isMobile}
           />
         )}
       </div>

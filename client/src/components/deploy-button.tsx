@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Rocket, ChevronDown, Check, Loader2, ExternalLink, Triangle, Globe, TrainFront, Cloud, Code } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +50,7 @@ interface DeployButtonProps {
   hasBackend?: boolean;
   hasDatabase?: boolean;
   disabled?: boolean;
+  prominent?: boolean;
 }
 
 const PLATFORM_ICONS: Record<DeploymentPlatform, typeof Triangle> = {
@@ -64,7 +66,8 @@ export function DeployButton({
   projectName,
   hasBackend = false,
   hasDatabase = false,
-  disabled = false
+  disabled = false,
+  prominent = false
 }: DeployButtonProps) {
   const [deployment, setDeployment] = useState<Deployment | null>(null);
   const [showDialog, setShowDialog] = useState(false);
@@ -198,7 +201,10 @@ export function DeployButton({
           <Button
             size="sm"
             disabled={disabled || isDeploying}
-            className="gap-2"
+            className={cn(
+              "gap-2",
+              prominent && "bg-emerald-600 text-white border-emerald-600"
+            )}
             data-testid="button-deploy"
           >
             {isDeploying ? (

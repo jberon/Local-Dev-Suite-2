@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo, memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Send, User, Sparkles, FileCode, Loader2, Mic, MicOff, Paperclip, Image, Puzzle } from "lucide-react";
+import { Send, User, Sparkles, FileCode, Loader2, Mic, MicOff, Paperclip, Image, Puzzle, ArrowUp } from "lucide-react";
 import type { Message, DataModel, MessageAttachment, DreamTeamDiscussion, DreamTeamSettings as DreamTeamSettingsType } from "@shared/schema";
 import { DreamTeamInlineCard } from "./dream-team-inline-card";
 import { GenerationWizard } from "./generation-wizard";
@@ -15,6 +15,7 @@ import { PlanBuildModeToggle, type AgentMode } from "./plan-build-mode-toggle";
 import { DesignKeywordPicker, type DesignKeyword } from "./design-keyword-picker";
 import { IntegrationsPanel, getEnabledIntegrationPrompt } from "./integrations-panel";
 import { Paintbrush } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface QueueStatus {
   pending: number;
@@ -154,6 +155,7 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
   const [enabledIntegrations, setEnabledIntegrations] = useState<string[]>([]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isMobile = useIsMobile();
 
   const handleTranscript = useCallback((transcript: string) => {
     setInput((prev) => prev + (prev ? " " : "") + transcript);
@@ -341,7 +343,150 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
         </div>
       )}
 
-      {messages.length > 0 && (
+      {messages.length > 0 && isMobile && (
+        <div className="border-t bg-background" data-testid="mobile-chat-input">
+          <div className="px-3 pt-2 pb-1">
+            <form onSubmit={handleSubmit}>
+              {hasAttachments && (
+                <div className="mb-2">
+                  <AttachmentPreview 
+                    attachments={attachments} 
+                    onRemove={removeAttachment}
+                    compact
+                  />
+                </div>
+              )}
+              {showKeywords && (
+                <div className="mb-2 p-2 rounded-md border bg-muted/50">
+                  <DesignKeywordPicker
+                    selectedKeywords={selectedKeywords}
+                    onKeywordsChange={setSelectedKeywords}
+                    compact
+                  />
+                </div>
+              )}
+              {showIntegrations && (
+                <div className="mb-2">
+                  <IntegrationsPanel
+                    enabledIntegrations={enabledIntegrations}
+                    onToggle={handleToggleIntegration}
+                    compact
+                  />
+                </div>
+              )}
+              <div className="rounded-xl border bg-muted/30 overflow-visible" {...dragHandlers}>
+                <DropZoneOverlay isDragging={isDragging} />
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept={acceptString}
+                  onChange={handleFileInputChange}
+                  className="hidden"
+                  data-testid="input-file-attachment"
+                />
+                <Textarea
+                  ref={textareaRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Describe what you want to change..."
+                  className="resize-none border-0 bg-transparent text-sm focus-visible:ring-0 shadow-none min-h-[44px]"
+                  rows={2}
+                  disabled={isLoading}
+                  data-testid="input-chat"
+                />
+                <div className="flex items-center justify-between px-2 pb-2">
+                  <div className="flex items-center gap-0.5">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setShowIntegrations(!showIntegrations)}
+                      disabled={isLoading}
+                      className={`toggle-elevate ${showIntegrations || enabledIntegrations.length > 0 ? "toggle-elevated" : ""}`}
+                      data-testid="button-integrations"
+                    >
+                      <Puzzle className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setShowKeywords(!showKeywords)}
+                      disabled={isLoading}
+                      className={`toggle-elevate ${showKeywords || selectedKeywords.length > 0 ? "toggle-elevated" : ""}`}
+                      data-testid="button-design-keywords"
+                    >
+                      <Paintbrush className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={openFilePicker}
+                      disabled={isLoading}
+                      data-testid="button-attach-file"
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </Button>
+                    {isSupported && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant={isListening ? "default" : "ghost"}
+                        onClick={toggleListening}
+                        disabled={isLoading}
+                        className={isListening ? "bg-red-500 animate-pulse" : ""}
+                        data-testid="button-voice-input"
+                      >
+                        {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                      </Button>
+                    )}
+                  </div>
+                  <Button
+                    type="submit"
+                    size="icon"
+                    disabled={(!input.trim() && !hasAttachments) || isLoading || queueStatus?.isFull}
+                    className="rounded-full"
+                    data-testid="button-send"
+                  >
+                    {isLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ArrowUp className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+              {onAgentModeChange && (
+                <div className="flex items-center justify-center gap-1 mt-2">
+                  <PlanBuildModeToggle
+                    mode={agentMode}
+                    onModeChange={onAgentModeChange}
+                    disabled={isModeDisabled}
+                  />
+                </div>
+              )}
+              {speechError && (
+                <p className="text-xs text-destructive mt-1 text-center">{speechError}</p>
+              )}
+              {attachmentError && (
+                <p className="text-xs text-destructive mt-1 text-center">{attachmentError}</p>
+              )}
+              {queueStatus?.isOverloaded && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 text-center" data-testid="text-queue-warning">
+                  {queueStatus.isFull 
+                    ? "Queue is full - please wait"
+                    : `Queue ${queueStatus.utilizationPercent}% full`}
+                </p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {messages.length > 0 && !isMobile && (
         <div className="border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="max-w-3xl mx-auto p-4">
             <form onSubmit={handleSubmit}>

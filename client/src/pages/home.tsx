@@ -1660,7 +1660,7 @@ function HomeInner() {
           isMobile
         />
 
-        <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(3.5rem + env(safe-area-inset-bottom, 0px))" }}>
+        <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))" }}>
           {mobileTab === "chat" && (
             <div className="flex flex-col h-full" data-testid="mobile-chat-view">
               {lastError && !isGenerating && (

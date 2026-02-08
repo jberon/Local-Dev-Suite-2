@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { Eye, Code, Download, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, FileCode, Database, ChevronRight, Rocket, RotateCcw, AlertTriangle, Save, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, FolderOpen, MousePointer2 } from "lucide-react";
+import { Eye, Code, Download, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, FileCode, Database, ChevronRight, Rocket, RotateCcw, AlertTriangle, Save, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, FolderOpen, MousePointer2, X } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { useToast } from "@/hooks/use-toast";
 import { PublishingPanel } from "./publishing-panel";
@@ -449,7 +449,7 @@ function PreviewIframe({
               ref={previewIframeRef as React.LegacyRef<HTMLIFrameElement>}
               src={previewDataUrl}
               className="w-full h-full border-0"
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-same-origin"
               title="App Preview"
               data-testid="iframe-preview"
             />
@@ -587,7 +587,7 @@ function PreviewIframe({
               ref={previewIframeRef as React.LegacyRef<HTMLIFrameElement>}
               src={bundledPreviewHtml}
               className="w-full h-full border-0"
-              sandbox="allow-scripts"
+              sandbox="allow-scripts allow-same-origin"
               title="App Preview"
               data-testid="iframe-bundled-preview"
             />
@@ -1258,7 +1258,22 @@ export function PreviewPanel({
     }
   };
 
+  const previewBlobUrlRef = useRef<string>("");
+
+  useEffect(() => {
+    return () => {
+      if (previewBlobUrlRef.current) {
+        URL.revokeObjectURL(previewBlobUrlRef.current);
+        previewBlobUrlRef.current = "";
+      }
+    };
+  }, []);
+
   const previewDataUrl = useMemo(() => {
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current);
+      previewBlobUrlRef.current = "";
+    }
     if (!localCode) return "";
     
     const nonce = nonceRef.current;
@@ -1327,9 +1342,33 @@ export function PreviewPanel({
     })();
     `;
     
+    const processCodeForPreview = (rawCode: string): string => {
+      let processed = rawCode;
+      processed = processed.replace(/^\s*import\s+.*from\s+['"][^'"]+['"];?\s*$/gm, '');
+      processed = processed.replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '');
+      processed = processed.replace(/^\s*export\s+default\s+(\w+);?\s*$/gm, '');
+      processed = processed.replace(/^\s*export\s+default\s+function\s+/gm, 'function ');
+      processed = processed.replace(/^\s*export\s+default\s+class\s+/gm, 'class ');
+      processed = processed.replace(/^\s*export\s+(?:const|function|class|let|var)\s+/gm, (match) => match.replace('export ', ''));
+      
+      if (!processed.match(/ReactDOM\s*\.\s*(?:render|createRoot)/)) {
+        const appMatch = processed.match(/(?:function|const)\s+(App|Main|Root|Counter|Calculator|Dashboard|Home|Page|Layout)\b/);
+        const componentName = appMatch ? appMatch[1] : null;
+        if (componentName) {
+          processed += `\n\nconst root = ReactDOM.createRoot(document.getElementById('root'));\nroot.render(React.createElement(${componentName}));`;
+        }
+      }
+      
+      return processed;
+    };
+
+    const previewCode = processCodeForPreview(localCode);
+    
     const wrappedCode = `
+const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext, Fragment } = React;
+
 try {
-${localCode}
+${previewCode}
 } catch (err) {
   console.error('App Error:', err.message || err);
   const root = document.getElementById('root');
@@ -1338,14 +1377,16 @@ ${localCode}
   }
 }
 `;
+
+    const safeCode = wrappedCode.replace(/<\/script>/gi, '<\\/script>');
+    const safeConsole = consoleInterceptor.replace(/<\/script>/gi, '<\\/script>');
     
-    const htmlDoc = `
-<!DOCTYPE html>
+    const htmlDoc = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script>${consoleInterceptor}</script>
+  <script>${safeConsole}</script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
@@ -1362,15 +1403,12 @@ ${localCode}
 </head>
 <body>
   <div id="root"></div>
-  <script type="text/babel" data-type="module">
-    ${wrappedCode}
-  </script>
+  <script type="text/babel">${safeCode}</script>
   <script>
-    // Catch Babel transformation errors
     window.addEventListener('error', function(e) {
-      if (e.message && e.message.includes('Babel')) {
-        const root = document.getElementById('root');
-        if (root) {
+      if (e.message && (e.message.includes('Babel') || e.message.includes('SyntaxError'))) {
+        var root = document.getElementById('root');
+        if (root && !root.innerHTML.trim()) {
           root.innerHTML = '<div class="error-display"><h3>Syntax Error in Generated Code</h3><pre>' + e.message + '</pre></div>';
         }
       }
@@ -1378,7 +1416,10 @@ ${localCode}
   </script>
 </body>
 </html>`;
-    return `data:text/html;charset=utf-8,${encodeURIComponent(htmlDoc)}`;
+    const blob = new Blob([htmlDoc], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    previewBlobUrlRef.current = url;
+    return url;
   }, [localCode]);
 
   const isEmpty = !localCode && !isGenerating && !hasFullStackProject;
@@ -1463,13 +1504,16 @@ ${localCode}
                     </Button>
                   </div>
                 )}
-                {!isHealing && healCount > 0 && healStatus && (
+                {!isHealing && healCount > 0 && healStatus && !healStatus.startsWith("Waiting") && (
                   <div className="absolute top-2 right-2 z-40 flex items-center gap-2 bg-card/95 backdrop-blur-sm border rounded-md px-3 py-1.5 shadow-sm" data-testid="status-heal-result">
-                    <Zap className="h-3.5 w-3.5 text-green-500" />
+                    <Zap className={`h-3.5 w-3.5 ${healStatus.includes("failed") || healStatus.includes("Error") ? "text-amber-500" : "text-green-500"}`} />
                     <span className="text-xs text-muted-foreground">{healStatus} ({healCount}/3)</span>
                     {healQualityScore !== null && (
                       <Badge variant="outline" className="text-[10px] px-1.5 py-0">{healQualityScore}%</Badge>
                     )}
+                    <Button size="icon" variant="ghost" className="h-5 w-5" onClick={resetHealCount} data-testid="button-dismiss-heal-result">
+                      <X className="h-3 w-3" />
+                    </Button>
                   </div>
                 )}
                 {hasEnvVars && envResult && (

@@ -143,6 +143,18 @@ export function useAutoHeal({
         signal: abortController.signal,
       });
 
+      if (response.status === 429) {
+        const retryAfter = parseInt(response.headers.get("Retry-After") || "15", 10);
+        lastHealedAtRef.current = Date.now();
+        isHealingRef.current = false;
+        setState(prev => ({
+          ...prev,
+          isHealing: false,
+          status: `Waiting ${retryAfter}s before retrying...`,
+        }));
+        return;
+      }
+
       if (!response.ok || !response.body) {
         throw new Error(`Auto-heal request failed: ${response.status}`);
       }

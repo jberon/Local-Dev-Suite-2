@@ -233,6 +233,53 @@ export const chatRequestSchema = z.object({
   settings: llmSettingsSchema,
 });
 
+export function extractCodeFromLLMResponse(fullContent: string): string {
+  const codeBlockMatch = fullContent.match(/```(?:jsx?|javascript|typescript|tsx|html|css)?\s*\n([\s\S]*?)```/);
+  if (codeBlockMatch) {
+    logger.info("Code extracted from markdown fence", { length: codeBlockMatch[1].trim().length });
+    return codeBlockMatch[1].trim();
+  }
+  
+  const allFences = fullContent.match(/```(?:\w+)?\s*\n[\s\S]*?```/g);
+  if (allFences && allFences.length > 0) {
+    const largest = allFences.reduce((a, b) => a.length > b.length ? a : b);
+    const extracted = largest.replace(/^```\w*\s*\n?/, '').replace(/```$/, '').trim();
+    logger.info("Code extracted from largest fence", { length: extracted.length });
+    return extracted;
+  }
+  
+  const stripped = fullContent
+    .replace(/^```(?:jsx?|javascript|typescript|tsx)?\s*\n?/gm, "")
+    .replace(/```\s*$/gm, "")
+    .trim();
+  
+  const codeIndicators = [
+    /\bfunction\s+\w+/,
+    /\bconst\s+\w+\s*=/,
+    /\breturn\s*\(/,
+    /<\w+[\s>\/]/,
+    /\buseState\b/,
+    /\buseEffect\b/,
+    /ReactDOM/,
+    /import\s+.*from\s+['"]/,
+    /export\s+(?:default\s+)?(?:function|const|class)/,
+  ];
+  
+  const codeScore = codeIndicators.filter(p => p.test(stripped)).length;
+  if (codeScore >= 2) {
+    logger.info("Code detected via indicators", { score: codeScore, length: stripped.length });
+    return stripped;
+  }
+  
+  logger.warn("No code extracted from LLM response", { 
+    contentLength: fullContent.length, 
+    firstChars: fullContent.substring(0, 200),
+    hasBackticks: fullContent.includes('```'),
+    codeScore
+  });
+  return "";
+}
+
 export const LLM_LIMITATION_PATTERNS = [
   /(?:\/\/|\/\*)\s*(?:Note:|NOTE:|Warning:|WARNING:|Important:|IMPORTANT:)\s*(?:I\s+)?(?:can(?:not|'t)|cannot|am\s+(?:not\s+)?able\s+to|don'?t\s+have\s+(?:access|the\s+ability))\s+(?:to\s+)?(?:access|fetch|retrieve|browse|connect\s+to)\s+(?:live|real(?:-time)?|external|actual)\s+(?:data|APIs?|internet|web)[^*\n]{0,100}(?:\*\/|$)/gim,
   /{\/\*\s*(?:Note:|NOTE:)\s*(?:I\s+)?(?:can(?:not|'t)|don'?t\s+have)\s+[^*]{0,100}\s*\*\/}/gim,

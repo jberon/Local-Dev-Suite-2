@@ -94,12 +94,18 @@ export const llmRateLimiter = createRateLimiter("llm", {
 
 export const apiRateLimiter = createRateLimiter("api", {
   windowMs: 60 * 1000,
-  maxRequests: 100,
+  maxRequests: 300,
   message: "Too many API requests. Please slow down.",
 });
 
 export const generationRateLimiter = createRateLimiter("generation", {
   windowMs: 60 * 1000,
-  maxRequests: 5,
+  maxRequests: 15,
   message: "Too many generation requests. Please wait before generating more code.",
+});
+
+export const autoHealRateLimiter = createRateLimiter("auto-heal", {
+  windowMs: 60 * 1000,
+  maxRequests: 10,
+  message: "Auto-heal rate limit reached. Please wait before retrying.",
 });

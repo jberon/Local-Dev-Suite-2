@@ -17,6 +17,7 @@ import {
   getModelForPhase,
   validateCodeSyntax,
   extractLLMLimitations,
+  extractCodeFromLLMResponse,
   attemptCodeFix,
 } from "./index";
 import { logger } from "../../lib/logger";
@@ -277,10 +278,12 @@ export function registerChatRoutes(router: Router): void {
         
         const fullContent = chunks.join("");
 
-        let codeFromMarkdown = fullContent
-          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-          .replace(/```$/gm, "")
-          .trim();
+        let codeFromMarkdown = extractCodeFromLLMResponse(fullContent);
+
+        if (!codeFromMarkdown) {
+          logger.warn("LLM returned no extractable code, sending conversation-only response");
+          res.write(`data: ${JSON.stringify({ type: "status", message: "No code was generated. The AI responded conversationally." })}\n\n`);
+        }
 
         let { cleanedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
 
@@ -410,10 +413,7 @@ export function registerChatRoutes(router: Router): void {
                         });
 
                         const stepContent = stepStream.choices[0]?.message?.content || "";
-                        let stepCode = stepContent
-                          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                          .replace(/```$/gm, "")
-                          .trim();
+                        let stepCode = extractCodeFromLLMResponse(stepContent) || stepContent.trim();
 
                         const { cleanedCode: stepCleaned } = extractLLMLimitations(stepCode);
                         const stepQuality = await codeQualityPipelineService.analyzeAndFix(stepCleaned || stepCode);
@@ -704,10 +704,7 @@ If changes only affect the main file, just return the complete updated code norm
         
         const fullContent = chunks.join("");
 
-        let codeFromMarkdown = fullContent
-          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-          .replace(/```$/gm, "")
-          .trim();
+        let codeFromMarkdown = extractCodeFromLLMResponse(fullContent);
 
         let { cleanedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
 

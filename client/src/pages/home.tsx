@@ -409,51 +409,42 @@ function HomeInner() {
 
   // Generate a smart project name from prompt
   const generateProjectName = (prompt: string): string => {
+    const MAX_NAME_LENGTH = 35;
     const cleaned = prompt.trim();
     
-    // Extract patterns for different prompt styles
     const patterns = [
-      // "Build a calculator app" -> "Calculator"
       { regex: /(?:build|create|make|design|develop)\s+(?:a\s+|an\s+)?(.+?)(?:\s+app|\s+application|\s+website|\s+tool|\s+for\s+me)?$/i, group: 1 },
-      // "Calculator app" -> "Calculator"  
       { regex: /^(.+?)(?:\s+app|\s+application|\s+website|\s+tool)$/i, group: 1 },
-      // "A calculator" or "An expense tracker" -> "Calculator" or "Expense Tracker"
       { regex: /^(?:a\s+|an\s+)(.+)$/i, group: 1 },
-      // "I want a todo list" -> "Todo List"
       { regex: /(?:i\s+want|i\s+need|give\s+me|can\s+you\s+make)\s+(?:a\s+|an\s+)?(.+?)(?:\s+app|\s+please)?$/i, group: 1 },
     ];
+
+    const titleCase = (s: string) =>
+      s.split(/\s+/)
+        .filter(w => w.length > 0)
+        .slice(0, 5)
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(" ");
+
+    const truncate = (name: string) => {
+      if (name.length <= MAX_NAME_LENGTH) return name;
+      const truncated = name.slice(0, MAX_NAME_LENGTH).replace(/\s+\S*$/, '');
+      return truncated || name.slice(0, MAX_NAME_LENGTH);
+    };
 
     for (const { regex, group } of patterns) {
       const match = cleaned.match(regex);
       if (match && match[group]) {
-        const name = match[group].trim();
-        // Remove trailing punctuation and clean up
-        const cleanedName = name.replace(/[.,!?]+$/, '').trim();
-        if (cleanedName.length > 0 && cleanedName.length <= 50) {
-          // Title case each word
-          return cleanedName
-            .split(/\s+/)
-            .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-            .join(" ")
-            .slice(0, 40);
+        const name = match[group].trim().replace(/[.,!?]+$/, '').trim();
+        if (name.length > 0) {
+          return truncate(titleCase(name));
         }
       }
     }
 
-    // Smart fallback: extract key nouns from short prompts
     const words = cleaned.split(/\s+/);
-    if (words.length <= 5) {
-      // For short prompts, title case the whole thing
-      return words
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-        .join(" ")
-        .replace(/[.,!?]+$/, '')
-        .slice(0, 40);
-    }
-
-    // Longer prompts: use first meaningful words
-    const truncated = words.slice(0, 5).join(" ");
-    return truncated.charAt(0).toUpperCase() + truncated.slice(1).replace(/[.,!?]+$/, '') + "...";
+    const raw = titleCase(words.slice(0, 4).join(" ")).replace(/[.,!?]+$/, '');
+    return truncate(raw);
   };
 
   // AI Dream Team Orchestrator - uses dual models autonomously
@@ -912,8 +903,20 @@ function HomeInner() {
                         needsApiKey: data.needsApiKey,
                         pendingContent: content,
                       });
+                    } else if (data.type === "pipeline_step") {
+                      if (data.progress?.accumulatedCode) {
+                        const cleaned = data.progress.accumulatedCode
+                          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
+                          .replace(/```$/gm, "");
+                        setStreamingCode(cleaned);
+                        accumulatedCode = data.progress.accumulatedCode;
+                      }
+                      if (data.progress?.stepsCompleted) {
+                        setGenerationPhase(`Building step ${data.progress.stepsCompleted}...`);
+                      }
+                    } else if (data.type === "pipeline_step_start") {
+                      setGenerationPhase(`Building step ${data.stepNumber}/${data.totalSteps}: ${data.description?.substring(0, 50) || ''}...`);
                     } else if (data.type === "status") {
-                      // Update generation phase with status message
                       setGenerationPhase(data.message);
                     } else if (data.type === "error") {
                       toast({

@@ -13,6 +13,7 @@ import {
   PLANNING_SYSTEM_PROMPT,
   getModelForPhase,
   extractLLMLimitations,
+  extractCodeFromLLMResponse,
 } from "./index";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
 import { selfTestingService } from "../../services/self-testing.service";
@@ -281,10 +282,7 @@ Generate complete, working code that implements this plan. Follow the file struc
         
         const generatedCode = codeChunks.join("");
 
-        const codeFromMarkdown = generatedCode
-          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-          .replace(/```$/gm, "")
-          .trim();
+        const codeFromMarkdown = extractCodeFromLLMResponse(generatedCode);
 
         let { cleanedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
 

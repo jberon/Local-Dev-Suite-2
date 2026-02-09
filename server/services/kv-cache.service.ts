@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import * as crypto from "crypto";
 import { lazyService } from "../lib/lazy-service";
+import { getErrorMessage } from "../lib/errors";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 import { TIMING, LIMITS } from "../lib/constants";
 
@@ -246,7 +247,8 @@ class KVCacheService extends BaseService {
       }
       
       return overlapTokens;
-    } catch {
+    } catch (e: unknown) {
+      this.log("Overlap token calculation failed", { error: getErrorMessage(e) });
       return 0;
     }
   }

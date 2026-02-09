@@ -2,6 +2,8 @@ import { BaseService, ManagedMap } from "../lib/base-service";
 import { spawn, ChildProcess } from "child_process";
 import * as path from "path";
 import * as fs from "fs/promises";
+import logger from "../lib/logger";
+import { getErrorMessage } from "../lib/errors";
 
 export interface RunResult {
   success: boolean;
@@ -398,7 +400,8 @@ class CodeRunnerService extends BaseService {
     } finally {
       try {
         await fs.unlink(tempFile);
-      } catch {
+      } catch (e: unknown) {
+        logger.debug("Temp file cleanup failed", { error: getErrorMessage(e) });
       }
     }
   }

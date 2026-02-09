@@ -453,7 +453,8 @@ export class ProductionOrchestrator extends BaseService {
         testPlan: parsed.testPlan || [],
         searchQueries: parsed.searchNeeded ? (parsed.searchQueries || []) : [],
       };
-    } catch {
+    } catch (e: unknown) {
+      this.logWarn("Failed to parse AI plan response, using defaults", { error: getErrorMessage(e) });
       return this.createDefaultPlan(userRequest, appType, template);
     }
   }
@@ -822,7 +823,8 @@ Respond with a JSON object:
         })),
         recommendations: parsed.recommendations || [],
       };
-    } catch {
+    } catch (e: unknown) {
+      this.logWarn("Failed to parse review response, using defaults", { error: getErrorMessage(e) });
       return this.createDefaultReviewSummary();
     }
   }

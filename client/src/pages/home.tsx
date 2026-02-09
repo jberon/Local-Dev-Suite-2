@@ -119,9 +119,7 @@ function HomeInner() {
     productionMode: true,
   });
   
-  // Test Mode state (Replit AI Integration)
-  const [testModeActive, setTestModeActive] = useState(false);
-  const [testModeConnected, setTestModeConnected] = useState(false);
+  // Test Mode state is provided by useLLMConnection hook below
   
   // Plan & Build mode state (Replit-style)
   const planBuild = usePlanBuild();
@@ -220,6 +218,8 @@ function HomeInner() {
     health,
     telemetry,
     isChecking: isCheckingConnection,
+    testModeActive,
+    testModeConnected,
     checkConnection,
   } = useLLMConnection({
     endpoint: settings.endpoint,
@@ -238,25 +238,6 @@ function HomeInner() {
     setPanel('showQuickUndo', false);
   }, [activeProjectId]);
 
-  // Fetch test mode status
-  useEffect(() => {
-    const fetchTestMode = async () => {
-      try {
-        const res = await fetch("/api/llm/test-mode/status");
-        if (res.ok) {
-          const data = await res.json();
-          setTestModeActive(data.active);
-          setTestModeConnected(data.connected);
-        }
-      } catch {
-        // Silently fail
-      }
-    };
-    fetchTestMode();
-    // Poll every 30 seconds to keep status updated
-    const interval = setInterval(fetchTestMode, 30000);
-    return () => clearInterval(interval);
-  }, []);
 
   const {
     createProject,

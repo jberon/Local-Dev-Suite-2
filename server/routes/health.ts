@@ -9,6 +9,7 @@ import { contextPruningService } from "../services/context-pruning.service";
 import { heapMonitorService } from "../services/heap-monitor.service";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import logger from "../lib/logger";
 import { metricsCollector } from "../lib/metrics";
 import { serviceRegistry } from "../lib/service-registry";
 import { llmCacheService } from "../services/llm-cache.service";
@@ -24,7 +25,8 @@ async function checkDatabase(): Promise<{ connected: boolean; latencyMs: number 
     const start = Date.now();
     await db.execute(sql`SELECT 1`);
     return { connected: true, latencyMs: Date.now() - start };
-  } catch {
+  } catch (e: unknown) {
+    logger.debug("Database health check failed", { error: getErrorMessage(e) });
     return { connected: false, latencyMs: -1 };
   }
 }
@@ -75,11 +77,11 @@ function getCacheSizes(): Record<string, number> {
     const llmStats = llmCacheService.getStats();
     caches.llmCache = llmStats.cacheSize;
     caches.llmPendingRequests = llmStats.pendingRequests;
-  } catch { /* service not initialized */ }
+  } catch { logger.debug("LLM cache service not initialized"); }
   try {
     const memStats = conversationMemoryService.getStats();
     caches.conversationMemoryProjects = memStats.projectsTracked;
-  } catch { /* service not initialized */ }
+  } catch { logger.debug("Conversation memory service not initialized"); }
   caches.registeredServices = serviceRegistry.getCount();
   return caches;
 }
@@ -177,7 +179,8 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
       const dbStart = Date.now();
       await db.execute(sql`SELECT 1`);
       dbStatus = { connected: true, latencyMs: Date.now() - dbStart };
-    } catch {
+    } catch (e: unknown) {
+      logger.debug("Readiness probe check failed", { error: getErrorMessage(e) });
       dbStatus = { connected: false, latencyMs: 0 };
     }
   }
@@ -204,7 +207,8 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
         isCloud: false,
       };
     }
-  } catch {
+  } catch (e: unknown) {
+    logger.warn("Failed to collect metrics", { error: getErrorMessage(e) });
     llmStatus = { connected: false, latencyMs: 0, provider: "unknown", isCloud: false };
   }
   

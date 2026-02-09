@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { getErrorMessage } from "../lib/errors";
 
 interface CodeChunk {
   id: string;
@@ -283,7 +284,8 @@ class SemanticContextService extends BaseService {
       }
 
       return data.data.map(entry => entry.embedding);
-    } catch {
+    } catch (e: unknown) {
+      this.log("Embedding fetch failed, falling back to null", { error: getErrorMessage(e) });
       return null;
     } finally {
       clearTimeout(timeout);

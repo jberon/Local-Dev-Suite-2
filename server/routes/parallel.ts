@@ -1,6 +1,8 @@
 import { Router, Request, Response } from "express";
 import { modelPoolManager } from "../services/model-pool-manager.service";
 import { parallelPipelineService } from "../services/parallel-pipeline.service";
+import logger from "../lib/logger";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -90,7 +92,8 @@ router.get("/orchestrator/status", async (_req: Request, res: Response) => {
     const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
     const activePipelines = parallelPipelineOrchestrator.getActivePipelines();
     res.json({ active: activePipelines.length, pipelines: activePipelines });
-  } catch {
+  } catch (e: unknown) {
+    logger.debug("Failed to fetch orchestrator status", { error: getErrorMessage(e) });
     res.json({ active: 0, pipelines: [] });
   }
 });
@@ -100,7 +103,8 @@ router.post("/orchestrator/cancel/:pipelineId", async (req: Request, res: Respon
     const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
     parallelPipelineOrchestrator.cancelPipeline(String(req.params.pipelineId));
     res.json({ success: true });
-  } catch {
+  } catch (e: unknown) {
+    logger.warn("Failed to cancel pipeline", { pipelineId: req.params.pipelineId, error: getErrorMessage(e) });
     res.status(500).json({ error: "Failed to cancel pipeline" });
   }
 });
@@ -109,7 +113,8 @@ router.get("/performance/stats", async (_req: Request, res: Response) => {
   try {
     const { performanceModelRouting } = await import("../services/performance-model-routing.service");
     res.json(performanceModelRouting.getAllStats());
-  } catch {
+  } catch (e: unknown) {
+    logger.debug("Failed to fetch performance stats", { error: getErrorMessage(e) });
     res.json({ models: [] });
   }
 });
@@ -127,7 +132,8 @@ router.get("/performance/best-model", async (req: Request, res: Response) => {
       prompt
     );
     res.json({ model: best });
-  } catch {
+  } catch (e: unknown) {
+    logger.debug("Failed to find best model", { error: getErrorMessage(e) });
     res.json({ model: null });
   }
 });

@@ -5,6 +5,7 @@ import { chunkService } from "./chunk.service";
 import { generationChunks } from "@shared/schema";
 import { generateCompletion } from "../llm-client";
 import logger from "../lib/logger";
+import { getErrorMessage } from "../lib/errors";
 import { lazyService } from "../lib/lazy-service";
 
 type ChunkRow = typeof generationChunks.$inferSelect;
@@ -121,8 +122,9 @@ class ParallelPipelineService extends BaseService {
     for (const listener of this.stateListeners) {
       try {
         listener(state);
-      } catch {
+      } catch (e: unknown) {
         // ignore listener errors
+        this.log("State listener error (ignored)", { error: getErrorMessage(e) });
       }
     }
   }

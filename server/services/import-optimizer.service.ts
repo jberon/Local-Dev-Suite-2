@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { getErrorMessage } from "../lib/errors";
 
 interface FileInfo {
   path: string;
@@ -418,7 +419,8 @@ class ImportOptimizerService extends BaseService {
       }
 
       return unused;
-    } catch {
+    } catch (e: unknown) {
+      this.logWarn("Failed to analyze unused imports", { error: getErrorMessage(e) });
       return [];
     }
   }

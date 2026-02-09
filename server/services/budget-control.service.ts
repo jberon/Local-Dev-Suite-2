@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import logger from "../lib/logger";
 import type { BudgetStatus } from "@shared/schema";
+import { getErrorMessage } from "../lib/errors";
 import { BaseService } from "../lib/base-service";
 
 export class BudgetControlService extends BaseService {
@@ -54,7 +55,8 @@ export class BudgetControlService extends BaseService {
         .where(eq(projectBudgets.projectId, projectId))
         .limit(1);
       return rows[0] ?? null;
-    } catch {
+    } catch (e: unknown) {
+      this.logWarn("Failed to fetch project budget", { projectId, error: getErrorMessage(e) });
       return null;
     }
   }

@@ -35,6 +35,8 @@ interface UseLLMConnectionReturn {
   health: ConnectionHealth | null;
   telemetry: Telemetry | null;
   isChecking: boolean;
+  testModeActive: boolean;
+  testModeConnected: boolean;
   checkConnection: () => Promise<void>;
 }
 
@@ -50,17 +52,20 @@ export function useLLMConnection({
   const [health, setHealth] = useState<ConnectionHealth | null>(null);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [isChecking, setIsChecking] = useState(false);
+  const [testModeActive, setTestModeActive] = useState(false);
+  const [testModeConnected, setTestModeConnected] = useState(false);
 
   const checkConnection = useCallback(async () => {
     setIsChecking(true);
     try {
-      // First check if test mode is active and connected
       const testModeResponse = await fetch("/api/llm/test-mode/status", {
         credentials: "include",
       });
       const testModeData = await testModeResponse.json();
+
+      setTestModeActive(testModeData.active ?? false);
+      setTestModeConnected(testModeData.connected ?? false);
       
-      // If test mode is active and connected, use that as the connection status
       if (testModeData.active && testModeData.connected) {
         setIsConnected(true);
         setLoadedModel(testModeData.model || "gpt-4o-mini");
@@ -71,7 +76,6 @@ export function useLLMConnection({
         return;
       }
       
-      // Otherwise check local LLM connection
       const response = await fetch("/api/llm/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -109,6 +113,8 @@ export function useLLMConnection({
       setQueueStatus(null);
       setHealth(null);
       setTelemetry(null);
+      setTestModeActive(false);
+      setTestModeConnected(false);
     } finally {
       setIsChecking(false);
     }
@@ -128,6 +134,8 @@ export function useLLMConnection({
     health,
     telemetry,
     isChecking,
+    testModeActive,
+    testModeConnected,
     checkConnection,
   };
 }

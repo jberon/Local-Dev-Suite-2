@@ -134,7 +134,7 @@ router.post("/business-case/generate", async (req, res) => {
 
     if (sse.isConnected()) {
       sse.sendData({ type: "complete", businessCase });
-      sse.sendData("[DONE]" as any);
+      sse.sendData({ type: "done" });
     }
     sse.close();
   } catch (error: unknown) {
@@ -181,7 +181,7 @@ router.post("/specialists/analyze", async (req, res) => {
 
     if (sse.isConnected()) {
       sse.sendData({ type: "complete", specialists });
-      sse.sendData("[DONE]" as any);
+      sse.sendData({ type: "done" });
     }
     sse.close();
   } catch (error: unknown) {
@@ -233,7 +233,7 @@ router.post("/readme/generate", async (req, res) => {
 
     if (sse.isConnected()) {
       sse.sendData({ type: "complete", readme });
-      sse.sendData("[DONE]" as any);
+      sse.sendData({ type: "done" });
     }
     sse.close();
   } catch (error: unknown) {

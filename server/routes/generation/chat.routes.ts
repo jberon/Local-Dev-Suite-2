@@ -21,6 +21,7 @@ import {
   attemptCodeFix,
 } from "./index";
 import { logger } from "../../lib/logger";
+import { generationTracker } from "../../services/generation-tracker.service";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
 import { iterativeRefinementService } from "../../services/iterative-refinement.service";
 import { selfTestingService } from "../../services/self-testing.service";
@@ -99,6 +100,8 @@ export function registerChatRoutes(router: Router): void {
         model: builderConfig.model,
         temperature: builderConfig.temperature,
       });
+
+      generationTracker.start(projectId, content);
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -510,11 +513,13 @@ export function registerChatRoutes(router: Router): void {
         }
 
         const finalProject = await storage.getProject(projectId);
+        generationTracker.complete(projectId);
         res.write(`data: ${JSON.stringify({ type: "done", project: finalProject })}\n\n`);
         res.end();
       } catch (llmError: any) {
         logger.error("LLM Error", {}, llmError instanceof Error ? llmError : new Error(String(llmError)));
         modelRouterService.recordOutcome(projectId, builderConfig.model || "unknown", false, Date.now() - generationStartTime);
+        generationTracker.fail(projectId, llmError.message);
         
         const errorEndTime = Date.now();
         
@@ -564,6 +569,8 @@ export function registerChatRoutes(router: Router): void {
       if (!project.generatedCode) {
         return res.status(400).json({ error: "No generated code to refine" });
       }
+
+      generationTracker.start(projectId, refinement);
 
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
@@ -857,10 +864,12 @@ If changes only affect the main file, just return the complete updated code norm
         }
 
         const finalProject = await storage.getProject(projectId);
+        generationTracker.complete(projectId);
         res.write(`data: ${JSON.stringify({ type: "done", project: finalProject })}\n\n`);
         res.end();
       } catch (llmError: any) {
         logger.error("Refinement LLM Error", {}, llmError instanceof Error ? llmError : new Error(String(llmError)));
+        generationTracker.fail(projectId, llmError.message);
         await storage.addMessage(projectId, {
           role: "assistant",
           content: `I couldn't refine the app. Error: ${llmError.message}`,

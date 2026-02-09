@@ -50,6 +50,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DocumentationPage } from "@/components/documentation-page";
 import { GitPublishingPanel } from "@/components/git-publishing-panel";
+import { ProjectsOverview } from "@/components/projects-overview";
+import { ProjectCompare } from "@/components/project-compare";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { Project } from "@shared/schema";
 
@@ -84,6 +86,8 @@ export function HomeScreen({
   const [mode, setMode] = useState<"app" | "design">("app");
   const [activeNav, setActiveNav] = useState("Home");
   const [projectSearch, setProjectSearch] = useState("");
+  const [mobileShowAllProjects, setMobileShowAllProjects] = useState(false);
+  const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
@@ -139,6 +143,49 @@ export function HomeScreen({
   } as React.CSSProperties;
 
   if (isMobile) {
+    if (compareProjects) {
+      return (
+        <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-compare-view">
+          <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
+            <Button variant="ghost" size="sm" onClick={() => setCompareProjects(null)} data-testid="button-back-from-compare">
+              <ArrowRight className="h-4 w-4 rotate-180 mr-1" />
+              Back
+            </Button>
+            <ThemeToggle />
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            <ProjectCompare
+              projectIdA={compareProjects.idA}
+              projectIdB={compareProjects.idB}
+              onClose={() => setCompareProjects(null)}
+              allProjects={projects.map(p => ({ id: p.id, name: p.name }))}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (mobileShowAllProjects) {
+      return (
+        <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-projects-overview">
+          <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
+            <Button variant="ghost" size="sm" onClick={() => setMobileShowAllProjects(false)} data-testid="button-back-from-projects">
+              <ArrowRight className="h-4 w-4 rotate-180 mr-1" />
+              Back
+            </Button>
+            <ThemeToggle />
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            <ProjectsOverview
+              onSelectProject={onSelectProject}
+              onCreateProject={onCreateProject}
+              onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-home-screen">
         <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
@@ -241,6 +288,7 @@ export function HomeScreen({
                   variant="ghost" 
                   size="sm" 
                   className="gap-1 text-xs text-muted-foreground"
+                  onClick={() => setMobileShowAllProjects(true)}
                   data-testid="button-view-all-mobile"
                 >
                   View All
@@ -427,89 +475,19 @@ export function HomeScreen({
         </Sidebar>
 
         <main className="flex-1 overflow-y-auto">
-          {activeNav === "Projects" ? (
-            <div className="p-6 max-w-[1000px] mx-auto">
-              <div className="flex items-center justify-between gap-4 mb-6 flex-wrap">
-                <h1 className="text-2xl font-semibold text-foreground" data-testid="text-projects-title">
-                  All Projects
-                </h1>
-                <div className="flex items-center gap-2">
-                  <ThemeToggle />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2"
-                    onClick={onCreateProject}
-                    data-testid="button-create-project-top"
-                  >
-                    <Plus className="h-4 w-4" />
-                    New Project
-                  </Button>
-                </div>
-              </div>
-
-              <div className="relative mb-6">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search projects..."
-                  value={projectSearch}
-                  onChange={(e) => setProjectSearch(e.target.value)}
-                  className="pl-9"
-                  data-testid="input-search-projects"
-                />
-              </div>
-
-              {filteredProjects.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredProjects.map((project) => (
-                    <Card
-                      key={project.id}
-                      className="overflow-visible cursor-pointer hover-elevate transition-all"
-                      onClick={() => onSelectProject(project.id)}
-                      data-testid={`card-project-${project.id}`}
-                    >
-                      <div className="h-28 bg-gradient-to-br from-muted/80 to-muted flex items-center justify-center rounded-t-md">
-                        <FileCode className="h-8 w-8 text-muted-foreground/40" />
-                      </div>
-                      <div className="p-3 space-y-1">
-                        <h3 className="text-sm font-medium text-foreground truncate" data-testid={`text-project-name-${project.id}`}>
-                          {project.name}
-                        </h3>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          {(project.messageCount ?? 0) > 0 && (
-                            <span className="flex items-center gap-1" data-testid={`text-message-count-${project.id}`}>
-                              <MessageSquare className="h-3 w-3" />
-                              {project.messageCount}
-                            </span>
-                          )}
-                          <span className="flex items-center gap-1" data-testid={`text-time-ago-${project.id}`}>
-                            <Clock className="h-3 w-3" />
-                            {formatTimeAgo(project.updatedAt)}
-                          </span>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-16" data-testid="text-no-projects-found">
-                  <FolderOpen className="h-12 w-12 mx-auto text-muted-foreground/30 mb-3" />
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {projectSearch ? "No projects match your search." : "No projects yet."}
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-2"
-                    onClick={onCreateProject}
-                    data-testid="button-create-first-project"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Create your first project
-                  </Button>
-                </div>
-              )}
-            </div>
+          {compareProjects ? (
+            <ProjectCompare
+              projectIdA={compareProjects.idA}
+              projectIdB={compareProjects.idB}
+              onClose={() => setCompareProjects(null)}
+              allProjects={projects.map(p => ({ id: p.id, name: p.name }))}
+            />
+          ) : activeNav === "Projects" ? (
+            <ProjectsOverview
+              onSelectProject={onSelectProject}
+              onCreateProject={onCreateProject}
+              onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}
+            />
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (

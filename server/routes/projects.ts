@@ -4,6 +4,7 @@ import { insertProjectSchema } from "@shared/schema";
 import { z } from "zod";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
+import { generationTracker } from "../services/generation-tracker.service";
 
 const router = Router();
 
@@ -15,6 +16,19 @@ router.get("/", asyncHandler(async (req, res) => {
     const summaries = await storage.getProjectSummaries();
     res.json(summaries);
   }
+}));
+
+router.get("/status/generations", asyncHandler(async (_req, res) => {
+  const statuses = generationTracker.getAllStatuses();
+  res.json({
+    activeCount: generationTracker.getActiveCount(),
+    statuses,
+  });
+}));
+
+router.get("/:id/generation-status", asyncHandler(async (req, res) => {
+  const status = generationTracker.getStatus(String(req.params.id));
+  res.json(status);
 }));
 
 router.get("/:id", asyncHandler(async (req, res) => {
@@ -111,6 +125,30 @@ router.patch("/:id/code", asyncHandler(async (req, res) => {
   }
 
   res.json(project);
+}));
+
+router.post("/:id/duplicate", asyncHandler(async (req, res) => {
+  const project = await storage.getProject(String(req.params.id));
+  if (!project) {
+    return res.status(404).json({ error: "Project not found" });
+  }
+
+  const newProject = await storage.createProject({
+    name: `${project.name} (copy)`,
+    messages: [],
+    description: project.description,
+  });
+
+  if (project.generatedCode) {
+    await storage.updateProject(newProject.id, {
+      generatedCode: project.generatedCode,
+      generatedFiles: project.generatedFiles,
+      dataModel: project.dataModel,
+    });
+  }
+
+  const updated = await storage.getProject(newProject.id);
+  res.json(updated);
 }));
 
 export default router;

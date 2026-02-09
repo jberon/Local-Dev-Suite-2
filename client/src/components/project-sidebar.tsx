@@ -38,7 +38,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Settings, Trash2, Hammer, Pencil, MoreHorizontal, Download, RefreshCw, Check, X, Loader2, Brain, Code, ChevronDown, ChevronUp, Globe, Eye, EyeOff, Cloud, Database, BarChart3 } from "lucide-react";
+import { Plus, Settings, Trash2, Hammer, Pencil, MoreHorizontal, Download, RefreshCw, Check, X, Loader2, Brain, Code, ChevronDown, ChevronUp, Globe, Eye, EyeOff, Cloud, Database, BarChart3, Activity } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
@@ -89,6 +89,20 @@ export function ProjectSidebar({
   const [debouncedEndpoint, setDebouncedEndpoint] = useState(tempSettings.endpoint);
   const [showApiKey, setShowApiKey] = useState(false);
   const [cloudSettings, setCloudSettings] = useState<CloudLLMSettingsType>(DEFAULT_CLOUD_LLM_SETTINGS);
+
+  const { data: generationStatuses } = useQuery<{
+    activeCount: number;
+    statuses: Array<{ projectId: string; status: string; phase: string | null }>;
+  }>({
+    queryKey: ["/api/projects/status/generations"],
+    refetchInterval: 3000,
+  });
+
+  const activeGenerationSet = new Set(
+    generationStatuses?.statuses
+      .filter(s => s.status === "generating")
+      .map(s => s.projectId) ?? []
+  );
 
   useEffect(() => {
     if (editingId && inputRef.current) {
@@ -177,6 +191,12 @@ export function ProjectSidebar({
             <Hammer className="h-4 w-4 text-white" />
           </div>
           <span className="font-semibold text-base">LocalForge</span>
+          {(generationStatuses?.activeCount ?? 0) > 0 && (
+            <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 border text-[10px] gap-0.5 ml-auto" data-testid="badge-sidebar-active-count">
+              <Activity className="h-2.5 w-2.5 animate-pulse" />
+              {generationStatuses?.activeCount}
+            </Badge>
+          )}
         </div>
         <Button
           variant="ghost"
@@ -222,7 +242,12 @@ export function ProjectSidebar({
                           className="flex items-center justify-between w-full px-3 py-2 h-auto min-h-[36px] group/project"
                           data-testid={`button-project-${project.id}`}
                         >
-                          <span className="truncate text-sm flex-1">{project.name}</span>
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            {activeGenerationSet.has(project.id) && (
+                              <Loader2 className="h-3.5 w-3.5 text-blue-500 animate-spin shrink-0" data-testid={`indicator-generating-${project.id}`} />
+                            )}
+                            <span className="truncate text-sm">{project.name}</span>
+                          </div>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <div

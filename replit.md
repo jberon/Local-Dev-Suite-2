@@ -49,8 +49,19 @@ LocalForge is an AI-powered web application builder that generates working React
 - **Budget Controls**: `server/services/budget-control.service.ts` + `client/src/components/budget-controls.tsx` — per-project token/cost limits with 4-level warnings (none/warning/critical/exceeded). API: GET/PUT `/api/projects/:id/budget`
 - **Feedback Loop**: `server/services/feedback-loop.service.ts` — analyzes thumbs-up/down data to adjust template and model routing weights. API: GET `/api/v1/agent-queue/feedback-weights`
 
+### Code Quality & Architecture Audit (Feb 2026)
+- **Service Consolidation**: Created 3 unified facade services (unified-autofix, context-management, semantic-context-unified), removed dead self-testing service, updated orchestrator facade to include parallel pipeline
+- **Type Safety Hardening**: Fixed all 79 `catch(e: any)` blocks to use `catch(e: unknown)` with proper type narrowing via `server/lib/errors.ts` (getErrorMessage, toError, AppError hierarchy)
+- **Storage Layer Unification**: Created 5 domain-specific repository modules (`server/repositories/`) for agent_feedback, agent_costs, dead_letter_entries, webhook_deliveries, project_budgets
+- **Frontend Decomposition**: Extracted components reducing home.tsx by 335 lines, preview-panel.tsx by 638 lines, analytics.tsx by 651 lines (total -1,624 lines)
+- **Service Standardization**: Migrated 16 services to BaseService pattern with lifecycle hooks; all services use consistent naming conventions (kebab-case .service.ts)
+- **Route Consolidation**: Merged duplicate intelligence endpoints, organized routes by 8 domains (Project, LLM, Analytics, Agent, Infrastructure, Intelligence, Build, Integration)
+- **Observability**: `server/lib/metrics.ts` — lightweight in-process metrics collector; `server/middleware/request-metrics.ts` — per-request latency/error tracking; `GET /api/health/metrics` endpoint
+- **In-Memory State Audit**: Documented 55+ state variables across 50+ services in `docs/in-memory-state-audit.md`
+
 ### Testing
-- **Unit Tests**: 26 new tests (budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery) — all passing
+- **Unit Tests**: 157 tests across 23 files — all passing (100% pass rate)
+- **Test Files**: budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery, unified-autofix, context-management, orchestrator-facade, feedback-repository, budgets-repository, error-types, and more
 - **Integration Tests**: 16 API endpoint tests (budget, quality, feedback-weights, API versioning, download) — all passing
 - **E2E Tests**: Playwright tests for home page, settings page, API versioning with deprecation headers
 

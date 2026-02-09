@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb, real, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, real, integer, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const projectFilesSchema = z.object({
@@ -34,7 +34,9 @@ export const projectFiles = pgTable("project_files", {
   dependencies: jsonb("dependencies").default([]),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_project_files_project_id").on(table.projectId),
+]);
 
 export const generationChunkStatuses = ["pending", "in_progress", "completed", "failed", "skipped"] as const;
 export const generationChunkTypes = ["architecture", "schema", "component", "api", "styling", "testing", "documentation", "integration", "refactor"] as const;
@@ -91,7 +93,11 @@ export const generationChunks = pgTable("generation_chunks", {
   startedAt: bigint("started_at", { mode: "number" }),
   completedAt: bigint("completed_at", { mode: "number" }),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_generation_chunks_project_id").on(table.projectId),
+  index("idx_generation_chunks_status").on(table.status),
+  index("idx_generation_chunks_pipeline_id").on(table.pipelineId),
+]);
 
 export const pipelineStatuses = ["pending", "running", "paused", "completed", "failed", "cancelled"] as const;
 
@@ -141,7 +147,10 @@ export const generationPipelines = pgTable("generation_pipelines", {
   completedAt: bigint("completed_at", { mode: "number" }),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_generation_pipelines_project_id").on(table.projectId),
+  index("idx_generation_pipelines_status").on(table.status),
+]);
 
 export const codeIndexSchema = z.object({
   id: z.string(),
@@ -175,7 +184,10 @@ export const codeIndex = pgTable("code_index", {
   embedding: jsonb("embedding"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_code_index_project_id").on(table.projectId),
+  index("idx_code_index_file_id").on(table.fileId),
+]);
 
 export const fileIndexSchema = z.object({
   id: z.string(),
@@ -220,7 +232,10 @@ export const fileIndex = pgTable("file_index", {
   contentHash: text("content_hash").notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_file_index_project_id").on(table.projectId),
+  index("idx_file_index_file_id").on(table.fileId),
+]);
 
 export const insertFileIndexSchema = createInsertSchema(fileIndex).omit({ id: true });
 export type FileIndexEntry = z.infer<typeof fileIndexSchema>;
@@ -259,7 +274,9 @@ export const schemaMigrations = pgTable("schema_migrations_log", {
   rolledBackAt: bigint("rolled_back_at", { mode: "number" }),
   status: varchar("status", { length: 20 }).notNull().default("pending"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_schema_migrations_project_id").on(table.projectId),
+]);
 
 export const contextBudgetSchema = z.object({
   id: z.string(),
@@ -294,7 +311,9 @@ export const contextBudgets = pgTable("context_budgets", {
   selectedFiles: jsonb("selected_files").notNull(),
   truncatedFiles: jsonb("truncated_files").default([]),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_context_budgets_project_id").on(table.projectId),
+]);
 
 export const budgetWarningLevels = ["none", "warning", "critical", "exceeded"] as const;
 
@@ -314,7 +333,9 @@ export const projectBudgets = pgTable("project_budgets", {
   costLimit: real("cost_limit"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_project_budgets_project_id").on(table.projectId),
+]);
 
 export const budgetStatusSchema = z.object({
   withinBudget: z.boolean(),

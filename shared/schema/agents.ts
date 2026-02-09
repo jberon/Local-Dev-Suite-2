@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, boolean, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const dreamTeamPersonaSchema = z.object({
@@ -241,7 +241,9 @@ export const activityLogs = pgTable("activity_logs", {
   content: text("content").notNull(),
   metadata: jsonb("metadata"),
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_activity_logs_project_id").on(table.projectId),
+]);
 
 export const businessCases = pgTable("business_cases", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -264,7 +266,9 @@ export const businessCases = pgTable("business_cases", {
   status: varchar("status", { length: 20 }).notNull().default("draft"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_business_cases_project_id").on(table.projectId),
+]);
 
 export const projectReadmes = pgTable("project_readmes", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -275,7 +279,9 @@ export const projectReadmes = pgTable("project_readmes", {
   generatedBy: varchar("generated_by", { length: 100 }).notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_project_readmes_project_id").on(table.projectId),
+]);
 
 export const projectTeams = pgTable("project_teams", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -283,7 +289,9 @@ export const projectTeams = pgTable("project_teams", {
   coreMembers: jsonb("core_members").notNull(),
   specialists: jsonb("specialists").notNull().default([]),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_project_teams_project_id").on(table.projectId),
+]);
 
 export const insertDreamTeamMemberSchema = createInsertSchema(dreamTeamMembers).omit({ id: true });
 export const insertActivityLogSchema = createInsertSchema(activityLogs).omit({ id: true });
@@ -503,7 +511,10 @@ export const agentJobs = pgTable("agent_jobs", {
   retryCount: bigint("retry_count", { mode: "number" }).notNull().default(0),
   maxRetries: bigint("max_retries", { mode: "number" }).notNull().default(3),
   preferredModel: text("preferred_model"),
-});
+}, (table) => [
+  index("idx_agent_jobs_project_id").on(table.projectId),
+  index("idx_agent_jobs_status").on(table.status),
+]);
 
 export const insertAgentJobSchema = createInsertSchema(agentJobs).omit({ id: true });
 export type InsertAgentJob = z.infer<typeof insertAgentJobSchema>;
@@ -520,7 +531,10 @@ export const knowledgeEntries = pgTable("knowledge_entries", {
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   useCount: bigint("use_count", { mode: "number" }).notNull().default(0),
   relevanceScore: bigint("relevance_score", { mode: "number" }).notNull().default(0),
-});
+}, (table) => [
+  index("idx_knowledge_entries_project_id").on(table.projectId),
+  index("idx_knowledge_entries_category").on(table.category),
+]);
 
 export const circuitBreakerState = pgTable("circuit_breaker_state", {
   modelId: varchar("model_id", { length: 255 }).primaryKey(),
@@ -539,7 +553,9 @@ export const performanceOutcomes = pgTable("performance_outcomes", {
   errorMessage: text("error_message"),
   promptCategory: varchar("prompt_category", { length: 50 }),
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_performance_outcomes_model").on(table.model),
+]);
 
 export const agentFeedback = pgTable("agent_feedback", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -548,7 +564,10 @@ export const agentFeedback = pgTable("agent_feedback", {
   rating: varchar("rating", { length: 20 }).notNull(),
   comment: text("comment"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_agent_feedback_project_id").on(table.projectId),
+  index("idx_agent_feedback_job_id").on(table.jobId),
+]);
 
 export const agentCosts = pgTable("agent_costs", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -559,7 +578,10 @@ export const agentCosts = pgTable("agent_costs", {
   outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
   estimatedCostUsd: text("estimated_cost_usd").notNull().default("0"),
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_agent_costs_job_id").on(table.jobId),
+  index("idx_agent_costs_model").on(table.model),
+]);
 
 export const deadLetterEntries = pgTable("dead_letter_entries", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -571,7 +593,10 @@ export const deadLetterEntries = pgTable("dead_letter_entries", {
   exhaustedAt: bigint("exhausted_at", { mode: "number" }).notNull(),
   retryCount: bigint("retry_count", { mode: "number" }).notNull().default(0),
   jobData: jsonb("job_data"),
-});
+}, (table) => [
+  index("idx_dead_letter_entries_project_id").on(table.projectId),
+  index("idx_dead_letter_entries_job_id").on(table.jobId),
+]);
 
 export const webhookDeliveries = pgTable("webhook_deliveries", {
   id: varchar("id", { length: 64 }).primaryKey(),
@@ -584,4 +609,7 @@ export const webhookDeliveries = pgTable("webhook_deliveries", {
   lastAttemptAt: bigint("last_attempt_at", { mode: "number" }),
   lastError: text("last_error"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_webhook_deliveries_status").on(table.status),
+  index("idx_webhook_deliveries_job_id").on(table.jobId),
+]);

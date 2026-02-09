@@ -105,7 +105,12 @@ app.use((req, res, next) => {
   // In development, bind to 0.0.0.0 for external access
   const host = process.env.NODE_ENV === "production" ? "127.0.0.1" : "0.0.0.0";
   
-  setupGracefulShutdown({ httpServer });
+  setupGracefulShutdown({
+    httpServer,
+    beforeShutdown: () => {
+      webhookDeliveryService.stopRetryLoop();
+    },
+  });
   heapMonitorService.start(30_000);
   webhookDeliveryService.startRetryLoop(30_000);
 
@@ -118,18 +123,4 @@ app.use((req, res, next) => {
     });
   });
 
-  const shutdown = async (signal: string) => {
-    logger.info(`[${signal}] Graceful shutdown initiated...`);
-    try {
-      webhookDeliveryService.stopRetryLoop();
-      await parallelAgentQueue.gracefulShutdown();
-      logger.info("Agent state saved. Shutting down.");
-    } catch (err) {
-      logger.error("Error during graceful shutdown:", {}, err instanceof Error ? err : new Error(String(err)));
-    }
-    process.exit(0);
-  };
-
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-  process.on("SIGINT", () => shutdown("SIGINT"));
 })();

@@ -21,16 +21,25 @@ export interface ShutdownOptions {
   httpServer?: { close(cb: () => void): void };
   pool?: { end(): Promise<void> };
   forceTimeoutMs?: number;
+  beforeShutdown?: () => void | Promise<void>;
 }
 
 export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
-  const { httpServer, pool, forceTimeoutMs = 5000 } = options;
+  const { httpServer, pool, forceTimeoutMs = 5000, beforeShutdown } = options;
 
   const shutdown = async (signal: string) => {
     if (isShuttingDown) return;
     isShuttingDown = true;
 
     logger.info(`[shutdown] ${signal} received, initiating graceful shutdown`);
+
+    if (beforeShutdown) {
+      try {
+        await beforeShutdown();
+      } catch (e) {
+        logger.error("[shutdown] beforeShutdown hook failed", { error: e });
+      }
+    }
 
     logger.info("[shutdown] Saving agent queue state to database");
     try {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import {
   messageSchema,
@@ -110,7 +110,10 @@ export const analyticsEvents = pgTable("analytics_events", {
   projectId: varchar("project_id", { length: 36 }),
   data: jsonb("data").notNull().default({}),
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_analytics_events_project_id").on(table.projectId),
+  index("idx_analytics_events_type").on(table.type),
+]);
 
 export const feedbacks = pgTable("feedbacks", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -121,7 +124,9 @@ export const feedbacks = pgTable("feedbacks", {
   generatedCode: text("generated_code"),
   templateUsed: varchar("template_used", { length: 100 }),
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  index("idx_feedbacks_project_id").on(table.projectId),
+]);
 
 export const insights = pgTable("insights", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -169,7 +174,9 @@ export const projectVersions = pgTable("project_versions", {
   snapshot: jsonb("snapshot").notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   isAutoSave: text("is_auto_save").notNull().default("false"),
-});
+}, (table) => [
+  index("idx_project_versions_project_id").on(table.projectId),
+]);
 
 export const insertProjectVersionSchema = createInsertSchema(projectVersions).omit({ id: true });
 export type ProjectVersion = z.infer<typeof projectVersionSchema>;

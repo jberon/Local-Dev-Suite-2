@@ -273,7 +273,7 @@ export function generatePreviewHtml(bundledCode: string, nonce: string): string 
             return String(arg);
           }).join(' ');
           window.parent.postMessage({ type: 'console', level, message, nonce: NONCE }, '*');
-        } catch(e) {}
+        } catch(e) { originalConsole.warn('Bundle preview postMessage error:', e); }
       }
       
       console.log = function(...args) { sendToParent('log', args); originalConsole.log.apply(console, args); };

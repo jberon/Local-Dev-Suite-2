@@ -661,7 +661,7 @@ export function PreviewPanel({
             return String(arg);
           }).join(' ');
           window.parent.postMessage({ type: 'console', level, message, nonce: NONCE }, '*');
-        } catch(e) {}
+        } catch(e) { originalConsole.warn('Preview panel postMessage error:', e); }
       }
       
       console.log = function(...args) { sendToParent('log', args); originalConsole.log.apply(console, args); };

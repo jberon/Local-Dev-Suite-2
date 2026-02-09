@@ -8,89 +8,134 @@ import { agentJobs as agentJobsTable } from "@shared/schema";
 import { eq, inArray } from "drizzle-orm";
 import * as os from "os";
 
-export interface AgentJob {
-  id: string;
-  projectId: string;
-  projectName: string;
-  prompt: string;
-  status: "queued" | "running" | "paused" | "completed" | "failed" | "cancelled";
-  priority: number;
-  queuedAt: number;
-  startedAt: number | null;
-  completedAt: number | null;
-  slotId: string | null;
-  model: string | null;
-  error: string | null;
-  tokensUsed: number;
-  streamChunks: string[];
-  phase: string;
-  estimatedTimeMs: number | null;
-  progress: number;
-  complexityScore: number;
-  preferredModel: string | null;
-  retryCount: number;
-  maxRetries: number;
+export type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
+import type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
+
+class RingBuffer<T> {
+  private buffer: (T | undefined)[];
+  private head = 0;
+  private count = 0;
+
+  constructor(private capacity: number) {
+    this.buffer = new Array(capacity);
+  }
+
+  push(item: T): void {
+    this.buffer[this.head] = item;
+    this.head = (this.head + 1) % this.capacity;
+    if (this.count < this.capacity) this.count++;
+  }
+
+  toArray(): T[] {
+    if (this.count === 0) return [];
+    const result: T[] = [];
+    const start = this.count < this.capacity ? 0 : this.head;
+    for (let i = 0; i < this.count; i++) {
+      const idx = (start + i) % this.capacity;
+      result.push(this.buffer[idx] as T);
+    }
+    return result;
+  }
+
+  get length(): number {
+    return this.count;
+  }
+
+  clear(): void {
+    this.buffer = new Array(this.capacity);
+    this.head = 0;
+    this.count = 0;
+  }
+
+  slice(start?: number, end?: number): T[] {
+    return this.toArray().slice(start, end);
+  }
 }
 
-export interface AgentEvent {
-  id: string;
-  timestamp: number;
-  projectId: string;
-  projectName: string;
-  type: "queued" | "started" | "progress" | "completed" | "failed" | "cancelled" | "knowledge_shared" | "resource_warning";
-  message: string;
-  metadata?: Record<string, unknown>;
-}
+type AgentQueueEvents = {
+  "job:update": [AgentJob];
+  "stats:update": [QueueStats];
+  "resource:update": [ResourceInfo];
+  "event:new": [AgentEvent];
+};
 
-export interface ResourceInfo {
-  totalMemoryGB: number;
-  freeMemoryGB: number;
-  cpuCores: number;
-  cpuUsagePercent: number;
-  maxConcurrentAgents: number;
-  currentConcurrentAgents: number;
-  queuedAgents: number;
-  modelSlots: {
-    total: number;
-    busy: number;
-    available: number;
-  };
-  platform: string;
-  arch: string;
-}
-
-export interface QueueStats {
-  totalJobs: number;
-  runningJobs: number;
-  queuedJobs: number;
-  completedJobs: number;
-  failedJobs: number;
-  avgCompletionTimeMs: number;
-  throughputPerHour: number;
-}
-
-class ParallelAgentQueueService {
+class TypedAgentEmitter {
   private emitter = new EventEmitter();
-  private jobs = new Map<string, AgentJob>();
-  private events: AgentEvent[] = [];
-  private maxEvents = 500;
-  private completionTimes: number[] = [];
-  private maxConcurrentOverride: number | null = null;
-  private lastCpuUsage: { idle: number; total: number } | null = null;
 
   constructor() {
     this.emitter.setMaxListeners(50);
   }
 
-  on(event: string, listener: (...args: any[]) => void): void {
+  on<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
+    this.emitter.on(event, listener as any);
+  }
+
+  off<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
+    this.emitter.off(event, listener as any);
+  }
+
+  emit<K extends keyof AgentQueueEvents>(event: K, ...args: AgentQueueEvents[K]): void {
+    this.emitter.emit(event, ...args);
+  }
+}
+
+export function calculateComplexityScore(prompt: string): number {
+  const lowerPrompt = prompt.toLowerCase();
+  const words = prompt.split(/\s+/).filter(w => w.length > 0);
+  const wordCount = words.length;
+
+  const wordScore = Math.min(3, wordCount / 50);
+
+  const technicalKeywords = [
+    "database", "auth", "api", "real-time", "websocket",
+    "deploy", "test", "integration", "multi-page", "full-stack"
+  ];
+  let keywordScore = 0;
+  for (const keyword of technicalKeywords) {
+    if (lowerPrompt.includes(keyword)) {
+      keywordScore++;
+    }
+  }
+  keywordScore = Math.min(4, keywordScore);
+
+  const commaCount = (prompt.match(/,/g) || []).length;
+  const andCount = (lowerPrompt.match(/\band\b/g) || []).length;
+  const numberedListCount = (prompt.match(/\d+[\.\)]/g) || []).length;
+  const featureCount = commaCount + andCount + numberedListCount;
+  const featureScore = Math.min(3, featureCount / 3);
+
+  const rawScore = wordScore + keywordScore + featureScore;
+  return Math.max(1, Math.min(10, Math.round(rawScore)));
+}
+
+export function selectModelAffinity(prompt: string): string | undefined {
+  const lowerPrompt = prompt.toLowerCase();
+  if (lowerPrompt.includes("plan") || lowerPrompt.includes("architect") || lowerPrompt.includes("design")) {
+    return "planner";
+  }
+  if (lowerPrompt.includes("test") || lowerPrompt.includes("validate") || lowerPrompt.includes("review")) {
+    return "reviewer";
+  }
+  return undefined;
+}
+
+class ParallelAgentQueueService {
+  private emitter = new TypedAgentEmitter();
+  private jobs = new Map<string, AgentJob>();
+  private events = new RingBuffer<AgentEvent>(500);
+  private completionTimes: number[] = [];
+  private maxConcurrentOverride: number | null = null;
+  private lastCpuUsage: { idle: number; total: number } | null = null;
+
+  on<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
     this.emitter.on(event, listener);
   }
 
-  off(event: string, listener: (...args: any[]) => void): void {
+  off<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
     this.emitter.off(event, listener);
   }
 
-  private emit(event: string, ...args: any[]): void {
+  private emit<K extends keyof AgentQueueEvents>(event: K, ...args: AgentQueueEvents[K]): void {
     this.emitter.emit(event, ...args);
   }
 
@@ -119,13 +164,13 @@ class ParallelAgentQueueService {
       throw new Error(`Project ${projectId} already has an active job`);
     }
 
-    const complexityScore = this.calculateComplexityScore(prompt);
+    const complexityScore = calculateComplexityScore(prompt);
 
     if (priority === 5) {
       priority = Math.max(1, Math.min(10, 10 - complexityScore + 1));
     }
 
-    const preferredModel = this.selectModelAffinity(prompt) || null;
+    const preferredModel = selectModelAffinity(prompt) || null;
 
     const queuePosition = this.getQueuedJobs().length;
 
@@ -163,7 +208,7 @@ class ParallelAgentQueueService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
     return job;
@@ -208,7 +253,7 @@ class ParallelAgentQueueService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
     return true;
@@ -269,7 +314,7 @@ class ParallelAgentQueueService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
   }
@@ -298,7 +343,7 @@ class ParallelAgentQueueService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
   }
@@ -324,7 +369,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
   }
 
   private processQueue(): void {
@@ -413,43 +458,11 @@ class ParallelAgentQueueService {
   }
 
   private calculateComplexityScore(prompt: string): number {
-    const lowerPrompt = prompt.toLowerCase();
-    const words = prompt.split(/\s+/).filter(w => w.length > 0);
-    const wordCount = words.length;
-
-    const wordScore = Math.min(3, wordCount / 50);
-
-    const technicalKeywords = [
-      "database", "auth", "api", "real-time", "websocket",
-      "deploy", "test", "integration", "multi-page", "full-stack"
-    ];
-    let keywordScore = 0;
-    for (const keyword of technicalKeywords) {
-      if (lowerPrompt.includes(keyword)) {
-        keywordScore++;
-      }
-    }
-    keywordScore = Math.min(4, keywordScore);
-
-    const commaCount = (prompt.match(/,/g) || []).length;
-    const andCount = (lowerPrompt.match(/\band\b/g) || []).length;
-    const numberedListCount = (prompt.match(/\d+[\.\)]/g) || []).length;
-    const featureCount = commaCount + andCount + numberedListCount;
-    const featureScore = Math.min(3, featureCount / 3);
-
-    const rawScore = wordScore + keywordScore + featureScore;
-    return Math.max(1, Math.min(10, Math.round(rawScore)));
+    return calculateComplexityScore(prompt);
   }
 
   private selectModelAffinity(prompt: string): string | undefined {
-    const lowerPrompt = prompt.toLowerCase();
-    if (lowerPrompt.includes("plan") || lowerPrompt.includes("architect") || lowerPrompt.includes("design")) {
-      return "planner";
-    }
-    if (lowerPrompt.includes("test") || lowerPrompt.includes("validate") || lowerPrompt.includes("review")) {
-      return "reviewer";
-    }
-    return undefined;
+    return selectModelAffinity(prompt);
   }
 
   private addEvent(projectId: string, projectName: string, type: AgentEvent["type"], message: string, metadata?: Record<string, unknown>): void {
@@ -463,9 +476,6 @@ class ParallelAgentQueueService {
       metadata,
     };
     this.events.push(event);
-    if (this.events.length > this.maxEvents) {
-      this.events = this.events.slice(-this.maxEvents);
-    }
 
     this.emit("event:new", event);
   }
@@ -484,10 +494,9 @@ class ParallelAgentQueueService {
     );
   }
 
+  // Alias for getActiveJob — same logic, kept for backward compatibility
   getRunningJob(projectId: string): AgentJob | undefined {
-    return Array.from(this.jobs.values()).find(
-      j => j.projectId === projectId && (j.status === "queued" || j.status === "running")
-    );
+    return this.getActiveJob(projectId);
   }
 
   getRunningJobs(): AgentJob[] {
@@ -508,7 +517,7 @@ class ParallelAgentQueueService {
   }
 
   getEvents(sinceTimestamp?: number, projectId?: string, limit: number = 100): AgentEvent[] {
-    let filtered = this.events;
+    let filtered = this.events.toArray();
     if (sinceTimestamp) {
       filtered = filtered.filter(e => e.timestamp > sinceTimestamp);
     }
@@ -598,7 +607,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
     return true;
   }
 
@@ -614,7 +623,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
     return true;
@@ -648,7 +657,7 @@ class ParallelAgentQueueService {
     this.addEvent(job.projectId, job.projectName, "queued",
       `"${job.projectName}" retry ${job.retryCount}/${job.maxRetries} (backoff: ${backoffMs}ms)`);
     this.emit("job:update", job);
-    this.persistJobToDb(job).catch(() => {});
+    this.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     setTimeout(() => {
       if (job.status === "queued") {

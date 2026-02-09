@@ -115,4 +115,18 @@ app.use((req, res, next) => {
       logger.error(`Failed to restore agent jobs: ${err instanceof Error ? err.message : String(err)}`);
     });
   });
+
+  const shutdown = async (signal: string) => {
+    console.log(`\n[${signal}] Graceful shutdown initiated...`);
+    try {
+      await parallelAgentQueue.gracefulShutdown();
+      console.log("Agent state saved. Shutting down.");
+    } catch (err) {
+      console.error("Error during graceful shutdown:", err);
+    }
+    process.exit(0);
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 })();

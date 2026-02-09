@@ -28,6 +28,15 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      status: "healthy",
+      uptime: process.uptime(),
+      timestamp: Date.now(),
+      version: "1.0.0",
+    });
+  });
+
   app.use("/api/projects", apiRateLimiter, projectRoutes);
   
   app.use("/api/projects", apiRateLimiter, fileRoutes);

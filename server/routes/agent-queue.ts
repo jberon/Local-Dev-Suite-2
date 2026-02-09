@@ -14,25 +14,35 @@ router.get("/stream", (req, res) => {
   });
   res.write("data: {\"type\":\"connected\"}\n\n");
 
+  const safeSend = (data: string) => {
+    if (!res.destroyed) {
+      try {
+        res.write(data);
+      } catch (err) {
+        // Client disconnected
+      }
+    }
+  };
+
   try {
     const jobs = parallelAgentQueue.getAllJobs();
     const stats = parallelAgentQueue.getQueueStats();
     const resources = parallelAgentQueue.getResourceInfo();
     const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
-    res.write(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
+    safeSend(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
   } catch {}
 
   const onJobUpdate = (job: any) => {
-    res.write(`data: ${JSON.stringify({ type: "job:update", data: job })}\n\n`);
+    safeSend(`data: ${JSON.stringify({ type: "job:update", data: job })}\n\n`);
   };
   const onResourceUpdate = (resources: any) => {
-    res.write(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+    safeSend(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
   };
   const onNewEvent = (event: any) => {
-    res.write(`data: ${JSON.stringify({ type: "event:new", data: event })}\n\n`);
+    safeSend(`data: ${JSON.stringify({ type: "event:new", data: event })}\n\n`);
   };
   const onStatsUpdate = (stats: any) => {
-    res.write(`data: ${JSON.stringify({ type: "stats:update", data: stats })}\n\n`);
+    safeSend(`data: ${JSON.stringify({ type: "stats:update", data: stats })}\n\n`);
   };
 
   parallelAgentQueue.on("job:update", onJobUpdate);
@@ -41,13 +51,13 @@ router.get("/stream", (req, res) => {
   parallelAgentQueue.on("stats:update", onStatsUpdate);
 
   const heartbeat = setInterval(() => {
-    res.write(": heartbeat\n\n");
+    safeSend(": heartbeat\n\n");
   }, 15000);
 
   const resourceInterval = setInterval(() => {
     try {
       const resources = parallelAgentQueue.getResourceInfo();
-      res.write(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+      safeSend(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
     } catch {}
   }, 5000);
 
@@ -234,6 +244,27 @@ router.get("/performance", asyncHandler(async (_req, res) => {
   } catch (err) {
     res.json({ models: [], message: "Performance tracking not available" });
   }
+}));
+
+router.get("/health", asyncHandler(async (_req, res) => {
+  const stats = parallelAgentQueue.getQueueStats();
+  const resources = parallelAgentQueue.getResourceInfo();
+  res.json({
+    status: "healthy",
+    uptime: process.uptime(),
+    timestamp: Date.now(),
+    queue: {
+      running: stats.runningJobs,
+      queued: stats.queuedJobs,
+      total: stats.totalJobs,
+    },
+    resources: {
+      memoryUsedGB: +(resources.totalMemoryGB - resources.freeMemoryGB).toFixed(1),
+      memoryTotalGB: resources.totalMemoryGB,
+      cpuUsagePercent: resources.cpuUsagePercent,
+      modelSlotsAvailable: resources.modelSlots.available,
+    },
+  });
 }));
 
 export default router;

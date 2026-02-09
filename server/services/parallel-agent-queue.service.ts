@@ -208,6 +208,8 @@ class ParallelAgentQueueService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
+    this.persistJobToDb(job).catch(() => {});
+
     this.processQueue();
     return true;
   }
@@ -322,6 +324,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
+    this.persistJobToDb(job).catch(() => {});
   }
 
   private processQueue(): void {
@@ -595,6 +598,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
+    this.persistJobToDb(job).catch(() => {});
     return true;
   }
 
@@ -610,6 +614,7 @@ class ParallelAgentQueueService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
+    this.persistJobToDb(job).catch(() => {});
 
     this.processQueue();
     return true;
@@ -643,6 +648,7 @@ class ParallelAgentQueueService {
     this.addEvent(job.projectId, job.projectName, "queued",
       `"${job.projectName}" retry ${job.retryCount}/${job.maxRetries} (backoff: ${backoffMs}ms)`);
     this.emit("job:update", job);
+    this.persistJobToDb(job).catch(() => {});
 
     setTimeout(() => {
       if (job.status === "queued") {

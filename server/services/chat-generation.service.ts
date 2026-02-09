@@ -1,0 +1,961 @@
+import {
+  storage,
+  LLM_DEFAULTS,
+  getActiveLLMClient,
+  SYSTEM_PROMPT,
+  REFINEMENT_SYSTEM,
+  searchWeb,
+  formatSearchResultsForContext,
+  shouldUseWebSearch,
+  decideWebSearchAction,
+  getModelForPhase,
+  validateCodeSyntax,
+  extractLLMLimitations,
+  extractCodeFromLLMResponse,
+  attemptCodeFix,
+} from "../routes/generation/index";
+import { logger } from "../lib/logger";
+import { generationTracker } from "./generation-tracker.service";
+import { codeQualityPipelineService } from "./code-quality-pipeline.service";
+import { iterativeRefinementService } from "./iterative-refinement.service";
+import { selfTestingService } from "./self-testing.service";
+import { dependencyGraphService } from "./dependency-graph.service";
+import { promptDecomposerService } from "./prompt-decomposer.service";
+import { projectStateService } from "./project-state.service";
+import { initializerService } from "./initializer.service";
+import { sequentialBuildService } from "./sequential-build.service";
+import { twoPassContextService } from "./two-pass-context.service";
+import { hooksService } from "./hooks.service";
+import { closedLoopAutoFixService } from "./closed-loop-autofix.service";
+import { modelRouterService } from "./model-router.service";
+import type { LLMSettings } from "@shared/schema";
+
+export interface SSEWriter {
+  write(data: Record<string, any>): void;
+  isConnected(): boolean;
+}
+
+function parseMultiFileOutput(output: string): { path: string; content: string }[] {
+  const files: { path: string; content: string }[] = [];
+  const fileRegex = /\/\/\s*FILE:\s*(.+?)[\n\r]([\s\S]*?)\/\/\s*END FILE/g;
+  let match;
+  while ((match = fileRegex.exec(output)) !== null) {
+    const path = match[1].trim();
+    let content = match[2].trim();
+    content = content
+      .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
+      .replace(/```$/gm, "")
+      .trim();
+    files.push({ path, content });
+  }
+  return files;
+}
+
+interface WebSearchResult {
+  webSearchContext: string;
+  webSearchUsed: boolean;
+  webSearchAction: "search" | "skip" | "ask_permission";
+}
+
+async function performWebSearch(
+  content: string,
+  settings: LLMSettings,
+  sse: SSEWriter
+): Promise<WebSearchResult> {
+  let webSearchContext = "";
+  let webSearchUsed = false;
+  let webSearchAction: "search" | "skip" | "ask_permission" = "skip";
+
+  try {
+    const classificationResult = await shouldUseWebSearch(content, settings);
+    logger.info("[webSearch] Classification", { needsWeb: classificationResult.needsWeb });
+
+    const decision = decideWebSearchAction(
+      classificationResult.needsWeb,
+      settings.webSearchEnabled ?? false,
+      !!settings.serperApiKey
+    );
+    webSearchAction = decision.action;
+    logger.info("[webSearch] Decision", { action: decision.action, reason: decision.reason });
+
+    if (decision.action === "search" && settings.serperApiKey) {
+      sse.write({ type: "status", message: "Searching the web..." });
+
+      const searchResult = await searchWeb(content, settings.serperApiKey);
+
+      if (searchResult.success && searchResult.results.length > 0) {
+        webSearchContext = formatSearchResultsForContext(searchResult.results);
+        webSearchUsed = true;
+        logger.info("[webSearch] Results found", { count: searchResult.results.length });
+        sse.write({ type: "status", message: `Found ${searchResult.results.length} web results` });
+      } else if (!searchResult.success) {
+        logger.warn("[webSearch] Search failed", { error: searchResult.error });
+        sse.write({ type: "status", message: "Web search unavailable, using local knowledge" });
+      }
+    } else if (decision.action === "ask_permission") {
+      sse.write({
+        type: "web_search_permission",
+        message: "This request may benefit from web search. Would you like to enable it?",
+        needsApiKey: !settings.serperApiKey,
+      });
+    }
+  } catch (classifyError: any) {
+    logger.error("[webSearch] Classification error", { message: classifyError.message });
+  }
+
+  return { webSearchContext, webSearchUsed, webSearchAction };
+}
+
+interface DecompositionResult {
+  decomposedPrompt: string | null;
+  buildPipelineId: string | null;
+}
+
+function analyzeAndDecompose(
+  projectId: string,
+  content: string,
+  existingCode: string | undefined,
+  sse: SSEWriter
+): DecompositionResult {
+  let decomposedPrompt: string | null = null;
+  let buildPipelineId: string | null = null;
+
+  const complexityAnalysis = promptDecomposerService.analyzeComplexity(content);
+
+  if (complexityAnalysis.score >= 8) {
+    sse.write({
+      type: "complexity_analysis",
+      score: complexityAnalysis.score,
+      featureCount: complexityAnalysis.featureCount,
+      categories: complexityAnalysis.categories,
+    });
+
+    const manifest = initializerService.generateManifest(projectId, content);
+    sse.write({
+      type: "feature_manifest",
+      features: manifest.features.map((f: any) => ({ name: f.name, status: f.status })),
+      totalFeatures: manifest.features.length,
+    });
+
+    if (!existingCode || existingCode.length < 50) {
+      const decomposition = promptDecomposerService.decompose(content);
+      if (decomposition.shouldDecompose && decomposition.steps.length > 1) {
+        const sequentialPrompts = promptDecomposerService.buildSequentialPrompts(decomposition);
+        decomposedPrompt = sequentialPrompts[0];
+
+        const pipeline = sequentialBuildService.createPipeline(
+          projectId,
+          content,
+          decomposition.steps.map(s => ({ description: s.description, prompt: s.prompt, category: s.category }))
+        );
+        buildPipelineId = pipeline.id;
+
+        sse.write({
+          type: "decomposition",
+          totalSteps: decomposition.steps.length,
+          currentStep: 1,
+          stepDescription: decomposition.steps[0]?.description || "Foundation",
+          remainingSteps: decomposition.steps.slice(1).map(s => s.description),
+          pipelineId: pipeline.id,
+        });
+        sse.write({ type: "status", message: `Complex prompt detected (${decomposition.steps.length} features). Building foundation first...` });
+      }
+    }
+  }
+
+  return { decomposedPrompt, buildPipelineId };
+}
+
+interface RefinementContext {
+  systemMessage: string;
+  refinementClassification: any;
+}
+
+function buildRefinementContext(
+  projectId: string,
+  content: string,
+  project: any,
+  baseSystemMessage: string,
+  sse: SSEWriter
+): RefinementContext {
+  let systemMessage = baseSystemMessage;
+  let refinementClassification = null;
+  const existingCode = project.generatedCode;
+
+  if (existingCode && existingCode.length > 50) {
+    refinementClassification = iterativeRefinementService.classifyRefinement(content, existingCode);
+
+    if (refinementClassification.suggestedApproach !== 'full-rewrite' && refinementClassification.confidence > 0.3) {
+      const refinementPrompt = iterativeRefinementService.buildRefinementPrompt(
+        refinementClassification, content, existingCode
+      );
+      systemMessage = refinementPrompt;
+
+      const generatedFiles = project.generatedFiles;
+      if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
+        const files = generatedFiles.map((f: { path?: string; filename?: string; content?: string }) => ({ path: f.path || f.filename || "", content: f.content || "" }));
+        const targetElements = refinementClassification.targetElements || [];
+        let targetFile = files.find((f: { path?: string; content?: string }) =>
+          targetElements.some((el: string) => (f.path || "").toLowerCase().includes(el.toLowerCase()))
+        )?.path;
+        if (!targetFile) {
+          const mainFile = files.find((f: { path?: string; content?: string }) =>
+            (f.path || "").includes("App.") || (f.path || "").includes("index.") || (f.path || "").includes("main.")
+          );
+          targetFile = mainFile?.path || files[0]?.path || "App.tsx";
+        }
+        const depContext = dependencyGraphService.buildRefinementContext(
+          projectId, targetFile, files, content, 3000
+        );
+        if (depContext) {
+          systemMessage = systemMessage + "\n" + depContext;
+          sse.write({ type: "status", message: `Including related files for context (target: ${targetFile})...` });
+        }
+      }
+
+      sse.write({ type: "status", message: `Applying ${refinementClassification.type} change (${Math.round(refinementClassification.confidence * 100)}% confidence)...` });
+    }
+  }
+
+  return { systemMessage, refinementClassification };
+}
+
+async function streamLLMResponse(
+  openai: any,
+  isCloud: boolean,
+  model: string,
+  messages: Array<{ role: string; content: string }>,
+  temperature: number,
+  sse: SSEWriter
+): Promise<string> {
+  const stream = await openai.chat.completions.create({
+    model: isCloud ? (model || "gpt-4o-mini") : (model || "local-model"),
+    messages,
+    temperature,
+    max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
+    stream: true,
+  });
+
+  const chunks: string[] = [];
+
+  for await (const chunk of stream) {
+    if (!sse.isConnected()) break;
+
+    const delta = chunk.choices[0]?.delta?.content || "";
+    if (delta) {
+      chunks.push(delta);
+      sse.write({ type: "chunk", content: delta });
+    }
+  }
+
+  return chunks.join("");
+}
+
+interface CodeProcessingResult {
+  cleanedCode: string;
+  limitations: string[];
+  qualityReport: any;
+  wasAutoFixed: boolean;
+  retryCount: number;
+  isValid: boolean;
+}
+
+async function processAndValidateCode(
+  rawCode: string,
+  settings: LLMSettings,
+  sse: SSEWriter
+): Promise<CodeProcessingResult | null> {
+  let codeFromMarkdown = extractCodeFromLLMResponse(rawCode);
+
+  if (!codeFromMarkdown) {
+    logger.warn("LLM returned no extractable code, sending conversation-only response");
+    sse.write({ type: "status", message: "No code was generated. The AI responded conversationally." });
+    return null;
+  }
+
+  let { cleanedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
+
+  if (!cleanedCode || cleanedCode.length <= 50) {
+    return null;
+  }
+
+  sse.write({ type: "status", message: "Running quality checks..." });
+
+  const qualityReport = await codeQualityPipelineService.analyzeAndFix(cleanedCode);
+
+  if (qualityReport.totalIssuesFixed > 0) {
+    cleanedCode = qualityReport.fixedCode;
+    sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) (quality score: ${qualityReport.overallScore}/100)` });
+  }
+
+  if (qualityReport.overallScore < 50) {
+    sse.write({ type: "quality_report", report: { score: qualityReport.overallScore, issues: qualityReport.passResults.flatMap((p: any) => p.issuesFound.filter((i: any) => !i.fixed).map((i: any) => i.message)), summary: qualityReport.summary } });
+  }
+
+  const validation = validateCodeSyntax(cleanedCode);
+  let retryCount = 0;
+  let wasAutoFixed = qualityReport.totalIssuesFixed > 0;
+
+  if (!validation.valid && validation.errors.length > 0 && sse.isConnected()) {
+    sse.write({ type: "status", message: "Found remaining issues, attempting LLM-based fix..." });
+
+    const fixResult = await attemptCodeFix(
+      cleanedCode,
+      validation.errors,
+      settings,
+      "builder",
+      () => sse.isConnected()
+    );
+    retryCount = fixResult.retryCount;
+
+    if (fixResult.fixed) {
+      cleanedCode = fixResult.code;
+      wasAutoFixed = true;
+      sse.write({ type: "status", message: `Code fixed after ${retryCount} attempt(s)!` });
+    } else {
+      sse.write({
+        type: "validation_errors",
+        errors: validation.errors,
+        suggestions: validation.suggestions,
+      });
+    }
+  }
+
+  const finalValidation = validateCodeSyntax(cleanedCode);
+  const isValid = finalValidation.valid || wasAutoFixed;
+
+  return {
+    cleanedCode,
+    limitations,
+    qualityReport,
+    wasAutoFixed,
+    retryCount,
+    isValid,
+  };
+}
+
+async function handleSuccessfulGeneration(
+  projectId: string,
+  content: string,
+  cleanedCode: string,
+  fullContent: string,
+  startTime: number,
+  generationStartTime: number,
+  builderConfig: { model: string; temperature: number },
+  qualityReport: any,
+  wasAutoFixed: boolean,
+  retryCount: number,
+  limitations: string[],
+  refinementClassification: any,
+  existingCode: string | undefined,
+  buildPipelineId: string | null,
+  openai: any,
+  isCloud: boolean,
+  sse: SSEWriter
+): Promise<void> {
+  if (refinementClassification && refinementClassification.suggestedApproach !== 'full-rewrite' && existingCode) {
+    const refinementResult = iterativeRefinementService.applyRefinement(existingCode, cleanedCode);
+    iterativeRefinementService.recordRefinement(projectId, content, refinementClassification, refinementResult.linesModified + refinementResult.linesAdded, true);
+
+    sse.write({ type: "refinement_result", changes: { linesModified: refinementResult.linesModified, linesAdded: refinementResult.linesAdded, linesRemoved: refinementResult.linesRemoved, changeCount: refinementResult.changesApplied.length } });
+  }
+
+  let responseMessage = "I've generated the app for you. Check the preview panel to see it in action!";
+  if (wasAutoFixed) {
+    responseMessage = "I generated the app and automatically fixed some issues. Check the preview!";
+  }
+  if (limitations.length > 0) {
+    responseMessage += "\n\n**Note:** " + limitations.join(" ");
+  }
+
+  const finalValidation = validateCodeSyntax(cleanedCode);
+  if (!finalValidation.valid && !wasAutoFixed) {
+    responseMessage += "\n\n**Warning:** The code may have some issues. " + finalValidation.suggestions.join(" ");
+  }
+
+  await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
+
+  await storage.updateProject(projectId, {
+    generatedCode: cleanedCode,
+    generationMetrics: {
+      startTime,
+      endTime: Date.now(),
+      durationMs: Date.now() - startTime,
+      promptLength: content.length,
+      responseLength: fullContent.length,
+      status: wasAutoFixed ? "fixed" : "success",
+      retryCount,
+    },
+  });
+
+  modelRouterService.recordOutcome(projectId, builderConfig.model || "unknown", true, Date.now() - generationStartTime);
+
+  try {
+    const detectedFeatures = projectStateService.detectFeaturesFromCode(cleanedCode);
+    projectStateService.recordGeneration(projectId, content, cleanedCode, detectedFeatures, true);
+    initializerService.markFeaturesByCode(projectId, cleanedCode);
+
+    if (buildPipelineId) {
+      const firstStep = sequentialBuildService.getNextStep(buildPipelineId);
+      if (firstStep) {
+        sequentialBuildService.completeStep(buildPipelineId, firstStep.step.id, {
+          code: cleanedCode,
+          qualityScore: qualityReport.overallScore,
+          healthPassed: true,
+        });
+      }
+
+      const runRemainingSteps = async () => {
+        try {
+          await sequentialBuildService.runAutonomousPipeline(
+            buildPipelineId!,
+            async (stepPrompt, contextCode, stepNumber, totalSteps) => {
+              if (sse.isConnected()) {
+                sse.write({ type: "pipeline_step_start", stepNumber, totalSteps, description: stepPrompt.split('\n')[0] });
+              }
+
+              const stepStream = await openai.chat.completions.create({
+                model: isCloud ? (builderConfig.model || "gpt-4o-mini") : (builderConfig.model || "local-model"),
+                messages: [
+                  { role: "system", content: SYSTEM_PROMPT },
+                  ...(contextCode ? [{ role: "user" as const, content: `EXISTING CODE:\n\`\`\`\n${contextCode}\n\`\`\`\n\n${stepPrompt}` }] : [{ role: "user" as const, content: stepPrompt }]),
+                ],
+                temperature: builderConfig.temperature,
+                max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
+                stream: false,
+              });
+
+              const stepContent = stepStream.choices[0]?.message?.content || "";
+              let stepCode = extractCodeFromLLMResponse(stepContent) || stepContent.trim();
+
+              const { cleanedCode: stepCleaned } = extractLLMLimitations(stepCode);
+              const stepQuality = await codeQualityPipelineService.analyzeAndFix(stepCleaned || stepCode);
+
+              return {
+                code: stepQuality.fixedCode || stepCleaned || stepCode,
+                qualityScore: stepQuality.overallScore,
+              };
+            },
+            (stepResult, progress) => {
+              if (sse.isConnected()) {
+                sse.write({ type: "pipeline_step", ...stepResult, progress: { accumulatedCode: progress?.accumulatedCode, stepsCompleted: progress?.stepsCompleted, status: progress?.status } });
+              }
+              storage.updateProject(projectId, { generatedCode: progress?.accumulatedCode || stepResult.code });
+            }
+          );
+
+          if (sse.isConnected()) {
+            const finalProgress = sequentialBuildService.getPipelineProgress(buildPipelineId!);
+            sse.write({ type: "pipeline_complete", pipelineId: buildPipelineId, ...finalProgress });
+          }
+        } catch (pipelineError: any) {
+          logger.error("[pipeline] Autonomous build failed", { message: pipelineError.message });
+          if (sse.isConnected()) {
+            sse.write({ type: "pipeline_error", error: pipelineError.message });
+          }
+        }
+      };
+
+      runRemainingSteps();
+    }
+  } catch (stateError: any) {
+    logger.error("[projectState] State tracking failed", { message: stateError.message });
+  }
+
+  try {
+    const testSuite = selfTestingService.generateTestSuite(projectId, cleanedCode);
+    if (testSuite.scenarios.length > 0) {
+      sse.write({ type: "test_suite", suiteId: testSuite.id, scenarioCount: testSuite.scenarios.length, coverage: testSuite.coverage });
+    }
+  } catch (testError: any) {
+    logger.error("[selfTest] Auto-test generation failed", { message: testError.message });
+  }
+
+  try {
+    const hookResults = await hooksService.fireHooks(projectId, "post-generation", {
+      code: cleanedCode,
+      prompt: content,
+      qualityScore: qualityReport.overallScore,
+    });
+    if (hookResults.length > 0) {
+      sse.write({ type: "hooks_executed", event: "post-generation", count: hookResults.length });
+    }
+  } catch (hookError: any) {
+    logger.error("[hooks] Post-generation hooks failed", { message: hookError.message });
+  }
+}
+
+async function handleFailedGeneration(
+  projectId: string,
+  content: string,
+  fullContent: string,
+  startTime: number,
+  errors: string[],
+  retryCount: number
+): Promise<void> {
+  await storage.addMessage(projectId, {
+    role: "assistant",
+    content: `I couldn't generate a valid app - the code had issues that couldn't be fixed automatically. Please try again with a simpler request.\n\n**Issues found:** ${errors.join(", ")}`,
+  });
+
+  await storage.updateProject(projectId, {
+    generationMetrics: {
+      startTime,
+      endTime: Date.now(),
+      durationMs: Date.now() - startTime,
+      promptLength: content.length,
+      responseLength: fullContent.length,
+      status: "validation_failed",
+      errorMessage: errors.join(", "),
+      retryCount,
+    },
+  });
+}
+
+async function handleEmptyResponse(
+  projectId: string,
+  content: string,
+  fullContent: string,
+  startTime: number,
+  endTime: number
+): Promise<void> {
+  await storage.addMessage(projectId, {
+    role: "assistant",
+    content: "I couldn't generate the app. The response was empty or incomplete. Please try again or check that LM Studio is running properly.",
+  });
+
+  await storage.updateProject(projectId, {
+    generationMetrics: {
+      startTime,
+      endTime,
+      durationMs: endTime - startTime,
+      promptLength: content.length,
+      responseLength: fullContent.length,
+      status: "error",
+      errorMessage: "Empty or incomplete response",
+      retryCount: 0,
+    },
+  });
+}
+
+async function performPreRefinementHealthCheck(
+  projectId: string,
+  project: any,
+  builderConfig: { model: string; temperature: number },
+  sse: SSEWriter
+): Promise<void> {
+  try {
+    const healthCheck = selfTestingService.generateHealthCheck(projectId, project.generatedCode);
+    if (healthCheck.isBroken) {
+      projectStateService.updateHealth(projectId, { renders: false, errors: healthCheck.issues });
+      sse.write({
+        type: "health_warning",
+        isBroken: true,
+        issues: healthCheck.issues,
+        message: "Current code has issues - attempting auto-heal before refinement...",
+      });
+
+      const fixResult = closedLoopAutoFixService.validateAndFix(
+        project.generatedCode,
+        "App.tsx",
+        builderConfig.model
+      );
+
+      if (fixResult.wasFixed && fixResult.errorsFixed > 0) {
+        await storage.updateProject(projectId, { generatedCode: fixResult.finalCode });
+        project.generatedCode = fixResult.finalCode;
+        projectStateService.updateHealth(projectId, { renders: true, errors: [] });
+        sse.write({
+          type: "self_heal_result",
+          fixed: true,
+          errorsFixed: fixResult.errorsFixed,
+          message: `Auto-healed ${fixResult.errorsFixed} issue(s) before refinement`,
+        });
+      } else {
+        sse.write({
+          type: "self_heal_result",
+          fixed: false,
+          message: "Could not auto-heal all issues. Proceeding with refinement anyway.",
+        });
+      }
+
+      try {
+        await hooksService.fireHooks(projectId, "on-error", {
+          error: healthCheck.issues.join(", "),
+          phase: "pre-refinement-health-check",
+          autoHealed: fixResult.wasFixed,
+        });
+      } catch (hookErr: any) {
+        logger.error("[hooks] Self-heal hooks failed", { message: hookErr.message });
+      }
+    } else {
+      projectStateService.updateHealth(projectId, { renders: true, errors: [] });
+    }
+  } catch (healthError: any) {
+    logger.error("[healthCheck] Pre-refinement check failed", { message: healthError.message });
+  }
+}
+
+function buildRefineUserContent(
+  projectId: string,
+  refinement: string,
+  project: any,
+  sse: SSEWriter
+): string {
+  let refinementUserContent = `EXISTING CODE:\n\`\`\`jsx\n${project.generatedCode}\n\`\`\`\n\nMODIFICATION REQUEST: ${refinement}`;
+
+  const generatedFiles = project.generatedFiles;
+  if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
+    const files = generatedFiles.map((f: { path?: string; filename?: string; content?: string }) => ({ path: f.path || f.filename || "", content: f.content || "" }));
+    const mainFile = files.find((f: { path?: string; content?: string }) =>
+      (f.path || "").includes("App.") || (f.path || "").includes("index.") || (f.path || "").includes("main.")
+    );
+    const targetFile = mainFile?.path || files[0]?.path || "App.tsx";
+
+    const contextReduction = twoPassContextService.reduceContext(
+      projectId, targetFile, refinement,
+      files.map((f: any) => ({ path: f.path, content: f.content })),
+      3000
+    );
+
+    if (contextReduction.reducedFiles.length > 0) {
+      const contextBlock = contextReduction.reducedFiles
+        .map((rf: any) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
+        .join("\n\n");
+      refinementUserContent = refinementUserContent + "\n\nRELATED FILES CONTEXT:\n" + contextBlock;
+      sse.write({ type: "status", message: `Context reduced: ${contextReduction.originalTokens} -> ${contextReduction.reducedTokens} tokens (${contextReduction.reducedFiles.length} files)` });
+    } else {
+      const depContext = dependencyGraphService.buildRefinementContext(
+        projectId, targetFile, files, refinement, 3000
+      );
+      if (depContext) {
+        refinementUserContent = refinementUserContent + "\n" + depContext;
+      }
+    }
+  }
+
+  if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
+    refinementUserContent += `\n\n## MULTI-FILE OUTPUT INSTRUCTIONS
+If your changes affect multiple files, output each file with this format:
+\`\`\`
+// FILE: path/to/file.tsx
+[complete file content]
+// END FILE
+\`\`\`
+
+If changes only affect the main file, just return the complete updated code normally.`;
+  }
+
+  return refinementUserContent;
+}
+
+async function processRefineResult(
+  projectId: string,
+  refinement: string,
+  fullContent: string,
+  cleanedCode: string,
+  settings: LLMSettings,
+  builderConfig: { model: string; temperature: number },
+  sse: SSEWriter
+): Promise<void> {
+  const codeFromMarkdown = extractCodeFromLLMResponse(fullContent);
+  let { cleanedCode: processedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
+
+  let multiFileChanges: { path: string; content: string }[] | null = null;
+  if (codeFromMarkdown.includes("// FILE:") && codeFromMarkdown.includes("// END FILE")) {
+    multiFileChanges = parseMultiFileOutput(codeFromMarkdown);
+    if (multiFileChanges && multiFileChanges.length > 0) {
+      const mainFile = multiFileChanges.find(f =>
+        f.path.includes("App.") || f.path.includes("index.") || f.path.includes("main.")
+      );
+      if (mainFile) {
+        processedCode = mainFile.content;
+      }
+    }
+  }
+
+  await storage.addMessage(projectId, { role: "user", content: `Refine: ${refinement}` });
+
+  if (processedCode && processedCode.length > 50) {
+    const validation = validateCodeSyntax(processedCode);
+    let wasAutoFixed = false;
+    let retryCount = 0;
+
+    if (!validation.valid && validation.errors.length > 0 && sse.isConnected()) {
+      sse.write({ type: "status", message: "Validating refined code..." });
+
+      const fixResult = await attemptCodeFix(
+        processedCode,
+        validation.errors,
+        settings,
+        "builder",
+        () => sse.isConnected()
+      );
+      retryCount = fixResult.retryCount;
+
+      if (fixResult.fixed) {
+        processedCode = fixResult.code;
+        wasAutoFixed = true;
+        sse.write({ type: "status", message: `Code fixed after ${retryCount} attempt(s)!` });
+      }
+    }
+
+    const finalValidation = validateCodeSyntax(processedCode);
+    const codeIsValid = finalValidation.valid || wasAutoFixed;
+
+    if (codeIsValid || validation.valid) {
+      let responseMessage = wasAutoFixed
+        ? `I've updated the app and fixed ${retryCount} issue(s). Check the preview!`
+        : "I've updated the app based on your feedback. Check the preview!";
+
+      if (limitations.length > 0) {
+        responseMessage += "\n\n**Note:** " + limitations.join(" ");
+      }
+
+      if (!finalValidation.valid && !wasAutoFixed) {
+        responseMessage += "\n\n**Warning:** " + finalValidation.suggestions.join(" ");
+      }
+
+      if (multiFileChanges && multiFileChanges.length > 1) {
+        responseMessage += `\n\nUpdated ${multiFileChanges.length} files: ${multiFileChanges.map(f => f.path).join(", ")}`;
+      }
+
+      await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
+
+      await storage.updateProject(projectId, { generatedCode: processedCode });
+
+      if (multiFileChanges && multiFileChanges.length > 1) {
+        const updatedFiles = multiFileChanges.map(f => ({
+          path: f.path,
+          content: f.content,
+          filename: f.path.split("/").pop() || f.path,
+        }));
+        await storage.updateProject(projectId, {
+          generatedCode: processedCode,
+          generatedFiles: updatedFiles,
+        });
+        sse.write({
+          type: "multi_file_update",
+          filesUpdated: multiFileChanges.length,
+          files: multiFileChanges.map(f => f.path),
+        });
+      }
+
+      try {
+        projectStateService.recordRefinement(projectId, refinement, processedCode.split("\n").length, [], true);
+        initializerService.markFeaturesByCode(projectId, processedCode);
+
+        const hookResults = await hooksService.fireHooks(projectId, "post-refinement", {
+          code: processedCode,
+          refinement,
+        });
+        if (hookResults.length > 0) {
+          sse.write({ type: "hooks_executed", event: "post-refinement", count: hookResults.length });
+        }
+      } catch (stateError: any) {
+        logger.error("[projectState] Refinement state tracking failed", { message: stateError.message });
+      }
+    } else {
+      await storage.addMessage(projectId, {
+        role: "assistant",
+        content: `I couldn't safely update the app - the generated code had issues that couldn't be fixed automatically. Your original code is preserved.\n\n**Issues found:** ${validation.errors.join(", ")}`,
+      });
+
+      const selfHealResult = closedLoopAutoFixService.validateAndFix(
+        processedCode,
+        "App.tsx",
+        builderConfig.model
+      );
+
+      if (selfHealResult.wasFixed && selfHealResult.errorsFixed > 0) {
+        processedCode = selfHealResult.finalCode;
+        const recheck = validateCodeSyntax(processedCode);
+        if (recheck.valid) {
+          await storage.updateProject(projectId, { generatedCode: processedCode });
+          await storage.addMessage(projectId, {
+            role: "assistant",
+            content: `I auto-healed ${selfHealResult.errorsFixed} issue(s) in the refined code. Check the preview!`,
+          });
+          sse.write({
+            type: "self_heal_result",
+            fixed: true,
+            errorsFixed: selfHealResult.errorsFixed,
+            phase: "post-refinement",
+          });
+        }
+      }
+
+      try {
+        await hooksService.fireHooks(projectId, "on-error", {
+          error: validation.errors.join(", "),
+          phase: "refinement",
+        });
+      } catch (hookError: any) {
+        logger.error("[hooks] Error hooks failed", { message: hookError.message });
+      }
+    }
+  } else {
+    await storage.addMessage(projectId, {
+      role: "assistant",
+      content: "I couldn't refine the app. The response was empty or incomplete. Please try again.",
+    });
+  }
+}
+
+export class ChatGenerationService {
+  async handleChat(
+    projectId: string,
+    content: string,
+    settings: LLMSettings,
+    sse: SSEWriter
+  ): Promise<void> {
+    const startTime = Date.now();
+
+    const project = await storage.getProject(projectId);
+    if (!project) {
+      throw new Error("Project not found");
+    }
+
+    await storage.updateProject(projectId, {
+      generationMetrics: {
+        startTime,
+        promptLength: content.length,
+        status: "streaming",
+        retryCount: 0,
+      },
+    });
+
+    await storage.addMessage(projectId, { role: "user", content });
+
+    const updatedProject = await storage.getProject(projectId);
+    const conversationHistory = updatedProject?.messages.map(m => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    })) || [];
+
+    const builderConfig = getModelForPhase(settings, "builder");
+
+    const { client: openai, isCloud } = getActiveLLMClient({
+      endpoint: settings.endpoint || "http://localhost:1234/v1",
+      model: builderConfig.model,
+      temperature: builderConfig.temperature,
+    });
+
+    generationTracker.start(projectId, content);
+
+    const { webSearchContext, webSearchUsed } = await performWebSearch(content, settings, sse);
+
+    projectStateService.initializeState(projectId);
+
+    const { decomposedPrompt, buildPipelineId } = analyzeAndDecompose(
+      projectId, content, project.generatedCode, sse
+    );
+
+    const generationStartTime = Date.now();
+
+    let baseSystemMessage = webSearchUsed && webSearchContext
+      ? `${SYSTEM_PROMPT}\n\n${webSearchContext}`
+      : SYSTEM_PROMPT;
+
+    const { systemMessage, refinementClassification } = buildRefinementContext(
+      projectId, content, project, baseSystemMessage, sse
+    );
+
+    const effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : builderConfig.temperature;
+
+    const messages = refinementClassification?.suggestedApproach !== 'full-rewrite' && refinementClassification?.confidence && refinementClassification.confidence > 0.3
+      ? [
+          { role: "system", content: systemMessage },
+          { role: "user", content: content },
+        ]
+      : decomposedPrompt
+      ? [
+          { role: "system", content: systemMessage },
+          { role: "user", content: decomposedPrompt },
+        ]
+      : [
+          { role: "system", content: systemMessage },
+          ...conversationHistory,
+        ];
+
+    const fullContent = await streamLLMResponse(
+      openai, isCloud, builderConfig.model, messages, effectiveTemp, sse
+    );
+
+    const processingResult = await processAndValidateCode(fullContent, settings, sse);
+
+    if (processingResult === null) {
+      const endTime = Date.now();
+      await handleEmptyResponse(projectId, content, fullContent, startTime, endTime);
+    } else if (processingResult.isValid) {
+      await handleSuccessfulGeneration(
+        projectId, content, processingResult.cleanedCode, fullContent,
+        startTime, generationStartTime, builderConfig, processingResult.qualityReport,
+        processingResult.wasAutoFixed, processingResult.retryCount, processingResult.limitations,
+        refinementClassification, project.generatedCode, buildPipelineId,
+        openai, isCloud, sse
+      );
+    } else {
+      const validation = validateCodeSyntax(processingResult.cleanedCode);
+      await handleFailedGeneration(
+        projectId, content, fullContent, startTime,
+        validation.errors, processingResult.retryCount
+      );
+    }
+
+    const finalProject = await storage.getProject(projectId);
+    generationTracker.complete(projectId);
+    sse.write({ type: "done", project: finalProject });
+  }
+
+  async handleRefine(
+    projectId: string,
+    refinement: string,
+    settings: LLMSettings,
+    sse: SSEWriter
+  ): Promise<void> {
+    const project = await storage.getProject(projectId);
+    if (!project) {
+      throw new Error("Project not found");
+    }
+
+    if (!project.generatedCode) {
+      throw new Error("No generated code to refine");
+    }
+
+    generationTracker.start(projectId, refinement);
+
+    const builderConfig = getModelForPhase(settings, "builder");
+
+    await performPreRefinementHealthCheck(projectId, project, builderConfig, sse);
+
+    const { client: openai, isCloud } = getActiveLLMClient({
+      endpoint: settings.endpoint || "http://localhost:1234/v1",
+      model: builderConfig.model,
+      temperature: builderConfig.temperature,
+    });
+
+    const refinementUserContent = buildRefineUserContent(projectId, refinement, project, sse);
+
+    const fullContent = await streamLLMResponse(
+      openai, isCloud, builderConfig.model,
+      [
+        { role: "system", content: REFINEMENT_SYSTEM },
+        { role: "user", content: refinementUserContent },
+      ],
+      builderConfig.temperature,
+      sse
+    );
+
+    await processRefineResult(
+      projectId, refinement, fullContent, fullContent,
+      settings, builderConfig, sse
+    );
+
+    const finalProject = await storage.getProject(projectId);
+    generationTracker.complete(projectId);
+    sse.write({ type: "done", project: finalProject });
+  }
+}
+
+export const chatGenerationService = new ChatGenerationService();

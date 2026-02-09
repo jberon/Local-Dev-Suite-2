@@ -113,7 +113,7 @@ export function HomeScreen({
       return;
     }
     if (label === "Settings") {
-      if (onOpenSettings) onOpenSettings();
+      navigate("/settings");
       return;
     }
     setActiveNav(label);
@@ -211,7 +211,7 @@ export function HomeScreen({
               </Badge>
             )}
             <ThemeToggle />
-            <Button variant="ghost" size="icon" onClick={onOpenSettings} data-testid="button-mobile-settings">
+            <Button variant="ghost" size="icon" onClick={() => navigate("/settings")} data-testid="button-mobile-settings">
               <Settings className="h-4 w-4" />
             </Button>
           </div>
@@ -226,9 +226,15 @@ export function HomeScreen({
               </div>
             )}
 
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground text-center mb-6" data-testid="text-greeting-mobile">
-              What do you want to make?
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground text-center mb-2" data-testid="text-greeting-mobile">
+              {projects.length === 0 ? "Welcome to LocalForge" : "What do you want to make?"}
             </h1>
+            {projects.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center mb-4" data-testid="text-welcome-subtitle-mobile">
+                Describe your app idea below and we'll build it for you
+              </p>
+            )}
+            {projects.length > 0 && <div className="mb-4" />}
 
             <div className="w-full space-y-3">
               <Tabs value={mode} onValueChange={(v) => setMode(v as "app" | "design")} className="w-full">
@@ -533,10 +539,15 @@ export function HomeScreen({
                 )}
               </div>
 
-              <div className="text-center mb-8 space-y-1">
+              <div className="text-center mb-8 space-y-2">
                 <h1 className="text-3xl font-semibold tracking-tight text-foreground" data-testid="text-greeting">
-                  Hi, what do you want to make?
+                  {projects.length === 0 ? "Welcome to LocalForge" : "What do you want to make?"}
                 </h1>
+                {projects.length === 0 && (
+                  <p className="text-sm text-muted-foreground" data-testid="text-welcome-subtitle">
+                    Describe your app idea below and we'll build it for you
+                  </p>
+                )}
               </div>
 
               <div className="w-full max-w-[600px] space-y-3">
@@ -626,7 +637,7 @@ export function HomeScreen({
                       <Button 
                         variant="ghost" 
                         size="icon"
-                        onClick={onOpenSettings}
+                        onClick={() => navigate("/settings")}
                         data-testid="button-prompt-settings"
                       >
                         <Settings className="h-4 w-4" />
@@ -635,12 +646,12 @@ export function HomeScreen({
                       <Button
                         onClick={handleSubmit}
                         disabled={!prompt.trim() || isGenerating || !isConnected}
-                        variant="ghost"
+                        variant="default"
                         size="sm"
-                        className="gap-1.5 ml-1 text-xs"
+                        className="gap-1.5 ml-1"
                         data-testid="button-start-generation"
                       >
-                        <span className="font-medium">Start</span>
+                        <span className="font-medium">Generate</span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Button>
                     </div>

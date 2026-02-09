@@ -232,7 +232,7 @@ export function AgentCard({
               {job.estimatedTimeMs && (
                 <span>~{formatDuration(Math.max(0, job.estimatedTimeMs - elapsed))} remaining</span>
               )}
-              {job.tokensUsed > 0 && <span>{job.tokensUsed.toLocaleString()} tokens</span>}
+              {job.tokensUsed > 0 && <span>{job.tokensUsed.toLocaleString()} credits</span>}
             </div>
           </div>
         )}
@@ -260,7 +260,7 @@ export function AgentCard({
             {job.completedAt && job.startedAt && (
               <span>{formatDuration(job.completedAt - job.startedAt)}</span>
             )}
-            {job.tokensUsed > 0 && <span>{job.tokensUsed.toLocaleString()} tokens</span>}
+            {job.tokensUsed > 0 && <span>{job.tokensUsed.toLocaleString()} credits</span>}
           </div>
         )}
 
@@ -361,7 +361,7 @@ export function AgentCard({
                   <span className="text-foreground">{job.slotId ? job.slotId.split("::").pop() : "\u2014"}</span>
                 </div>
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-muted-foreground">Tokens</span>
+                  <span className="text-muted-foreground">Credits</span>
                   <span className="text-foreground">{job.tokensUsed > 0 ? job.tokensUsed.toLocaleString() : "\u2014"}</span>
                 </div>
               </div>
@@ -375,7 +375,7 @@ export function AgentCard({
               <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
                 {job.complexityScore !== undefined && (
                   <div className="flex items-center justify-between gap-1 col-span-2">
-                    <span className="text-muted-foreground">Complexity</span>
+                    <span className="text-muted-foreground">Difficulty</span>
                     <div className="flex items-center gap-1.5">
                       <div className="flex gap-0.5">
                         {Array.from({ length: 10 }).map((_, i) => (

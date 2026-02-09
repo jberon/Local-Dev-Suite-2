@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef, memo } from "react";
+import { useState, useCallback, useEffect, useMemo, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
@@ -24,8 +24,11 @@ import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-pan
 import { PlanBuildModeToggle, ModeIndicator, PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
 import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan-mode-task-list";
 import { HomeHeader } from "@/components/home-header";
+import { KeyboardShortcutsDialog, useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { HomePanelsProvider, useHomePanels } from "@/contexts/home-panels-context";
 import { GenerationProvider, useGeneration } from "@/contexts/generation-context";
+import { ExperienceLevelProvider, useExperienceLevel } from "@/contexts/experience-level-context";
 import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileToolsPanel } from "@/components/mobile-tools-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -40,6 +43,7 @@ import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
 import { useProjectMutations } from "@/hooks/use-project-mutations";
 import { usePlanBuild } from "@/hooks/use-plan-build";
+import { useSessionPersistence } from "@/hooks/use-session-persistence";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { trackEvent } from "@/lib/analytics";
 import { classifyRequest, shouldUsePlanner, getIntentDescription, type RequestIntent } from "@/lib/request-classifier";
@@ -62,6 +66,7 @@ import { ImageImportDialog } from "@/components/image-import-dialog";
 import { FeatureManifestPanel } from "@/components/feature-manifest-panel";
 import { BuildProgressPanel } from "@/components/build-progress-panel";
 import { ProjectDashboardPanel } from "@/components/project-dashboard-panel";
+import { useGenerationOrchestrator, updateOrAddAction, generateProjectName } from "@/hooks/use-generation-orchestrator";
 import type { Action, ActionType } from "@/components/action-group-row";
 import {
   DropdownMenu,
@@ -109,37 +114,26 @@ const MemoizedProjectTeamPanel = memo(ProjectTeamPanel);
 const MemoizedAIThinkingPanel = memo(AIThinkingPanel);
 const MemoizedDreamTeamThinkingTab = memo(DreamTeamThinkingTab);
 
-// Helper to update or add an action (consolidates similar actions)
-function updateOrAddAction(prev: Action[], newAction: Omit<Action, "id"> & { id?: string }): Action[] {
-  const actionId = newAction.id || crypto.randomUUID();
-  
-  // For phase changes, mark previous running actions as completed and add new one
-  if (newAction.type === "generate" || newAction.type === "thinking") {
-    const updated = prev.map(a => 
-      a.status === "running" ? { ...a, status: "completed" as const } : a
-    );
-    return [...updated, { ...newAction, id: actionId } as Action];
-  }
-  
-  // For other actions, just add them
-  return [...prev, { ...newAction, id: actionId } as Action];
-}
 
 export default function Home() {
   return (
-    <GenerationProvider>
-      <HomePanelsProvider>
-        <HomeInner />
-      </HomePanelsProvider>
-    </GenerationProvider>
+    <ExperienceLevelProvider>
+      <GenerationProvider>
+        <HomePanelsProvider>
+          <HomeInner />
+        </HomePanelsProvider>
+      </GenerationProvider>
+    </ExperienceLevelProvider>
   );
 }
 
 function HomeInner() {
   const { toast } = useToast();
   const { isDarkMode, toggleTheme } = useTheme();
+  const { isFeatureVisible } = useExperienceLevel();
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
+  const shortcutsDialog = useKeyboardShortcutsDialog();
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const [previewReady, setPreviewReady] = useState(false);
   const TAB_ORDER: MobileTab[] = ["chat", "preview", "team", "tools"];
@@ -174,10 +168,8 @@ function HomeInner() {
     showParallelExecution, showIntelligenceDashboard,
     togglePanel, setPanel,
   } = useHomePanels();
-  const [currentActions, setCurrentActions] = useState<Action[]>([]);
   const [centerTab, setCenterTab] = useState<"preview" | "console" | "team">("preview");
   const [selectedFile, setSelectedFile] = useState<GeneratedFile | null>(null);
-  const generationRequestRef = useRef<string | null>(null);
   const [settings, setSettings] = useState<LLMSettings>({
     endpoint: "http://localhost:1234/v1",
     model: "",
@@ -191,13 +183,6 @@ function HomeInner() {
     serperApiKey: "",
     productionMode: true,
   });
-  
-  // Web search permission state
-  const [webSearchPermissionPending, setWebSearchPermissionPending] = useState<{
-    message: string;
-    needsApiKey: boolean;
-    pendingContent: string;
-  } | null>(null);
   
   // Test Mode state (Replit AI Integration)
   const [testModeActive, setTestModeActive] = useState(false);
@@ -221,6 +206,27 @@ function HomeInner() {
     orchestratorThinking, setOrchestratorThinking,
     orchestratorTasks, setOrchestratorTasks,
   } = planBuild;
+  const { restoredSession } = useSessionPersistence({
+    activeProjectId,
+    agentMode,
+  });
+
+  useEffect(() => {
+    if (restoredSession) {
+      if (restoredSession.activeProjectId) {
+        setActiveProjectId(restoredSession.activeProjectId);
+      }
+      if (restoredSession.agentMode) {
+        setAgentMode(restoredSession.agentMode as AgentMode);
+      }
+      toast({
+        title: "Session restored from earlier",
+        description: "Your previous session has been restored.",
+        "data-testid": "toast-session-restored",
+      } as any);
+    }
+  }, []);
+
   const [dreamTeamExpanded, setDreamTeamExpanded] = useState(!isMobile);
   useEffect(() => {
     if (isMobile) setDreamTeamExpanded(false);
@@ -247,55 +253,11 @@ function HomeInner() {
   });
   const [activeDiscussion, setActiveDiscussion] = useState<DreamTeamDiscussion | null>(null);
   const [discussionHistory, setDiscussionHistory] = useState<DreamTeamDiscussion[]>([]);
-  const [isDiscussionGenerating, setIsDiscussionGenerating] = useState(false);
   const [pendingGeneration, setPendingGeneration] = useState<{
     content: string;
     dataModel?: DataModel;
     usePlanner: boolean;
   } | null>(null);
-
-  const startDreamTeamDiscussion = useCallback(async (topic: string, context: string) => {
-    if (!dreamTeamSettings.enabled) return;
-    
-    const enabledPersonas = dreamTeamSettings.personas.filter(p => p.enabled);
-    if (enabledPersonas.length === 0) return;
-
-    setIsDiscussionGenerating(true);
-    try {
-      const response = await fetch("/api/dream-team/discuss", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic,
-          context,
-          personas: enabledPersonas.map(p => ({
-            id: p.id,
-            name: p.name,
-            title: p.title,
-            focus: p.focus,
-            personality: p.personality,
-          })),
-          discussionDepth: dreamTeamSettings.discussionDepth,
-          endpoint: settings.endpoint,
-          temperature: 0.7,
-        }),
-      });
-      
-      if (response.ok) {
-        const discussion = await response.json();
-        setActiveDiscussion(discussion);
-        if (isMobile) {
-          handleMobileTabChange("team");
-        } else {
-          setCenterTab("team");
-        }
-      }
-    } catch (error) {
-      console.error("Dream Team discussion error:", error);
-    } finally {
-      setIsDiscussionGenerating(false);
-    }
-  }, [dreamTeamSettings, settings.endpoint]);
 
   const { data: projects = [] } = useQuery<Array<{
     id: string;
@@ -407,839 +369,52 @@ function HomeInner() {
 
   useKeyboardShortcuts(shortcuts);
 
-  // Generate a smart project name from prompt
-  const generateProjectName = (prompt: string): string => {
-    const MAX_NAME_LENGTH = 35;
-    const cleaned = prompt.trim();
-    
-    const patterns = [
-      { regex: /(?:build|create|make|design|develop)\s+(?:a\s+|an\s+)?(.+?)(?:\s+app|\s+application|\s+website|\s+tool|\s+for\s+me)?$/i, group: 1 },
-      { regex: /^(.+?)(?:\s+app|\s+application|\s+website|\s+tool)$/i, group: 1 },
-      { regex: /^(?:a\s+|an\s+)(.+)$/i, group: 1 },
-      { regex: /(?:i\s+want|i\s+need|give\s+me|can\s+you\s+make)\s+(?:a\s+|an\s+)?(.+?)(?:\s+app|\s+please)?$/i, group: 1 },
-    ];
-
-    const titleCase = (s: string) =>
-      s.split(/\s+/)
-        .filter(w => w.length > 0)
-        .slice(0, 5)
-        .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(" ");
-
-    const truncate = (name: string) => {
-      if (name.length <= MAX_NAME_LENGTH) return name;
-      const truncated = name.slice(0, MAX_NAME_LENGTH).replace(/\s+\S*$/, '');
-      return truncated || name.slice(0, MAX_NAME_LENGTH);
-    };
-
-    for (const { regex, group } of patterns) {
-      const match = cleaned.match(regex);
-      if (match && match[group]) {
-        const name = match[group].trim().replace(/[.,!?]+$/, '').trim();
-        if (name.length > 0) {
-          return truncate(titleCase(name));
-        }
-      }
-    }
-
-    const words = cleaned.split(/\s+/);
-    const raw = titleCase(words.slice(0, 4).join(" ")).replace(/[.,!?]+$/, '');
-    return truncate(raw);
-  };
-
-  // AI Dream Team Orchestrator - uses dual models autonomously
-  const handleOrchestratorGeneration = useCallback(
-    async (projectId: string, content: string) => {
-      setOrchestratorPhase("planning");
-      setOrchestratorThinking(null);
-      setGenerationPhase("AI Dream Team analyzing...");
-      
-      const response = await fetch(`/api/projects/${projectId}/dream-team`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, settings }),
-      });
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      let accumulatedCode = "";
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const event of events) {
-          const lines = event.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.slice(6));
-                
-                if (data.type === "phase") {
-                  setOrchestratorPhase(data.phase);
-                  setGenerationPhase(data.message);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: data.phase === "planning" ? "thinking" : "generate",
-                    label: data.message,
-                    status: "running"
-                  }));
-                } else if (data.type === "thinking") {
-                  setOrchestratorThinking({ model: data.model, content: data.content });
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "thinking",
-                    label: data.content?.slice(0, 50) + (data.content?.length > 50 ? "..." : ""),
-                    status: "completed"
-                  }));
-                } else if (data.type === "chunk") {
-                  accumulatedCode += data.content;
-                  const cleaned = accumulatedCode
-                    .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                    .replace(/```$/gm, "");
-                  setStreamingCode(cleaned);
-                } else if (data.type === "validation") {
-                  if (!data.valid) {
-                    setGenerationPhase(`Fixing ${data.errors.length} issue(s)...`);
-                    setCurrentActions(prev => updateOrAddAction(prev, { 
-                      type: "check",
-                      label: `Fixing ${data.errors.length} issue(s)`,
-                      status: "running"
-                    }));
-                  }
-                } else if (data.type === "fix_attempt") {
-                  setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}...`);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "refresh",
-                    label: `Fix attempt ${data.attempt}/${data.max}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "tasks_updated") {
-                  setOrchestratorTasks({
-                    tasks: data.tasks.map((t: any) => ({
-                      id: t.id,
-                      title: t.title,
-                      description: t.description,
-                      status: t.status,
-                    })),
-                    completedCount: data.completedCount,
-                    totalCount: data.totalCount,
-                  });
-                } else if (data.type === "search") {
-                  setGenerationPhase(`Web search: ${data.query}`);
-                  setOrchestratorThinking({ model: "web_search", content: `Searching: ${data.query}` });
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "search",
-                    label: `Searching: ${data.query}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "search_result") {
-                  setGenerationPhase(`Found ${data.results?.length || 0} results for: ${data.query}`);
-                } else if (data.type === "done") {
-                  setCurrentActions([]);
-                  await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  if (data.success) {
-                    setShowCelebration(true);
-                    setPanel('showQuickUndo', true);
-                    if (isMobile) {
-                      setPreviewReady(true);
-                      handleMobileTabChange("preview");
-                    }
-                    toast({
-                      title: "AI Dream Team Complete!",
-                      description: "Your app was built by the planning & building models working together.",
-                    });
-                  }
-                  return data.project;
-                } else if (data.type === "error") {
-                  throw new Error(data.message || data.error);
-                }
-              } catch (e) {
-                if (e instanceof SyntaxError) continue;
-                throw e;
-              }
-            }
-          }
-        }
-      }
+  const {
+    handleSendMessage,
+    handleCreatePlan,
+    handleApprovePlan,
+    handleRejectPlan,
+    handleStartBuild,
+    handleStartBuildingFromPlan,
+    handleDreamTeamResponse,
+    startDreamTeamDiscussion,
+    currentActions,
+    webSearchPermissionPending,
+    setWebSearchPermissionPending,
+    isDiscussionGenerating,
+    generationRequestRef,
+  } = useGenerationOrchestrator({
+    activeProjectId,
+    setActiveProjectId,
+    settings,
+    projects,
+    dualModelSettings,
+    dreamTeamSettings,
+    activeDiscussion,
+    setActiveDiscussion,
+    discussionHistory,
+    setDiscussionHistory,
+    pendingGeneration,
+    setPendingGeneration,
+    isMobile,
+    setPreviewReady,
+    handleMobileTabChange,
+    setCenterTab,
+    planBuild: {
+      setOrchestratorPhase,
+      setOrchestratorThinking,
+      setOrchestratorTasks,
+      setIsPlanning,
+      setIsBuilding,
+      setIsApproving,
+      setStreamingPlan,
+      setDetectedIntent,
+      setAgentMode,
+      setCurrentPlanTaskIndex,
+      setPlanTasks,
     },
-    [settings, toast]
-  );
+  });
 
-  // Production Mode - Multi-file TypeScript projects with tests
-  const handleProductionGeneration = useCallback(
-    async (projectId: string, content: string) => {
-      setOrchestratorPhase("planning");
-      setOrchestratorThinking(null);
-      setGenerationPhase("Production Mode: Designing architecture...");
-      
-      const response = await fetch(`/api/projects/${projectId}/production`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, settings }),
-      });
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      let buffer = "";
-      let qualityScore = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const event of events) {
-          const lines = event.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.slice(6));
-                
-                if (data.type === "phase") {
-                  setOrchestratorPhase(data.phase);
-                  setGenerationPhase(data.message);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: data.phase === "planning" ? "thinking" : data.phase === "building" ? "code" : "generate",
-                    label: data.message,
-                    status: "running"
-                  }));
-                } else if (data.type === "thinking") {
-                  setOrchestratorThinking({ model: data.model, content: data.content });
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "thinking",
-                    label: data.content?.slice(0, 50) + (data.content?.length > 50 ? "..." : ""),
-                    status: "completed"
-                  }));
-                } else if (data.type === "file_start") {
-                  setGenerationPhase(`Generating ${data.file}...`);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "file_edit",
-                    label: `Creating ${data.file}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "file_complete") {
-                  setGenerationPhase(`Completed ${data.file} (${Math.round(data.size / 1024)}KB)`);
-                  setCurrentActions(prev => prev.map(a => 
-                    a.label?.includes(data.file) ? { ...a, status: "completed" as const } : a
-                  ));
-                } else if (data.type === "quality_score") {
-                  qualityScore = data.score;
-                  setGenerationPhase(`Quality Score: ${data.score}/100`);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "check",
-                    label: `Quality check: ${data.score}/100`,
-                    status: "completed"
-                  }));
-                } else if (data.type === "test_result") {
-                  setGenerationPhase(`Test ${data.passed ? '✓' : '✗'} ${data.file}`);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: data.passed ? "check" : "error",
-                    label: `Test: ${data.file}`,
-                    status: data.passed ? "completed" : "error"
-                  }));
-                } else if (data.type === "fix_attempt") {
-                  setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}: ${data.reason}`);
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "refresh",
-                    label: `Fix attempt ${data.attempt}/${data.max}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "file_chunk") {
-                  setGenerationPhase(`Writing ${data.file}... (${Math.round((data.progress || 0) * 100)}%)`);
-                } else if (data.type === "quality_issue") {
-                  // Quality issues are tracked in orchestrator state - no console logging needed
-                } else if (data.type === "search") {
-                  setGenerationPhase(`Web search: ${data.query}`);
-                  setOrchestratorThinking({ model: "web_search", content: `Searching: ${data.query}` });
-                  setCurrentActions(prev => updateOrAddAction(prev, { 
-                    type: "search",
-                    label: `Searching: ${data.query}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "done") {
-                  setCurrentActions([]);
-                  await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  if (data.success) {
-                    setShowCelebration(true);
-                    setPanel('showQuickUndo', true);
-                    if (isMobile) {
-                      setPreviewReady(true);
-                      handleMobileTabChange("preview");
-                    }
-                    toast({
-                      title: "Production Build Complete!",
-                      description: `Quality Score: ${qualityScore}/100. ${data.files?.length || 0} files generated with tests.`,
-                    });
-                  }
-                  return data.project;
-                } else if (data.type === "error") {
-                  throw new Error(data.message || data.error);
-                }
-              } catch (e) {
-                if (e instanceof SyntaxError) continue;
-                throw e;
-              }
-            }
-          }
-        }
-      }
-    },
-    [settings, toast]
-  );
-
-  const handleSendMessage = useCallback(
-    async (content: string, dataModel?: DataModel, attachments?: Attachment[], templateTemperature?: number, overrideSettings?: LLMSettings, skipDedup?: boolean, projectIdOverride?: string) => {
-      if (!skipDedup) {
-        if (generationRequestRef.current !== null || isGenerating) {
-          return;
-        }
-      }
-      
-      // Set lock immediately before any async work
-      const requestId = Date.now().toString();
-      generationRequestRef.current = requestId;
-      setLastError(null);
-      setPanel('showQuickUndo', false);
-      
-      let projectId = projectIdOverride || activeProjectId;
-      const projectName = generateProjectName(content);
-      
-      if (!projectId) {
-        const response = await apiRequest("POST", "/api/projects", {
-          name: projectName,
-          messages: [],
-        });
-        const newProject = await response.json();
-        await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-        projectId = newProject.id;
-        setActiveProjectId(projectId);
-      } else {
-        // Update project name if it's still the default "New Project"
-        const currentProject = projects.find(p => p.id === projectId);
-        if (currentProject?.name === "New Project") {
-          await apiRequest("PATCH", `/api/projects/${projectId}/name`, { name: projectName });
-          await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-        }
-      }
-
-      setIsGenerating(true);
-      setStreamingCode("");
-      setGenerationPhase("Analyzing request...");
-      setCurrentActions([{ id: crypto.randomUUID(), type: "thinking", label: "Analyzing request", status: "running" }]);
-      setOrchestratorTasks({ tasks: [], completedCount: 0, totalCount: 0 });
-
-      // Track generation started
-      trackEvent("generation_started", projectId || undefined, {
-        promptLength: content.length,
-        hasDataModel: !!dataModel,
-        isFullStack: dataModel?.enableDatabase && dataModel?.entities.length > 0,
-      });
-
-      try {
-        // If dataModel has entities and database is enabled, use full-stack generation
-        if (dataModel && dataModel.enableDatabase && dataModel.entities.length > 0) {
-          setGenerationPhase("Building full-stack application...");
-          
-          // Add user message first
-          await apiRequest("POST", `/api/projects/${projectId}/chat`, {
-            content,
-            settings,
-          }).catch(() => {});
-
-          setGenerationPhase("Generating database schema...");
-          
-          // Then generate full-stack project
-          const response = await apiRequest("POST", `/api/projects/${projectId}/generate-fullstack`, {
-            projectName,
-            dataModel,
-            prompt: content,
-          });
-          
-          if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || "Failed to generate project");
-          }
-          
-          await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-          
-          // Track successful full-stack generation
-          trackEvent("generation_completed", projectId || undefined, {
-            type: "fullstack",
-            entityCount: dataModel.entities.length,
-          });
-          
-          setShowCelebration(true);
-          setPanel('showQuickUndo', true);
-          if (isMobile) {
-            setPreviewReady(true);
-            handleMobileTabChange("preview");
-          }
-          toast({
-            title: "Full-Stack Project Generated!",
-            description: "Check the Files tab to view and download your project.",
-          });
-        } else {
-          // Production Mode - Multi-file TypeScript projects with tests
-          if (settings.productionMode && settings.useDualModels && settings.plannerModel && settings.builderModel && projectId) {
-            setGenerationPhase("Production Mode initializing...");
-            try {
-              await handleProductionGeneration(projectId, content);
-            } finally {
-              setIsGenerating(false);
-              setGenerationPhase(null);
-              setCurrentActions([]);
-              setOrchestratorPhase(null);
-              setOrchestratorThinking(null);
-              generationRequestRef.current = null;
-            }
-            return;
-          }
-          
-          // Use AI Dream Team (orchestrator) when dual models are enabled
-          if (settings.useDualModels && settings.plannerModel && settings.builderModel && projectId) {
-            setGenerationPhase("AI Dream Team initializing...");
-            try {
-              await handleOrchestratorGeneration(projectId, content);
-            } finally {
-              setIsGenerating(false);
-              setGenerationPhase(null);
-              setCurrentActions([]);
-              setOrchestratorPhase(null);
-              setOrchestratorThinking(null);
-              generationRequestRef.current = null;
-            }
-            return;
-          }
-          
-          setGenerationPhase("Generating code...");
-          
-          // Use regular LLM streaming for frontend-only apps
-          // Use override settings (from Smart Mode) if provided, otherwise use default settings
-          // Temperature priority: overrideSettings > templateTemperature > default settings
-          const baseSettings = overrideSettings || settings;
-          const effectiveSettings = {
-            ...baseSettings,
-            temperature: templateTemperature ?? baseSettings.temperature,
-          };
-          const response = await fetch(`/api/projects/${projectId}/chat`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content, settings: effectiveSettings }),
-          });
-
-          // Check for non-SSE error responses
-          if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-            const errorData = await response.json();
-            throw new Error(errorData.error || `Server error: ${response.status}`);
-          }
-
-          const reader = response.body?.getReader();
-          const decoder = new TextDecoder();
-
-          if (!reader) {
-            throw new Error("No response body");
-          }
-
-          let accumulatedCode = "";
-          let buffer = "";
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-            
-            // Process complete SSE events (separated by \n\n)
-            const events = buffer.split("\n\n");
-            buffer = events.pop() || ""; // Keep incomplete event in buffer
-
-            for (const event of events) {
-              const lines = event.split("\n");
-              for (const line of lines) {
-                if (line.startsWith("data: ")) {
-                  try {
-                    const data = JSON.parse(line.slice(6));
-                    
-                    if (data.type === "chunk") {
-                      // Update phase on first chunk
-                      if (!accumulatedCode) {
-                        setGenerationPhase("Writing code...");
-                      }
-                      accumulatedCode += data.content;
-                      // Clean markdown as we go for preview
-                      const cleaned = accumulatedCode
-                        .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                        .replace(/```$/gm, "");
-                      setStreamingCode(cleaned);
-                    } else if (data.type === "done") {
-                      setGenerationPhase("Finalizing...");
-                      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      // Track successful frontend generation
-                      trackEvent("generation_completed", projectId || undefined, {
-                        type: "frontend",
-                        codeLength: accumulatedCode.length,
-                      });
-                    } else if (data.type === "web_search_permission") {
-                      // Show permission dialog
-                      setWebSearchPermissionPending({
-                        message: data.message,
-                        needsApiKey: data.needsApiKey,
-                        pendingContent: content,
-                      });
-                    } else if (data.type === "pipeline_step") {
-                      if (data.progress?.accumulatedCode) {
-                        const cleaned = data.progress.accumulatedCode
-                          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                          .replace(/```$/gm, "");
-                        setStreamingCode(cleaned);
-                        accumulatedCode = data.progress.accumulatedCode;
-                      }
-                      if (data.progress?.stepsCompleted) {
-                        setGenerationPhase(`Building step ${data.progress.stepsCompleted}...`);
-                      }
-                    } else if (data.type === "pipeline_step_start") {
-                      setGenerationPhase(`Building step ${data.stepNumber}/${data.totalSteps}: ${data.description?.substring(0, 50) || ''}...`);
-                    } else if (data.type === "status") {
-                      setGenerationPhase(data.message);
-                    } else if (data.type === "error") {
-                      toast({
-                        title: "Generation Failed",
-                        description: data.error || "Could not connect to LM Studio",
-                        variant: "destructive",
-                      });
-                      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      // Track failed generation
-                      trackEvent("generation_failed", projectId || undefined, {
-                        error: data.error,
-                      });
-                    }
-                  } catch {
-                    // Ignore parse errors for incomplete JSON
-                  }
-                }
-              }
-            }
-          }
-        }
-      } catch (error: any) {
-        const errorMessage = error.message || "Failed to generate app";
-        setLastError({ message: errorMessage, prompt: content });
-        toast({
-          title: "Error",
-          description: errorMessage,
-          variant: "destructive",
-        });
-        trackEvent("generation_failed", projectId || undefined, {
-          error: errorMessage,
-        });
-      } finally {
-        setIsGenerating(false);
-        setGenerationPhase(null);
-        setCurrentActions([]);
-        setStreamingCode("");
-        generationRequestRef.current = null;
-      }
-    },
-    [activeProjectId, settings, toast, projects, isGenerating]
-  );
-
-  // Plan & Build mode handlers
-  const handleCreatePlan = useCallback(async (prompt: string, dataModel?: DataModel) => {
-    let projectId = activeProjectId;
-    const projectName = generateProjectName(prompt);
-    
-    if (!projectId) {
-      const response = await apiRequest("POST", "/api/projects", {
-        name: projectName,
-        messages: [],
-      });
-      const newProject = await response.json();
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      projectId = newProject.id;
-      setActiveProjectId(projectId);
-    }
-
-    setIsPlanning(true);
-    setStreamingPlan("");
-    setGenerationPhase("Creating plan...");
-
-    try {
-      const response = await fetch(`/api/projects/${projectId}/plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          plannerSettings: dualModelSettings.planner,
-        }),
-      });
-
-      // Check for non-SSE error responses
-      if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Server error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const text = decoder.decode(value);
-        const lines = text.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "chunk") {
-                setStreamingPlan((prev) => prev + data.content);
-              } else if (data.type === "plan") {
-                await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                toast({
-                  title: "Plan Created",
-                  description: "Review the plan and approve it to start building.",
-                });
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              }
-            } catch (parseError) {
-              // Skip invalid JSON
-            }
-          }
-        }
-      }
-    } catch (error: any) {
-      toast({
-        title: "Planning Error",
-        description: error.message || "Failed to create plan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsPlanning(false);
-      setGenerationPhase(null);
-      setStreamingPlan("");
-    }
-  }, [activeProjectId, dualModelSettings.planner, toast]);
-
-  const handleDreamTeamResponse = useCallback(async (response: string) => {
-    if (!activeDiscussion) return;
-    
-    const resolvedDiscussion = { ...activeDiscussion, status: "resolved" as const };
-    setDiscussionHistory(prev => [resolvedDiscussion, ...prev].slice(0, 50));
-    setActiveDiscussion(null);
-    
-    if (pendingGeneration && (response === "proceed" || response.toLowerCase().includes("proceed"))) {
-      const { content, dataModel, usePlanner } = pendingGeneration;
-      setPendingGeneration(null);
-      
-      const builderSettings: LLMSettings = {
-        ...settings,
-        ...dualModelSettings.builder,
-      };
-      
-      if (usePlanner) {
-        await handleCreatePlan(content, dataModel);
-      } else {
-        await handleSendMessage(content, dataModel, undefined, undefined, builderSettings);
-      }
-    } else if (pendingGeneration) {
-      setPendingGeneration(null);
-      toast({
-        title: "Generation paused",
-        description: "You can modify your request and try again.",
-      });
-    }
-  }, [activeDiscussion, pendingGeneration, dualModelSettings.builder, handleCreatePlan, handleSendMessage, toast]);
-
-  const handleApprovePlan = useCallback(async () => {
-    if (!activeProjectId) return;
-    
-    setIsApproving(true);
-    try {
-      await apiRequest("POST", `/api/projects/${activeProjectId}/plan/approve`);
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Plan Approved",
-        description: "Ready to start building!",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to approve plan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsApproving(false);
-    }
-  }, [activeProjectId, toast]);
-
-  const handleRejectPlan = useCallback(async () => {
-    if (!activeProjectId) return;
-    
-    try {
-      // Clear the plan using the dedicated endpoint
-      await apiRequest("DELETE", `/api/projects/${activeProjectId}/plan`);
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      setDetectedIntent(null);
-      toast({
-        title: "Plan Rejected",
-        description: "You can create a new plan with different requirements.",
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to reject plan",
-        variant: "destructive",
-      });
-    }
-  }, [activeProjectId, toast]);
-
-  const handleStartBuild = useCallback(async () => {
-    if (!activeProjectId) return;
-    
-    setIsBuilding(true);
-    setStreamingCode("");
-    let accumulatedBuildCode = "";
-
-    try {
-      const response = await fetch(`/api/projects/${activeProjectId}/build`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          builderSettings: dualModelSettings.builder,
-        }),
-      });
-
-      // Check for non-SSE error responses
-      if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Server error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const text = decoder.decode(value);
-        const lines = text.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "chunk") {
-                accumulatedBuildCode += data.content;
-                setStreamingCode(accumulatedBuildCode);
-              } else if (data.type === "done") {
-                await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                setShowCelebration(true);
-                setPanel('showQuickUndo', true);
-                if (isMobile) {
-                  setPreviewReady(true);
-                  handleMobileTabChange("preview");
-                }
-                toast({
-                  title: "Build Complete!",
-                  description: "Your app has been generated successfully.",
-                });
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              }
-            } catch (parseError) {
-              // Skip invalid JSON
-            }
-          }
-        }
-      }
-    } catch (error: any) {
-      toast({
-        title: "Build Error",
-        description: error.message || "Failed to build app",
-        variant: "destructive",
-      });
-    } finally {
-      setIsBuilding(false);
-    }
-  }, [activeProjectId, dualModelSettings.builder, toast]);
-
-  // Handle starting build from approved plan
-  const handleStartBuildingFromPlan = useCallback(async (selectedTasks: PlanTask[], buildProjectId?: string) => {
-    if (selectedTasks.length === 0) return;
-
-    // Use provided projectId or fall back to current activeProjectId
-    const targetProjectId = buildProjectId || activeProjectId;
-
-    // Switch to build mode and clear any stale generation locks
-    setAgentMode("build");
-    setCurrentPlanTaskIndex(0);
-    setIsBuilding(true);
-    generationRequestRef.current = null;
-
-    try {
-      for (let i = 0; i < selectedTasks.length; i++) {
-        setCurrentPlanTaskIndex(i);
-        const task = selectedTasks[i];
-
-        // Clear lock before each task to prevent "too many requests" blocking
-        generationRequestRef.current = null;
-        
-        await handleSendMessage(
-          `Build task: ${task.title}${task.description ? `\n\nDetails: ${task.description}` : ""}${task.fileTarget ? `\n\nTarget file: ${task.fileTarget}` : ""}`,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          true,
-          targetProjectId || undefined
-        );
-      }
-
-      toast({
-        title: "Build Complete",
-        description: `Successfully completed ${selectedTasks.length} tasks from your plan.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Build Error",
-        description: error.message || "Failed to complete build",
-        variant: "destructive",
-      });
-    } finally {
-      setIsBuilding(false);
-      setCurrentPlanTaskIndex(-1);
-      setPlanTasks([]);
-    }
-  }, [handleSendMessage, toast, activeProjectId]);
 
   // Plan mode handler - generates a task list without building (uses SSE streaming)
   const handlePlanModeGenerate = useCallback(async (content: string) => {
@@ -1689,11 +864,13 @@ function HomeInner() {
           projects={projects}
           testModeActive={testModeActive}
           testModeConnected={testModeConnected}
+          llmConnected={llmConnected}
           isGenerating={isGenerating}
           isPlanning={isPlanning}
           isBuilding={isBuilding}
           onCreateProject={() => createProject()}
           onSelectProject={(id) => setActiveProjectId(id)}
+          onOpenShortcuts={() => shortcutsDialog.setOpen(true)}
           isMobile
         />
 
@@ -1804,6 +981,7 @@ function HomeInner() {
                   dreamTeamSettings={dreamTeamSettings}
                   onViewTeamDiscussion={() => handleMobileTabChange("team")}
                   isBuilding={isBuilding}
+                  projectId={activeProjectId}
                 />
               </div>
             </div>
@@ -1982,6 +1160,10 @@ function HomeInner() {
           </AlertDialogContent>
         </AlertDialog>
 
+        <KeyboardShortcutsDialog
+          open={shortcutsDialog.open}
+          onOpenChange={shortcutsDialog.setOpen}
+        />
         <CommandPalette
           onNewProject={() => createProject()}
           onDownload={activeProject ? handleDownload : undefined}
@@ -2107,126 +1289,178 @@ function HomeInner() {
             <Hammer className="h-4 w-4 text-primary" />
           </Button>
         </div>
+
         <div className="flex flex-col items-center gap-1 py-2 border-t">
-          <Button
-            variant={showFileExplorer ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showFileExplorer')}
-            title="Files"
-            data-testid="button-strip-files"
-            className={showFileExplorer ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <FolderTree className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showDatabasePanel ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showDatabasePanel')}
-            title="Database"
-            data-testid="button-strip-database"
-            className={showDatabasePanel ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Database className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showAIInsights ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showAIInsights')}
-            title="AI Insights"
-            data-testid="button-strip-ai-insights"
-            className={showAIInsights ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Brain className={`h-4 w-4 ${isGenerating || isPlanning ? "text-purple-500 animate-pulse" : ""}`} />
-          </Button>
-          <Button
-            variant={showSelfTesting ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showSelfTesting')}
-            title="Self-Testing"
-            data-testid="button-strip-testing"
-            className={showSelfTesting ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <TestTube className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showSmartModel ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showSmartModel')}
-            title="Smart Model Routing"
-            data-testid="button-strip-smart-model"
-            className={showSmartModel ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Router className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showParallelExecution ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showParallelExecution')}
-            title="Parallel Execution"
-            data-testid="button-strip-parallel"
-            className={showParallelExecution ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Layers className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showIntelligenceDashboard ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showIntelligenceDashboard')}
-            title="Intelligence Dashboard"
-            data-testid="button-strip-intelligence"
-            className={showIntelligenceDashboard ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Brain className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setPanel('showImageImport', true)}
-            title="Import Design"
-            data-testid="button-strip-image-import"
-          >
-            <ImageIcon className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showHooksConfig ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showHooksConfig')}
-            title="Lifecycle Hooks"
-            data-testid="button-strip-hooks"
-            className={showHooksConfig ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Zap className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showFeatureManifest ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showFeatureManifest')}
-            title="Feature Manifest"
-            data-testid="button-strip-features"
-            className={showFeatureManifest ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <ListChecks className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showBuildProgress ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showBuildProgress')}
-            title="Build Pipeline"
-            data-testid="button-strip-pipeline"
-            className={showBuildProgress ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Layers className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={showProjectDashboard ? "secondary" : "ghost"}
-            size="icon"
-            onClick={() => togglePanel('showProjectDashboard')}
-            title="Project Dashboard"
-            data-testid="button-strip-dashboard"
-            className={showProjectDashboard ? "toggle-elevate toggle-elevated" : ""}
-          >
-            <Activity className="h-4 w-4" />
-          </Button>
+          {isFeatureVisible("file-explorer") && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={showFileExplorer ? "secondary" : "ghost"}
+                  size="icon"
+                  onClick={() => togglePanel('showFileExplorer')}
+                  data-testid="button-strip-files"
+                  className={showFileExplorer ? "toggle-elevate toggle-elevated" : ""}
+                >
+                  <FolderTree className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" data-testid="tooltip-file-explorer">
+                Toggle file explorer
+              </TooltipContent>
+            </Tooltip>
+          )}
+          {isFeatureVisible("database-panel") && (
+            <Button
+              variant={showDatabasePanel ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showDatabasePanel')}
+              title="Database"
+              data-testid="button-strip-database"
+              className={showDatabasePanel ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Database className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        <div className="mx-2 border-t border-border/40" />
+
+        <div className="flex flex-col items-center gap-1 py-2">
+          {isFeatureVisible("build-progress") && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant={showBuildProgress ? "secondary" : "ghost"}
+                  size="icon"
+                  onClick={() => togglePanel('showBuildProgress')}
+                  data-testid="button-strip-pipeline"
+                  className={showBuildProgress ? "toggle-elevate toggle-elevated" : ""}
+                >
+                  <Layers className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" data-testid="tooltip-build-progress">
+                Toggle build progress
+              </TooltipContent>
+            </Tooltip>
+          )}
+          {isFeatureVisible("self-testing") && (
+            <Button
+              variant={showSelfTesting ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showSelfTesting')}
+              title="Self-Testing"
+              data-testid="button-strip-testing"
+              className={showSelfTesting ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <TestTube className="h-4 w-4" />
+            </Button>
+          )}
+          {isFeatureVisible("feature-manifest") && (
+            <Button
+              variant={showFeatureManifest ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showFeatureManifest')}
+              title="Feature Manifest"
+              data-testid="button-strip-features"
+              className={showFeatureManifest ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <ListChecks className="h-4 w-4" />
+            </Button>
+          )}
+          {isFeatureVisible("project-dashboard") && (
+            <Button
+              variant={showProjectDashboard ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showProjectDashboard')}
+              title="Project Dashboard"
+              data-testid="button-strip-dashboard"
+              className={showProjectDashboard ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Activity className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        <div className="mx-2 border-t border-border/40" />
+
+        <div className="flex flex-col items-center gap-1 py-2">
+          {isFeatureVisible("ai-insights") && (
+            <Button
+              variant={showAIInsights ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showAIInsights')}
+              title="AI Insights"
+              data-testid="button-strip-ai-insights"
+              className={showAIInsights ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Brain className={`h-4 w-4 ${isGenerating || isPlanning ? "text-purple-500 animate-pulse" : ""}`} />
+            </Button>
+          )}
+          {isFeatureVisible("intelligence-dashboard") && (
+            <Button
+              variant={showIntelligenceDashboard ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showIntelligenceDashboard')}
+              title="Intelligence Dashboard"
+              data-testid="button-strip-intelligence"
+              className={showIntelligenceDashboard ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Brain className="h-4 w-4" />
+            </Button>
+          )}
+          {isFeatureVisible("parallel-execution") && (
+            <Button
+              variant={showParallelExecution ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showParallelExecution')}
+              title="Parallel Execution"
+              data-testid="button-strip-parallel"
+              className={showParallelExecution ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Layers className="h-4 w-4" />
+            </Button>
+          )}
+          {isFeatureVisible("smart-model") && (
+            <Button
+              variant={showSmartModel ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showSmartModel')}
+              title="Smart Model Routing"
+              data-testid="button-strip-smart-model"
+              className={showSmartModel ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Router className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        <div className="mx-2 border-t border-border/40" />
+
+        <div className="flex flex-col items-center gap-1 py-2">
+          {isFeatureVisible("image-import") && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPanel('showImageImport', true)}
+              title="Import Design"
+              data-testid="button-strip-image-import"
+            >
+              <ImageIcon className="h-4 w-4" />
+            </Button>
+          )}
+          {isFeatureVisible("hooks-config") && (
+            <Button
+              variant={showHooksConfig ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showHooksConfig')}
+              title="Lifecycle Hooks"
+              data-testid="button-strip-hooks"
+              className={showHooksConfig ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Zap className="h-4 w-4" />
+            </Button>
+          )}
         </div>
         <div className="mt-auto flex flex-col items-center gap-1 py-2 border-t">
           {(llmConnected || testModeConnected) ? (
@@ -2263,18 +1497,20 @@ function HomeInner() {
           projects={projects}
           testModeActive={testModeActive}
           testModeConnected={testModeConnected}
+          llmConnected={llmConnected}
           isGenerating={isGenerating}
           isPlanning={isPlanning}
           isBuilding={isBuilding}
           onCreateProject={() => createProject()}
           onSelectProject={(id) => setActiveProjectId(id)}
+          onOpenShortcuts={() => shortcutsDialog.setOpen(true)}
         />
 
         <div className="flex-1 overflow-hidden relative">
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={30} minSize={20} maxSize={45}>
-              <div className="flex flex-col h-full border-r">
-                <div className="flex items-center justify-between gap-2 px-3 h-9 min-h-[36px] border-b bg-muted/30 shrink-0">
+              <div className="flex flex-col h-full border-r bg-background">
+                <div className="flex items-center justify-between gap-2 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
                   <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Chat</span>
                   <div className="flex items-center gap-0.5 shrink-0">
                     <Button variant="ghost" size="icon" title="History" data-testid="button-chat-history">
@@ -2298,7 +1534,7 @@ function HomeInner() {
                   </div>
                 )}
                 
-                {settings.useDualModels && (
+                {isFeatureVisible("dream-team") && settings.useDualModels && (
                   <div className="px-2 py-2 shrink-0">
                     <MemoizedDreamTeamThinkingTab
                       thinking={orchestratorThinking}
@@ -2333,7 +1569,7 @@ function HomeInner() {
                   </div>
                 )}
                 
-                {planTasks.length > 0 && !isBuilding && (
+                {isFeatureVisible("plan-build-mode") && planTasks.length > 0 && !isBuilding && (
                   <div className="p-3 border-b bg-muted/30 shrink-0">
                     <PlanModeTaskList
                       tasks={planTasks}
@@ -2351,7 +1587,7 @@ function HomeInner() {
                   </div>
                 )}
 
-                {isBuilding && planTasks.length > 0 && currentPlanTaskIndex >= 0 && (
+                {isFeatureVisible("plan-build-mode") && isBuilding && planTasks.length > 0 && currentPlanTaskIndex >= 0 && (
                   <div className="p-3 border-b bg-muted/30 shrink-0">
                     <PlanProgress
                       tasks={planTasks}
@@ -2360,13 +1596,13 @@ function HomeInner() {
                   </div>
                 )}
 
-                {agentMode === "plan" && planTasks.length === 0 && !isPlanning && (
+                {isFeatureVisible("plan-build-mode") && agentMode === "plan" && planTasks.length === 0 && !isPlanning && (
                   <div className="p-3 border-b shrink-0">
                     <PlanModeInfo />
                   </div>
                 )}
 
-                {agentMode === "discuss" && (
+                {isFeatureVisible("plan-build-mode") && agentMode === "discuss" && (
                   <div className="p-3 border-b shrink-0">
                     <DiscussModeInfo />
                   </div>
@@ -2382,13 +1618,14 @@ function HomeInner() {
                     llmConnected={llmConnected}
                     onCheckConnection={checkConnection}
                     queueStatus={queueStatus}
-                    agentMode={agentMode}
-                    onAgentModeChange={setAgentMode}
+                    agentMode={isFeatureVisible("plan-build-mode") ? agentMode : "build"}
+                    onAgentModeChange={isFeatureVisible("plan-build-mode") ? setAgentMode : undefined}
                     isModeDisabled={isGenerating || isPlanning || isBuilding}
                     completedDiscussions={discussionHistory}
                     dreamTeamSettings={dreamTeamSettings}
                     onViewTeamDiscussion={() => setCenterTab("team")}
                     isBuilding={isBuilding}
+                    projectId={activeProjectId}
                   />
                 </div>
               </div>
@@ -2398,7 +1635,7 @@ function HomeInner() {
             
             <ResizablePanel defaultSize={70} minSize={40}>
               <div className="flex flex-col h-full">
-                <div className="flex items-center gap-1 px-2 h-9 min-h-[36px] border-b bg-muted/30 shrink-0">
+                <div className="flex items-center gap-1.5 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
                   <button
                     onClick={() => setCenterTab("preview")}
                     className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
@@ -2411,23 +1648,25 @@ function HomeInner() {
                     <span className={`w-2 h-2 rounded-full ${displayCode || isGenerating ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
                     Preview
                   </button>
-                  <button
-                    onClick={() => setCenterTab("team")}
-                    className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      centerTab === "team" 
-                        ? "bg-background text-foreground shadow-sm" 
-                        : "text-muted-foreground hover-elevate"
-                    }`}
-                    data-testid="button-tab-team"
-                  >
-                    <div className="relative">
-                      <Users className="h-3 w-3" />
-                      {activeDiscussion && (
-                        <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                      )}
-                    </div>
-                    Team
-                  </button>
+                  {isFeatureVisible("dream-team") && (
+                    <button
+                      onClick={() => setCenterTab("team")}
+                      className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
+                        centerTab === "team" 
+                          ? "bg-background text-foreground shadow-sm" 
+                          : "text-muted-foreground hover-elevate"
+                      }`}
+                      data-testid="button-tab-team"
+                    >
+                      <div className="relative">
+                        <Users className="h-3 w-3" />
+                        {activeDiscussion && (
+                          <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
+                        )}
+                      </div>
+                      Team
+                    </button>
+                  )}
                   <button
                     onClick={() => setCenterTab("console")}
                     className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
@@ -2659,6 +1898,10 @@ function HomeInner() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <KeyboardShortcutsDialog
+        open={shortcutsDialog.open}
+        onOpenChange={shortcutsDialog.setOpen}
+      />
       <CommandPalette
         onNewProject={() => createProject()}
         onDownload={activeProject ? handleDownload : undefined}

@@ -40,7 +40,7 @@ import { MetricsDashboard } from "./agents/metrics-dashboard";
 import { BatchLaunchWizard } from "./agents/batch-launch-wizard";
 import { CompareView } from "./agents/compare-view";
 import { RefactorDialog } from "./agents/refactor-dialog";
-import { OnboardingBanner } from "./agents/onboarding-banner";
+import { OnboardingBanner, shouldShowOnboardingBanner } from "./agents/onboarding-banner";
 import type { AgentJob, AgentEvent, ResourceInfo, QueueStats, GenerationStatus, ProjectSummary, PoolStats } from "@shared/agent-types";
 
 function SkeletonPulse({ className = "" }: { className?: string }) {
@@ -125,14 +125,13 @@ export function AgentControlCenter({
   const [dragOverJobId, setDragOverJobId] = useState<string | null>(null);
   const [refactorDialogOpen, setRefactorDialogOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(() => {
-    try { return localStorage.getItem("agent-onboarding-dismissed") !== "true"; } catch { return true; }
-  });
+  const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboardingBanner());
   const dragSourceRef = useRef<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
   const { data: projects = [] } = useQuery<ProjectSummary[]>({ queryKey: ["/api/projects"], refetchInterval: 5000 });
   const { data: generationStatuses } = useQuery<{ activeCount: number; statuses: GenerationStatus[] }>({ queryKey: ["/api/projects/status/generations"], refetchInterval: 5000 });
+  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: resources, isLoading: resourcesLoading } = useQuery<ResourceInfo>({ queryKey: ["/api/agent-queue/resources"], staleTime: Infinity });
   const { data: queueStats, isLoading: statsLoading } = useQuery<QueueStats>({ queryKey: ["/api/agent-queue/stats"], staleTime: Infinity });
   const { data: jobs = [], isLoading: jobsLoading } = useQuery<AgentJob[]>({ queryKey: ["/api/agent-queue/jobs"], staleTime: Infinity });
@@ -296,7 +295,10 @@ export function AgentControlCenter({
 
   const dismissOnboarding = useCallback(() => {
     setShowOnboarding(false);
-    try { localStorage.setItem("agent-onboarding-dismissed", "true"); } catch {}
+    try {
+      localStorage.setItem("localforge-onboarding-completed", "true");
+      localStorage.removeItem("localforge-onboarding-skipped");
+    } catch {}
   }, []);
 
   const handleDragStart = useCallback((jobId: string) => { dragSourceRef.current = jobId; }, []);

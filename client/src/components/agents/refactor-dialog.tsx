@@ -72,6 +72,7 @@ export function RefactorDialog({ open, onOpenChange, projects }: RefactorDialogP
     if (selectedIds.size === 0 || !prompt.trim()) return;
     setLaunching(true);
     try {
+      // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
       const res = await apiRequest("POST", "/api/agent-queue/refactor", {
         projectIds: Array.from(selectedIds),
         prompt: prompt.trim(),

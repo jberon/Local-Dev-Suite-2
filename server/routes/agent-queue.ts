@@ -7,6 +7,7 @@ import { z } from "zod";
 import logger from "../lib/logger";
 import { idempotencyService } from "../services/agent-queue/idempotency";
 import { RateLimiter, rateLimitMiddleware } from "../lib/rate-limiter";
+import { agentQueueJobsRateLimit, agentQueueBatchRateLimit } from "../middleware/rate-limiter";
 import { deadLetterQueue } from "../services/agent-queue/dead-letter-queue";
 import { webhookService } from "../services/agent-queue/webhook-service";
 
@@ -195,7 +196,7 @@ const enqueueSchema = z.object({
   successCriteria: z.array(z.string()).optional(),
 });
 
-router.post("/enqueue", writeRateLimit, asyncHandler(async (req, res) => {
+router.post("/enqueue", writeRateLimit, agentQueueJobsRateLimit, asyncHandler(async (req, res) => {
   const parsed = enqueueSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
@@ -243,7 +244,7 @@ const batchEnqueueSchema = z.object({
   })).min(1).max(10),
 });
 
-router.post("/enqueue/batch", writeRateLimit, asyncHandler(async (req, res) => {
+router.post("/enqueue/batch", writeRateLimit, agentQueueBatchRateLimit, asyncHandler(async (req, res) => {
   const parsed = batchEnqueueSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
@@ -622,11 +623,20 @@ router.post("/feedback", asyncHandler(async (req, res) => {
     projectId: z.string().min(1),
     rating: z.enum(["positive", "negative"]),
     comment: z.string().optional(),
+    modelUsed: z.string().optional(),
+    templateUsed: z.string().optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   const { feedbackService } = await import("../services/agent-queue/feedback-service");
   const entry = await feedbackService.submit(parsed.data.jobId, parsed.data.projectId, parsed.data.rating, parsed.data.comment);
+  const { feedbackLoopService } = await import("../services/feedback-loop.service");
+  feedbackLoopService.processFeedback({
+    jobId: parsed.data.jobId,
+    rating: parsed.data.rating,
+    modelUsed: parsed.data.modelUsed,
+    templateUsed: parsed.data.templateUsed,
+  }).catch(() => {});
   res.json(entry);
 }));
 
@@ -639,6 +649,19 @@ router.get("/feedback/:jobId", asyncHandler(async (req, res) => {
   const { feedbackService } = await import("../services/agent-queue/feedback-service");
   const entry = await feedbackService.getForJob(String(req.params.jobId));
   res.json(entry || null);
+}));
+
+router.get("/feedback-weights", asyncHandler(async (_req, res) => {
+  const { feedbackLoopService } = await import("../services/feedback-loop.service");
+  const details = feedbackLoopService.getWeightDetails();
+  const weights = await feedbackLoopService.getAdjustedWeights();
+  res.json({
+    weights,
+    details: details.templateWeights,
+    modelDetails: details.modelWeights,
+    lastSyncedAt: details.lastSyncedAt,
+    cacheTtlMs: details.cacheTtlMs,
+  });
 }));
 
 router.get("/costs", asyncHandler(async (_req, res) => {

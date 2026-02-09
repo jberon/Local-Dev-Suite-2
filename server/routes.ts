@@ -21,6 +21,7 @@ import parallelRoutes from "./routes/parallel";
 import intelligenceV2Routes from "./routes/intelligence-v2";
 import gitPublishingRoutes from "./routes/git-publishing";
 import agentQueueRoutes from "./routes/agent-queue";
+import budgetRoutes from "./routes/budget";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 
@@ -45,6 +46,8 @@ export async function registerRoutes(
   app.use("/api/projects", apiRateLimiter, versionRoutes);
   
   app.use("/api/projects", apiRateLimiter, packageRoutes);
+  
+  app.use("/api/projects", apiRateLimiter, budgetRoutes);
   
   app.use("/api/projects", apiRateLimiter, generationRoutes);
   
@@ -76,7 +79,14 @@ export async function registerRoutes(
 
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
-  app.use("/api/agent-queue", correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
+  // V1 versioned path (preferred)
+  app.use("/api/v1/agent-queue", correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
+
+  // Backward-compatible path (deprecated, will be removed in v2)
+  app.use("/api/agent-queue", (req, res, next) => {
+    res.setHeader("X-API-Deprecation", "Use /api/v1/agent-queue/* instead");
+    next();
+  }, correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
 
   return httpServer;
 }

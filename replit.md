@@ -5,33 +5,76 @@ LocalForge is an AI-powered web application builder that generates working React
 
 ## User Preferences
 - Uses dark mode by default
-- LM Studio endpoint configurable via settings dialog
+- LM Studio endpoint configurable via unified Settings page (`/settings`)
 - Temperature slider for LLM creativity control
 - Dual model support: Configure separate models for planning vs building phases
 - Cloud LLM provider support: OpenAI, Groq, Together AI (with API key configuration)
 - Test Mode: Built-in Replit AI Integration for testing without local LM Studio
 - Mobile-friendly: Responsive layout with bottom tab navigation (Chat/Preview/Tools) for ideation on-the-go
+- Progressive disclosure via experience level system (beginner/intermediate/advanced) stored in localStorage
+
+## Recent Changes (Feb 2026 Refactoring)
+
+### Architecture Improvements
+- **Unified Circuit Breaker**: Consolidated 3 circuit breaker implementations into `server/services/unified-circuit-breaker.ts`
+- **OrchestratorFacade**: Created `server/services/orchestrator-facade.ts` — routes requests to appropriate orchestrator (standard, v2-enhanced, production)
+- **Schema Split**: `shared/schema.ts` split into `shared/schema/core.ts`, `projects.ts`, `agents.ts`, `generation.ts` with barrel re-export at `shared/schema/index.ts`
+- **Business Logic Extraction**: chat.routes.ts (887→86 lines), runtime.ts (816→394 lines) — logic moved to `server/services/chat-generation.service.ts` and `server/services/runtime-execution.service.ts`
+- **home.tsx Decomposition**: Extracted `client/src/hooks/use-generation-orchestrator.ts` hook (home.tsx 2776→1922 lines)
+- **Worker Threads**: CPU-intensive code verification and bundle analysis offloaded to worker threads (`server/workers/`, `server/services/worker-pool.ts`)
+- **Structured Logger**: All 100+ `console.log/error/warn` calls replaced with structured logger (`server/lib/logger.ts`)
+
+### Data Persistence
+- **PostgreSQL Tables Added**: `agent_feedback`, `agent_costs`, `dead_letter_entries`, `webhook_deliveries`, `project_budgets`
+- **Webhook Delivery Service**: `server/services/webhook-delivery.service.ts` — persistent webhook delivery with exponential backoff retry queue (1min→4hr, 5 retries max)
+- **Session Persistence**: `client/src/hooks/use-session-persistence.ts` — saves active project and mode to localStorage with debounced saves
+
+### API & Security
+- **API Versioning**: `/api/v1/agent-queue/*` (preferred) with backward-compatible `/api/agent-queue/*` (deprecated, includes `X-API-Deprecation` header)
+- **Rate Limiting**: `server/middleware/rate-limiter.ts` — per-endpoint limits: generate (10/min), chat (20/min), enhance-prompt (15/min), agent-queue jobs (5/min), batch (2/min)
+- **SSE Reconnection**: Automatic reconnection with state reconciliation and fallback polling
+
+### UX Improvements
+- **Progressive Disclosure**: `client/src/contexts/experience-level-context.tsx` — beginner/intermediate/advanced tiers gate UI visibility
+- **Unified Onboarding**: Modal + banner share `localforge-onboarding-completed` key; skip shows banner as reminder
+- **Privacy Indicator**: Header badge showing "Running Locally" (green), "Cloud Provider" (amber), or "Not Connected" (gray)
+- **Unified Settings Page**: `/settings` with 5 tabs: Connection, Models, Cloud Providers, Interface, Privacy
+- **Keyboard Shortcuts Dialog**: `Ctrl+/` or "?" button, shows available shortcuts
+- **Visual Hierarchy**: Dominant "Generate" CTA, welcome message for new users, grouped sidebar toolbar
+- **Plain Language**: Technical jargon replaced throughout (tokens→credits, circuit breaker→auto-protection, etc.)
+- **Download Project**: `GET /api/projects/:id/download` — zip archive of generated files
+
+### Intelligence Features
+- **Quality Scorecard**: `server/services/quality-scorecard.service.ts` + `client/src/components/quality-scorecard.tsx` — compile check, render check, prompt-match score, letter grade (A-F)
+- **Budget Controls**: `server/services/budget-control.service.ts` + `client/src/components/budget-controls.tsx` — per-project token/cost limits with 4-level warnings (none/warning/critical/exceeded). API: GET/PUT `/api/projects/:id/budget`
+- **Feedback Loop**: `server/services/feedback-loop.service.ts` — analyzes thumbs-up/down data to adjust template and model routing weights. API: GET `/api/v1/agent-queue/feedback-weights`
+
+### Testing
+- **Unit Tests**: 26 new tests (budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery) — all passing
+- **Integration Tests**: 16 API endpoint tests (budget, quality, feedback-weights, API versioning, download) — all passing
+- **E2E Tests**: Playwright tests for home page, settings page, API versioning with deprecation headers
 
 ## System Architecture
 LocalForge features a chat-based interface with streaming responses, project management, live preview, and code validation. It employs AI-powered prompt enhancement and iterative refinement, routing requests to optimize LLM configurations. The system supports various modes like Plan/Build, Discussion, and Design, alongside autonomy levels for AI intervention.
 
 **Core Features and Design Patterns:**
 - **AI-Powered Generation:** Plan/Build Modes, Autonomy Levels, Discussion Mode, Design Mode, Visual Editor.
-- **Intelligent Model Management:** Smart Model Auto-Selection with ModelRouterService, Performance-Based Model Routing, Parallel Model Execution via ModelPoolManager.
-- **Multi-Agent Architecture:** Utilizes a multi-agent system for task decomposition, project memory, code execution, auto-fixing, and refactoring, supported by shared types and an Agent Control Center.
-- **Code Quality & Production Readiness:** Self-Testing Loop, Production-Grade Output (full-stack, TypeScript, automated tests, `README.md`, code validation), Production-Grade Security, Multi-Pass Code Quality Pipeline, Autonomous Self-Healing Loop.
-- **Development Workflow Enhancements:** Project State Tracking, Sequential Build Pipeline, Two-Pass Context Reduction, Multi-file Refinement, Lifecycle Hooks, Version Control & Publishing (Git, Static Deploy), Image/Design Import, One-Click Auth & Database Templates, Smart Template Gallery, One-Click Integrations Panel, Prompt Decomposer.
-- **API and Services:** Comprehensive Agent Queue API with 40+ REST endpoints, batch launch wizard, activity feed, agent history, project compare/diff view, multi-project refactoring.
+- **Intelligent Model Management:** Smart Model Auto-Selection with ModelRouterService, Performance-Based Model Routing, Parallel Model Execution via ModelPoolManager, Feedback-based weight adjustments.
+- **Multi-Agent Architecture:** Multi-agent system for task decomposition, project memory, code execution, auto-fixing, and refactoring, supported by shared types and an Agent Control Center.
+- **Code Quality & Production Readiness:** Self-Testing Loop, Quality Scorecard (compile/render/prompt-match), Production-Grade Output, Multi-Pass Code Quality Pipeline, Worker Thread Offloading.
+- **Development Workflow Enhancements:** Project State Tracking, Sequential Build Pipeline, Context Reduction, Multi-file Refinement, Lifecycle Hooks, Version Control & Publishing, Image/Design Import, Templates, Prompt Decomposer.
+- **API and Services:** Comprehensive Agent Queue API with 40+ REST endpoints, API versioning (v1), batch launch wizard, activity feed, agent history, budget controls.
+- **Budget Controls:** Per-project token/cost limits with warning levels (80% warning, 95% critical, 100% exceeded). API: GET/PUT `/api/projects/:id/budget`. Schema: `projectBudgets` table in `shared/schema/generation.ts`. Service: `server/services/budget-control.service.ts`. UI: `client/src/components/budget-controls.tsx` integrated in AI Insights Panel's budget tab.
 - **Monitoring and Analytics:** Success Metrics Dashboard, Resource Dashboard, Cost Transparency, Frontend Panels for real-time monitoring.
-- **User Experience:** Responsive UI with Tailwind CSS and Shadcn UI, Monaco Editor, command palette, voice input, replit-like file explorer, onboarding, skeleton loading, accessibility features.
-- **Operational Resilience:** PostgreSQL persistence for critical data, circuit breaker, graceful shutdown, enhanced health checks.
+- **User Experience:** Responsive UI with Tailwind CSS and Shadcn UI, Monaco Editor, command palette, voice input, file explorer, unified onboarding, skeleton loading, accessibility features. Progressive disclosure via experience level system (beginner/intermediate/advanced) stored in localStorage.
+- **Operational Resilience:** PostgreSQL persistence for critical data, unified circuit breaker, graceful shutdown, enhanced health checks, webhook retry queue, rate limiting.
 
 **Technical Implementations:**
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Shadcn UI, Monaco Editor, TanStack Query, wouter for routing.
-- **Backend:** Express.js, OpenAI SDK, Server-Sent Events (SSE), PostgreSQL with Drizzle ORM.
-- **Data Model:** Drizzle ORM schema for core entities (projects, files, generation chunks).
+- **Backend:** Express.js, OpenAI SDK, Server-Sent Events (SSE), PostgreSQL with Drizzle ORM, Worker Threads.
+- **Data Model:** Drizzle ORM schema split into domain modules: `shared/schema/core.ts`, `projects.ts`, `agents.ts`, `generation.ts` with barrel re-export at `shared/schema/index.ts`.
 - **In-Browser Bundling:** `esbuild-wasm` for client-side project bundling.
-- **Intelligence Services:** PromptChunkingService, OutputParserService, AdaptiveTemperatureService, ConversationMemoryService, SmartRetryService.
+- **Intelligence Services:** PromptChunkingService, OutputParserService, AdaptiveTemperatureService, ConversationMemoryService, SmartRetryService, QualityScorecardService, FeedbackLoopService, BudgetControlService.
 
 ## External Dependencies
 - **LM Studio**: Local LLM inference
@@ -50,3 +93,5 @@ LocalForge features a chat-based interface with streaming responses, project man
 - **Zod**: TypeScript-first schema declaration and validation library
 - **react-hook-form**: For building performant, flexible and extensible forms
 - **lucide-react**: Icon library for React
+- **archiver**: ZIP archive creation for project downloads
+- **vitest**: Test framework for unit and integration tests

@@ -1,0 +1,177 @@
+import { z } from "zod";
+import { pgTable, text, varchar, bigint, jsonb } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import {
+  messageSchema,
+  generatedFileSchema,
+  dataModelSchema,
+  planSchema,
+} from "./core";
+
+export const projects = pgTable("projects", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  messages: jsonb("messages").notNull().default([]),
+  generatedCode: text("generated_code"),
+  generatedFiles: jsonb("generated_files").default([]),
+  dataModel: jsonb("data_model"),
+  lastPrompt: text("last_prompt"),
+  validation: jsonb("validation"),
+  generationMetrics: jsonb("generation_metrics"),
+  plan: jsonb("plan"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+});
+
+export const insertProjectDbSchema = createInsertSchema(projects).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ProjectDb = typeof projects.$inferSelect;
+export type InsertProjectDb = z.infer<typeof insertProjectDbSchema>;
+
+export const analyticsEventTypes = [
+  "generation_started",
+  "generation_completed", 
+  "generation_failed",
+  "template_selected",
+  "production_template_selected",
+  "project_created",
+  "project_deleted",
+  "code_downloaded",
+  "code_refined",
+  "code_edited",
+  "feedback_submitted",
+  "prompt_enhanced",
+  "error_occurred",
+] as const;
+
+export const analyticsEventSchema = z.object({
+  id: z.string(),
+  type: z.enum(analyticsEventTypes),
+  projectId: z.string().optional(),
+  data: z.record(z.any()),
+  timestamp: z.number(),
+});
+
+export const feedbackSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  rating: z.enum(["positive", "negative"]),
+  comment: z.string().optional(),
+  prompt: z.string(),
+  generatedCode: z.string().optional(),
+  templateUsed: z.string().optional(),
+  timestamp: z.number(),
+});
+
+export const insightSchema = z.object({
+  id: z.string(),
+  type: z.enum(["pattern", "recommendation", "trend", "warning"]),
+  title: z.string(),
+  description: z.string(),
+  actionable: z.boolean(),
+  priority: z.enum(["low", "medium", "high"]),
+  data: z.record(z.any()).optional(),
+  generatedAt: z.number(),
+  expiresAt: z.number().optional(),
+});
+
+export const analyticsOverviewSchema = z.object({
+  totalGenerations: z.number(),
+  successfulGenerations: z.number(),
+  failedGenerations: z.number(),
+  successRate: z.number(),
+  averageGenerationTime: z.number(),
+  templateUsage: z.record(z.number()),
+  feedbackStats: z.object({
+    positive: z.number(),
+    negative: z.number(),
+  }),
+  recentTrends: z.array(z.object({
+    date: z.string(),
+    generations: z.number(),
+    successes: z.number(),
+  })),
+});
+
+export type AnalyticsEvent = z.infer<typeof analyticsEventSchema>;
+export type Feedback = z.infer<typeof feedbackSchema>;
+export type Insight = z.infer<typeof insightSchema>;
+export type AnalyticsOverview = z.infer<typeof analyticsOverviewSchema>;
+export type AnalyticsEventType = typeof analyticsEventTypes[number];
+
+export const analyticsEvents = pgTable("analytics_events", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  type: varchar("type", { length: 50 }).notNull(),
+  projectId: varchar("project_id", { length: 36 }),
+  data: jsonb("data").notNull().default({}),
+  timestamp: bigint("timestamp", { mode: "number" }).notNull(),
+});
+
+export const feedbacks = pgTable("feedbacks", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  rating: varchar("rating", { length: 10 }).notNull(),
+  comment: text("comment"),
+  prompt: text("prompt").notNull(),
+  generatedCode: text("generated_code"),
+  templateUsed: varchar("template_used", { length: 100 }),
+  timestamp: bigint("timestamp", { mode: "number" }).notNull(),
+});
+
+export const insights = pgTable("insights", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  type: varchar("type", { length: 20 }).notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  actionable: text("actionable").notNull().default("false"),
+  priority: varchar("priority", { length: 10 }).notNull(),
+  data: jsonb("data"),
+  generatedAt: bigint("generated_at", { mode: "number" }).notNull(),
+  expiresAt: bigint("expires_at", { mode: "number" }),
+});
+
+export const insertAnalyticsEventSchema = createInsertSchema(analyticsEvents).omit({ id: true });
+export const insertFeedbackSchema = createInsertSchema(feedbacks).omit({ id: true });
+export const insertInsightSchema = createInsertSchema(insights).omit({ id: true });
+
+export type AnalyticsEventDb = typeof analyticsEvents.$inferSelect;
+export type FeedbackDb = typeof feedbacks.$inferSelect;
+export type InsightDb = typeof insights.$inferSelect;
+
+export const projectVersionSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  version: z.number(),
+  name: z.string(),
+  description: z.string().optional(),
+  snapshot: z.object({
+    messages: z.array(messageSchema),
+    generatedCode: z.string().optional(),
+    generatedFiles: z.array(generatedFileSchema).optional(),
+    dataModel: dataModelSchema.optional(),
+    plan: planSchema.optional(),
+  }),
+  createdAt: z.number(),
+  isAutoSave: z.boolean().default(false),
+});
+
+export const projectVersions = pgTable("project_versions", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  version: bigint("version", { mode: "number" }).notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  snapshot: jsonb("snapshot").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  isAutoSave: text("is_auto_save").notNull().default("false"),
+});
+
+export const insertProjectVersionSchema = createInsertSchema(projectVersions).omit({ id: true });
+export type ProjectVersion = z.infer<typeof projectVersionSchema>;
+export type ProjectVersionDb = typeof projectVersions.$inferSelect;
+export type InsertProjectVersion = z.infer<typeof insertProjectVersionSchema>;

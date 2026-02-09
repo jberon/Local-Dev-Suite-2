@@ -101,6 +101,7 @@ export function BatchLaunchWizard({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [selectedModel, setSelectedModel] = useState("auto");
 
+  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: modelData } = useQuery<{ models: Array<{ id: string; name: string; description: string }>; resources: any }>({ queryKey: ["/api/agent-queue/models"] });
 
   const { data: estimate, isLoading: estimating } = useQuery({
@@ -330,14 +331,14 @@ export function BatchLaunchWizard({
                 </p>
               </div>
 
-              {knowledgeData?.insights?.length > 0 && (
+              {(knowledgeData?.insights?.length ?? 0) > 0 && (
                 <div className="space-y-1" data-testid="knowledge-insights-section">
                   <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Lightbulb className="h-3 w-3" />
                     <span>Knowledge from similar projects</span>
                   </div>
                   <div className="text-xs space-y-1">
-                    {knowledgeData.insights.slice(0, 3).map((insight: any, i: number) => (
+                    {knowledgeData!.insights!.slice(0, 3).map((insight: any, i: number) => (
                       <div key={i} className="flex items-center gap-1 text-muted-foreground flex-wrap" data-testid={`knowledge-insight-${i}`}>
                         <span>Pattern: {insight.category || insight.pattern}</span>
                         {insight.relevanceScore && (

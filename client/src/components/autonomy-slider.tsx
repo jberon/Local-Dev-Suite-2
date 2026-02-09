@@ -131,7 +131,7 @@ export function AutonomySlider({ projectId, compact = false, onLevelChange }: Au
         </PopoverTrigger>
         <PopoverContent className="w-48 p-2" align="start">
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground px-2">Autonomy Level</Label>
+            <Label className="text-xs text-muted-foreground px-2">AI Independence</Label>
             {levels.map((level) => {
               const LevelIcon = LEVEL_ICONS[level];
               return (
@@ -163,7 +163,7 @@ export function AutonomySlider({ projectId, compact = false, onLevelChange }: Au
       <CardHeader className="pb-3">
         <CardTitle className="text-sm flex items-center gap-2">
           <Icon className="h-4 w-4" />
-          Autonomy Level
+          AI Independence
         </CardTitle>
         <CardDescription className="text-xs">
           Control how independently the AI works

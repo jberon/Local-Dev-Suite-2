@@ -450,7 +450,7 @@ function buildModulePrompt(modules: ProductionModules): string {
     parts.push("Add health check endpoints and performance monitoring. Include metrics collection setup.");
   }
   if (modules.billing) {
-    parts.push("Include Stripe integration stubs for subscription billing. Add payment webhooks and subscription management.");
+    parts.push("Include Stripe integration stubs for subscription billing. Add payment notifications and subscription management.");
   }
   
   return parts.length > 0 ? "\n\nProduction Features:\n" + parts.join("\n") : "";
@@ -613,7 +613,7 @@ Build a comprehensive internal tool with:
       { id: "features", label: "API Features", type: "select", placeholder: "Select features", options: [
         { value: "basic", label: "Basic REST endpoints" },
         { value: "documented", label: "REST + OpenAPI docs" },
-        { value: "full", label: "Full: REST + Docs + Webhooks + SDK" },
+        { value: "full", label: "Full: REST + Docs + Notifications + SDK" },
       ]},
     ],
     defaultModules: {
@@ -637,7 +637,7 @@ Purpose: ${v.purpose || "RESTful API for data management"}
 
 Authentication: ${v.authType === "apikey" ? "API key-based authentication with key management" : v.authType === "jwt" ? "JWT token authentication with refresh tokens" : "OAuth 2.0 with authorization code flow"}
 
-Features: ${v.features === "basic" ? "RESTful endpoints with proper HTTP methods and status codes" : v.features === "documented" ? "REST endpoints with auto-generated OpenAPI/Swagger documentation" : "Complete API platform with REST endpoints, OpenAPI docs, webhook delivery, and SDK generation support"}
+Features: ${v.features === "basic" ? "RESTful endpoints with proper HTTP methods and status codes" : v.features === "documented" ? "REST endpoints with auto-generated OpenAPI/Swagger documentation" : "Complete API platform with REST endpoints, OpenAPI docs, notification delivery, and SDK generation support"}
 
 Build a complete API service with:
 - Well-structured RESTful endpoints

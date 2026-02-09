@@ -20,6 +20,7 @@ import {
 import { llmSettingsSchema } from "@shared/schema";
 import { z } from "zod";
 import { llmRateLimiter } from "../middleware/rate-limit";
+import { enhancePromptRateLimit } from "../middleware/rate-limiter";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 
@@ -153,7 +154,7 @@ const enhancePromptSchema = z.object({
   settings: llmSettingsSchema,
 });
 
-router.post("/enhance-prompt", llmRateLimiter, asyncHandler(async (req, res) => {
+router.post("/enhance-prompt", enhancePromptRateLimit, asyncHandler(async (req, res) => {
   const parsed = enhancePromptSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });

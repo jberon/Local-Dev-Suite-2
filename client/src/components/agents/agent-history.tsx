@@ -24,6 +24,7 @@ export function AgentHistory({ projectId, projectName, formatTimeAgo, formatDura
   const [isRerunning, setIsRerunning] = useState(false);
   const { toast } = useToast();
 
+  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: history = [], isLoading } = useQuery<AgentJob[]>({
     queryKey: ["/api/agent-queue/history", projectId],
   });
@@ -121,7 +122,7 @@ export function AgentHistory({ projectId, projectName, formatTimeAgo, formatDura
                   </span>
                   {job.tokensUsed > 0 && (
                     <span className="text-[10px] text-muted-foreground">
-                      {job.tokensUsed.toLocaleString()} tokens
+                      {job.tokensUsed.toLocaleString()} credits
                     </span>
                   )}
                 </div>

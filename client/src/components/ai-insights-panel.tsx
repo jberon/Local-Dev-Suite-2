@@ -16,6 +16,7 @@ import { IntelligenceDashboard } from "./intelligence-dashboard";
 import { PatternManager } from "./pattern-manager";
 import { ExtendedThinkingPanel } from "./extended-thinking-panel";
 import { ContextBudgetPanel } from "./context-budget-panel";
+import { BudgetControls } from "./budget-controls";
 
 interface AIInsightsPanelProps {
   projectId?: string;
@@ -174,7 +175,10 @@ export function AIInsightsPanel({ projectId, isThinking = false, onClose }: AIIn
           </TabsContent>
           
           <TabsContent value="budget" className="mt-0 h-full">
-            <ContextBudgetPanel projectId={projectId} />
+            <div className="space-y-4">
+              {projectId && <BudgetControls projectId={projectId} />}
+              <ContextBudgetPanel projectId={projectId} />
+            </div>
           </TabsContent>
         </ScrollArea>
       </Tabs>

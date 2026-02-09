@@ -1,5 +1,8 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { WorkerPool } from "./worker-pool";
+import path from "path";
+import logger from "../lib/logger";
 
 interface FileInfo {
   path: string;
@@ -82,6 +85,8 @@ const TREE_SHAKEABLE_PACKAGES = [
 
 class BundleOptimizerService extends BaseService {
   private static instance: BundleOptimizerService;
+  private workerPool: WorkerPool | null = null;
+  private workerPoolFailed = false;
 
   private constructor() {
     super("BundleOptimizerService");
@@ -94,9 +99,37 @@ class BundleOptimizerService extends BaseService {
     return BundleOptimizerService.instance;
   }
 
+  private getWorkerPool(): WorkerPool | null {
+    if (this.workerPoolFailed) return null;
+    if (this.workerPool) return this.workerPool;
+
+    try {
+      const workerPath = path.resolve(__dirname, "../workers/bundle-analyzer.worker.ts");
+      this.workerPool = new WorkerPool(workerPath, 2, "BundleAnalyzer");
+      return this.workerPool;
+    } catch (err) {
+      logger.warn("[BundleOptimizer] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+      this.workerPoolFailed = true;
+      return null;
+    }
+  }
+
   async analyzeBundle(files: FileInfo[]): Promise<BundleAnalysis> {
     this.log("Analyzing bundle", { fileCount: files.length });
 
+    const pool = this.getWorkerPool();
+    if (pool) {
+      try {
+        return await pool.execute<BundleAnalysis>({ task: "analyzeBundle", files });
+      } catch (err) {
+        logger.warn("[BundleOptimizer] Worker execution failed, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+
+    return this.analyzeBundleSync(files);
+  }
+
+  private analyzeBundleSync(files: FileInfo[]): BundleAnalysis {
     const fileBreakdown = this.analyzeFileSizes(files);
     const dependencies = this.analyzeDependencies(files);
     const suggestions = this.generateSuggestions(files, fileBreakdown, dependencies);
@@ -315,6 +348,10 @@ class BundleOptimizerService extends BaseService {
   }
 
   destroy(): void {
+    if (this.workerPool) {
+      this.workerPool.shutdown();
+      this.workerPool = null;
+    }
     this.log("BundleOptimizerService shutting down");
   }
 }

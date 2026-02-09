@@ -7,6 +7,7 @@ import logger from "./lib/logger";
 import { setupGracefulShutdown } from "./lib/graceful-shutdown";
 import { heapMonitorService } from "./services/heap-monitor.service";
 import { parallelAgentQueue } from "./services/parallel-agent-queue.service";
+import { webhookDeliveryService } from "./services/webhook-delivery.service";
 
 const app = express();
 const httpServer = createServer(app);
@@ -106,6 +107,7 @@ app.use((req, res, next) => {
   
   setupGracefulShutdown({ httpServer });
   heapMonitorService.start(30_000);
+  webhookDeliveryService.startRetryLoop(30_000);
 
   httpServer.listen(port, host, () => {
     log(`serving on ${host}:${port}`);
@@ -119,6 +121,7 @@ app.use((req, res, next) => {
   const shutdown = async (signal: string) => {
     logger.info(`[${signal}] Graceful shutdown initiated...`);
     try {
+      webhookDeliveryService.stopRetryLoop();
       await parallelAgentQueue.gracefulShutdown();
       logger.info("Agent state saved. Shutting down.");
     } catch (err) {

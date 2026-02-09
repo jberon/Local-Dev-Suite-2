@@ -97,7 +97,7 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2">
             <Gauge className="h-5 w-5 text-muted-foreground" />
-            <CardTitle className="text-lg">Context Budget</CardTitle>
+            <CardTitle className="text-lg">Usage Allowance</CardTitle>
           </div>
         </CardHeader>
         <CardContent>
@@ -132,9 +132,9 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-xs">
             <div className="space-y-1">
-              <p className="font-medium">Context Budget: {usagePercent}% used</p>
+              <p className="font-medium">Usage Allowance: {usagePercent}% used</p>
               <p className="text-xs text-muted-foreground">
-                {formatTokens(availableTokens)} tokens available for code and output
+                {formatTokens(availableTokens)} credits available for code and output
               </p>
             </div>
           </TooltipContent>
@@ -146,7 +146,7 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
                 <AlertTriangle className="h-4 w-4 text-yellow-500" />
               </div>
             </TooltipTrigger>
-            <TooltipContent>Context budget running low</TooltipContent>
+            <TooltipContent>Usage allowance running low</TooltipContent>
           </Tooltip>
         )}
       </div>
@@ -159,7 +159,7 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Gauge className={`h-5 w-5 ${usageLevel.color}`} />
-            <CardTitle className="text-lg">Context Budget</CardTitle>
+            <CardTitle className="text-lg">Usage Allowance</CardTitle>
             <Badge variant={usageLevel.variant}>{usageLevel.label}</Badge>
           </div>
           <div className="text-sm text-muted-foreground">
@@ -167,7 +167,7 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
           </div>
         </div>
         <CardDescription>
-          Token allocation for {formatTokens(budgetData.modelLimit)} context window
+          Credit allocation for {formatTokens(budgetData.modelLimit)} context window
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -175,7 +175,7 @@ export function ContextBudgetPanel({ projectId, compact = false }: ContextBudget
           <div className="flex items-center justify-between text-sm">
             <span>Total Usage</span>
             <span className="font-medium">
-              {formatTokens(budgetData.usedTokens)} / {formatTokens(budgetData.maxTokens)} tokens
+              {formatTokens(budgetData.usedTokens)} / {formatTokens(budgetData.maxTokens)} credits
             </span>
           </div>
           <Progress value={usagePercent} className="h-3" />

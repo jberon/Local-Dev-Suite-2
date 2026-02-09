@@ -107,7 +107,7 @@ function SummaryCards({ summary }: { summary: MetricsData["summary"] }) {
       testId: "metric-avg-time",
     },
     {
-      label: "Total Tokens",
+      label: "Total Credits",
       value: formatNumber(summary.totalTokens),
       icon: Zap,
       testId: "metric-total-tokens",
@@ -223,7 +223,7 @@ function HourlyThroughputChart({ throughput }: { throughput: MetricsData["recent
   return (
     <Card data-testid="metrics-hourly-throughput">
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">Hourly Throughput (24h)</CardTitle>
+        <CardTitle className="text-sm font-medium">Hourly Speed (24h)</CardTitle>
         <Badge variant="secondary" className="text-[10px]">
           {throughput.reduce((s, h) => s + h.count, 0)} completions
         </Badge>
@@ -330,6 +330,7 @@ function MetricsEmpty() {
 }
 
 export function MetricsDashboard() {
+  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: metrics, isLoading } = useQuery<MetricsData>({
     queryKey: ["/api/agent-queue/metrics"],
     refetchInterval: 30000,

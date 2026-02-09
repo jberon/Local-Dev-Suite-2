@@ -1,5 +1,6 @@
 import logger from "../../lib/logger";
 import type { AgentJob } from "@shared/agent-types";
+import { webhookDeliveryService } from "../webhook-delivery.service";
 
 interface WebhookRegistration {
   id: string;
@@ -47,37 +48,30 @@ export class WebhookService {
     });
 
     for (const reg of matching) {
-      try {
-        const payload = {
-          event: eventType,
-          job: {
-            id: job.id,
-            projectId: job.projectId,
-            projectName: job.projectName,
-            status: job.status,
-            tokensUsed: job.tokensUsed,
-            error: job.error,
-            completedAt: job.completedAt,
-          },
-          timestamp: Date.now(),
-        };
+      const payload = {
+        event: eventType,
+        job: {
+          id: job.id,
+          projectId: job.projectId,
+          projectName: job.projectName,
+          status: job.status,
+          tokensUsed: job.tokensUsed,
+          error: job.error,
+          completedAt: job.completedAt,
+        },
+        timestamp: Date.now(),
+      };
 
-        await fetch(reg.url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(5000),
+      webhookDeliveryService
+        .deliver(reg.url, payload, { maxRetries: 5, jobId: job.id })
+        .catch((err) => {
+          logger.warn("Webhook delivery persistence failed", {
+            webhookId: reg.id,
+            event: eventType,
+            jobId: job.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
-
-        logger.info("Webhook fired", { webhookId: reg.id, event: eventType, jobId: job.id });
-      } catch (err) {
-        logger.warn("Webhook delivery failed", {
-          webhookId: reg.id,
-          event: eventType,
-          jobId: job.id,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
     }
   }
 }

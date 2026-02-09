@@ -84,6 +84,7 @@ export function OnboardingModal() {
 
   const handleComplete = () => {
     localStorage.setItem(ONBOARDING_KEY, "true");
+    localStorage.removeItem("localforge-onboarding-skipped");
     setOpen(false);
   };
 
@@ -96,7 +97,8 @@ export function OnboardingModal() {
   };
 
   const handleSkip = () => {
-    handleComplete();
+    localStorage.setItem("localforge-onboarding-skipped", "true");
+    setOpen(false);
   };
 
   const step = STEPS[currentStep];
@@ -177,4 +179,5 @@ export function OnboardingModal() {
 
 export function resetOnboarding() {
   localStorage.removeItem(ONBOARDING_KEY);
+  localStorage.removeItem("localforge-onboarding-skipped");
 }

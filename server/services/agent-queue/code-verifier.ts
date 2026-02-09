@@ -1,4 +1,6 @@
 import logger from "../../lib/logger";
+import path from "path";
+import { WorkerPool } from "../worker-pool";
 
 interface VerificationResult {
   passed: boolean;
@@ -7,7 +9,37 @@ interface VerificationResult {
   warnings: Array<{ file: string; message: string }>;
 }
 
+let workerPool: WorkerPool | null = null;
+let workerPoolFailed = false;
+
+function getWorkerPool(): WorkerPool | null {
+  if (workerPoolFailed) return null;
+  if (workerPool) return workerPool;
+
+  try {
+    const workerPath = path.resolve(__dirname, "../../workers/code-verifier.worker.ts");
+    workerPool = new WorkerPool(workerPath, 2, "CodeVerifier");
+    return workerPool;
+  } catch (err) {
+    logger.warn("[CodeVerifier] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+    workerPoolFailed = true;
+    return null;
+  }
+}
+
 export class CodeVerifier {
+  async verifyAsync(files: Array<{ path: string; content: string }>): Promise<VerificationResult> {
+    const pool = getWorkerPool();
+    if (pool) {
+      try {
+        return await pool.execute<VerificationResult>({ files });
+      } catch (err) {
+        logger.warn("[CodeVerifier] Worker execution failed, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+    return this.verify(files);
+  }
+
   verify(files: Array<{ path: string; content: string }>): VerificationResult {
     const errors: Array<{ file: string; line?: number; message: string }> = [];
     const warnings: Array<{ file: string; message: string }> = [];
@@ -73,6 +105,13 @@ export class CodeVerifier {
       JSON.parse(content);
     } catch (err) {
       errors.push({ file: path, message: `Invalid JSON: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  }
+
+  shutdown(): void {
+    if (workerPool) {
+      workerPool.shutdown();
+      workerPool = null;
     }
   }
 }

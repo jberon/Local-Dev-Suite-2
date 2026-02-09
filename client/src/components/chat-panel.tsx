@@ -13,6 +13,7 @@ import { AttachmentPreview, DropZoneOverlay } from "./attachment-preview";
 import { ActionGroupRow, type Action } from "./action-group-row";
 import { StatusIndicator, type StatusType } from "./status-indicator";
 import { PlanBuildModeToggle, type AgentMode } from "./plan-build-mode-toggle";
+import { QualityScorecard } from "./quality-scorecard";
 import { DesignKeywordPicker, type DesignKeyword } from "./design-keyword-picker";
 import { IntegrationsPanel, getEnabledIntegrationPrompt } from "./integrations-panel";
 import { Paintbrush } from "lucide-react";
@@ -43,6 +44,7 @@ interface ChatPanelProps {
   dreamTeamSettings?: DreamTeamSettingsType;
   onViewTeamDiscussion?: () => void;
   isBuilding?: boolean;
+  projectId?: string | null;
 }
 
 // Memoized message content formatter - prevents re-parsing unchanged content
@@ -182,7 +184,7 @@ function getStatusFromPhase(phase: string | null | undefined): StatusType {
   return "thinking";
 }
 
-export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, onSendMessage, llmConnected, onCheckConnection, queueStatus, agentMode = "build", onAgentModeChange, isModeDisabled = false, completedDiscussions, dreamTeamSettings, onViewTeamDiscussion, isBuilding = false }: ChatPanelProps) {
+export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, onSendMessage, llmConnected, onCheckConnection, queueStatus, agentMode = "build", onAgentModeChange, isModeDisabled = false, completedDiscussions, dreamTeamSettings, onViewTeamDiscussion, isBuilding = false, projectId }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const [selectedKeywords, setSelectedKeywords] = useState<DesignKeyword[]>([]);
   const [showKeywords, setShowKeywords] = useState(false);
@@ -330,6 +332,11 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
                     {message.content && (
                       <div className="pl-9 space-y-2" data-testid={`text-assistant-message-${message.id}`}>
                         <FormattedMessageContent content={message.content} />
+                      </div>
+                    )}
+                    {index === messages.length - 1 && !isLoading && message.content && projectId && (
+                      <div className="pl-9 mt-2" data-testid="quality-scorecard-container">
+                        <QualityScorecard projectId={projectId} />
                       </div>
                     )}
                     {index === messages.length - 1 && !isLoading && message.content && (

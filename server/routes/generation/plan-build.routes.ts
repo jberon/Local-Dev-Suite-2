@@ -15,6 +15,7 @@ import {
   extractLLMLimitations,
   extractCodeFromLLMResponse,
 } from "./index";
+import { generateRateLimit } from "../../middleware/rate-limiter";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
 import { selfTestingService } from "../../services/self-testing.service";
 import { logger } from "../../lib/logger";
@@ -26,7 +27,7 @@ const generateRequestSchema = z.object({
 });
 
 export function registerPlanBuildRoutes(router: Router): void {
-  router.post("/:id/generate-fullstack", asyncHandler(async (req, res) => {
+  router.post("/:id/generate-fullstack", generateRateLimit, asyncHandler(async (req, res) => {
     const parsed = generateRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });

@@ -288,7 +288,7 @@ function GuideTab() {
             <FeatureItem icon={Upload} title="Image Import" description="Upload screenshots or designs - AI analyzes them and generates matching code" />
             <FeatureItem icon={Globe} title="Export & Deploy" description="Download ZIP or generate deployment configs for Vercel, Netlify, Railway, Docker" />
             <FeatureItem icon={Lock} title="Auth & Database Templates" description="5 authentication + 5 database templates with production-quality code" />
-            <FeatureItem icon={Gauge} title="Autonomy Levels" description="Four-tier control (Low to Max) over AI intervention depth" />
+            <FeatureItem icon={Gauge} title="AI Independence" description="Four-tier control (Low to Max) over AI intervention depth" />
             <FeatureItem icon={Brain} title="Extended Thinking" description="Deep reasoning mode for complex architecture decisions" />
             <FeatureItem icon={FileCode} title="Code Scaffolds" description="25+ production-ready patterns (hooks, API routes, forms) auto-injected into prompts" />
             <FeatureItem icon={Boxes} title="Smart Templates" description="12+ app templates with search, filter, and optimized prompt builders" />
@@ -414,10 +414,10 @@ function ArchitectureTab() {
         description="Specialized agents that decompose complex tasks and coordinate across planning, coding, reviewing, and fixing phases."
         testId="section-arch-agents"
       >
-        <SubSystem title="Orchestration" items={[
-          { name: "Orchestrator", detail: "Central coordinator that routes requests through the generation pipeline. Manages mode selection (plan/build/discussion/design), prompt enhancement, and output parsing." },
-          { name: "V2Orchestrator", detail: "Enhanced orchestration with feature manifests, sequential build pipelines, quality gates, and autonomous pipeline execution." },
-          { name: "ProductionOrchestrator", detail: "Production-grade orchestration with security headers, rate limiting, Zod validation, and error boundaries." },
+        <SubSystem title="AI Coordination" items={[
+          { name: "AI Coordinator", detail: "Central coordinator that routes requests through the generation pipeline. Manages mode selection (plan/build/discussion/design), prompt enhancement, and output parsing." },
+          { name: "V2 AI Coordinator", detail: "Enhanced coordination with feature manifests, sequential build pipelines, quality gates, and autonomous pipeline execution." },
+          { name: "Production AI Coordinator", detail: "Production-grade coordination with security headers, rate limiting, Zod validation, and error boundaries." },
           { name: "DreamTeamService", detail: "Coordinates dual-model workflows: planner generates architecture/tasks, builder implements code, with automated handoff and context passing." },
         ]} />
         <SubSystem title="Task Management" items={[
@@ -434,9 +434,9 @@ function ArchitectureTab() {
         description="Discovers and manages multiple local LLM instances for concurrent generation, with intelligent work distribution and role-based model assignment."
         testId="section-arch-parallel"
       >
-        <SubSystem title="Model Pool Management" items={[
+        <SubSystem title="Available Models Management" items={[
           { name: "ModelPoolManager", detail: "Discovers loaded models from LM Studio, manages concurrent model slots with checkout/return semantics. Supports role assignments: planner, builder, reviewer, any." },
-          { name: "ParallelPipelineOrchestrator", detail: "Runs pipeline steps concurrently across multiple model instances. Features lookahead planning, concurrent quality analysis, and parallel file generation." },
+          { name: "Parallel Pipeline Coordinator", detail: "Runs pipeline steps concurrently across multiple model instances. Features lookahead planning, concurrent quality analysis, and parallel file generation." },
           { name: "ParallelGenerationService", detail: "Distributes generation tasks across available model instances with load balancing. Collects and merges results with conflict resolution." },
           { name: "SpeculativeDecodingService", detail: "Uses smaller models for initial draft generation with larger models for verification, reducing overall inference time." },
         ]} />
@@ -452,9 +452,9 @@ function ArchitectureTab() {
           { name: "DependencyGraphService", detail: "Analyzes import/export relationships across all project files. Selects the most relevant files for refinement context based on dependency chains." },
           { name: "TwoPassContextService", detail: "First pass: identifies relevant file sections. Second pass: generates focused summaries. Reduces token usage by up to 70% while preserving critical context." },
           { name: "SmartContextService", detail: "Dynamically adjusts context inclusion based on task type, model capacity, and file relevance scoring." },
-          { name: "ContextBudgetService", detail: "Allocates token budgets across system prompt, context files, conversation history, and generation space. Ensures prompts fit within model limits." },
+          { name: "ContextBudgetService", detail: "Allocates usage allowances across system prompt, context files, conversation history, and generation space. Ensures prompts fit within model limits." },
           { name: "ContextPruningService", detail: "Removes irrelevant context when approaching token limits. Prioritizes recently modified files, imported dependencies, and user-referenced code." },
-          { name: "ConversationCompressor", detail: "Summarizes long conversation histories to preserve critical decisions while freeing tokens for code context." },
+          { name: "ConversationCompressor", detail: "Summarizes long conversation histories to preserve critical decisions while freeing credits for code context." },
         ]} />
       </ArchSection>
 
@@ -479,7 +479,7 @@ function ArchitectureTab() {
         testId="section-arch-optimization"
       >
         <SubSystem title="Performance Systems" items={[
-          { name: "HardwareOptimizer", detail: "Auto-detects CPU cores, memory, and Apple Silicon generation. Configures batch sizes, thread counts, and context lengths for optimal throughput." },
+          { name: "HardwareOptimizer", detail: "Auto-detects CPU cores, memory, and Apple Silicon generation. Configures batch sizes, thread counts, and context lengths for optimal speed." },
           { name: "KVCacheService", detail: "Manages key-value cache for faster subsequent completions within the same context window." },
           { name: "QuantizationDetector", detail: "Identifies model quantization level and adjusts generation parameters (temperature, top-p, repetition penalty) accordingly." },
           { name: "StreamingBudgetService", detail: "Monitors token generation rate and adjusts streaming parameters to prevent timeout on slower hardware." },
@@ -487,7 +487,7 @@ function ArchitectureTab() {
           { name: "LLMCacheService", detail: "Bounded LRU cache (10 entries) for LLM client connections with automatic eviction and connection pool cleanup on shutdown." },
         ]} />
         <SubSystem title="Connection Resilience" items={[
-          { name: "ResilienceService", detail: "Circuit breaker pattern for LLM connections. Opens after consecutive failures, periodically tests recovery, auto-closes when service resumes." },
+          { name: "ResilienceService", detail: "Auto-protection for LLM connections. Activates after consecutive failures, periodically tests recovery, auto-resumes when service is back." },
           { name: "Request Abort Controller", detail: "Timeout-based auto-abort (configurable, default 300s) prevents stuck requests from consuming resources indefinitely." },
           { name: "Graceful Shutdown", detail: "Cleans up LLM connection pool, destroys active streams, and tracks unhandled rejections with auto-shutdown after 10 failures in 60 seconds." },
         ]} />
@@ -562,7 +562,7 @@ function ArchitectureTab() {
             <div className="space-y-2">
               <h3 className="text-sm font-medium text-foreground">Backend</h3>
               <div className="flex flex-wrap gap-1.5">
-                {["Node.js", "Express.js", "PostgreSQL", "Drizzle ORM", "OpenAI SDK", "SSE Streaming", "Zod Validation"].map(t => (
+                {["Node.js", "Express.js", "PostgreSQL", "Drizzle ORM", "OpenAI SDK", "Real-time Updates", "Zod Validation"].map(t => (
                   <Badge key={t} variant="secondary">{t}</Badge>
                 ))}
               </div>

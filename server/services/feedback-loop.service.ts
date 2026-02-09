@@ -1,4 +1,8 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import logger from "../lib/logger";
+import { db } from "../db";
+import { agentFeedback as fbTable } from "@shared/schema";
+import { desc } from "drizzle-orm";
 
 interface FeedbackEntry {
   id: string;
@@ -37,19 +41,39 @@ interface GenerationContext {
   features: string[];
 }
 
+interface WeightEntry {
+  positive: number;
+  negative: number;
+  total: number;
+  weight: number;
+}
+
+interface AdjustedWeights {
+  templateWeights: Record<string, number>;
+  modelWeights: Record<string, number>;
+}
+
 class FeedbackLoopService extends BaseService {
   private static instance: FeedbackLoopService;
   private readonly MAX_FEEDBACK_PER_PROJECT = 200;
   private readonly MAX_ISSUE_PATTERNS = 500;
+  private readonly WEIGHT_CACHE_TTL = 5 * 60 * 1000;
+  private readonly DEFAULT_WEIGHT = 1.0;
+  private readonly MIN_WEIGHT = 0.1;
+  private readonly MAX_WEIGHT = 3.0;
   private feedback: ManagedMap<string, FeedbackEntry[]>;
   private refinements: PromptRefinement[] = [];
   private issuePatterns: ManagedMap<string, number>;
+  private templateWeightCache: Map<string, WeightEntry> = new Map();
+  private modelWeightCache: Map<string, WeightEntry> = new Map();
+  private lastDbSync: number = 0;
 
   private constructor() {
     super("FeedbackLoopService");
     this.feedback = this.createManagedMap<string, FeedbackEntry[]>({ maxSize: 500, strategy: "lru" });
     this.issuePatterns = this.createManagedMap<string, number>({ maxSize: 500, strategy: "lru" });
     this.initializeDefaultRefinements();
+    this.syncFromDb();
   }
 
   static getInstance(): FeedbackLoopService {
@@ -57,6 +81,161 @@ class FeedbackLoopService extends BaseService {
       FeedbackLoopService.instance = new FeedbackLoopService();
     }
     return FeedbackLoopService.instance;
+  }
+
+  async getAdjustedWeights(): Promise<AdjustedWeights> {
+    if (Date.now() - this.lastDbSync > this.WEIGHT_CACHE_TTL) {
+      await this.syncFromDb();
+    }
+
+    const templateWeights: Record<string, number> = {};
+    for (const [key, entry] of this.templateWeightCache.entries()) {
+      templateWeights[key] = entry.weight;
+    }
+
+    const modelWeights: Record<string, number> = {};
+    for (const [key, entry] of this.modelWeightCache.entries()) {
+      modelWeights[key] = entry.weight;
+    }
+
+    this.log("Adjusted weights retrieved", {
+      templateCount: Object.keys(templateWeights).length,
+      modelCount: Object.keys(modelWeights).length,
+    });
+
+    return { templateWeights, modelWeights };
+  }
+
+  async processFeedback(feedback: {
+    jobId: string;
+    rating: string;
+    modelUsed?: string;
+    templateUsed?: string;
+  }): Promise<void> {
+    const isPositive = feedback.rating === "positive";
+
+    if (feedback.templateUsed) {
+      this.updateWeight(this.templateWeightCache, feedback.templateUsed, isPositive);
+    }
+
+    if (feedback.modelUsed) {
+      this.updateWeight(this.modelWeightCache, feedback.modelUsed, isPositive);
+    }
+
+    this.log("Feedback processed for weight adjustment", {
+      jobId: feedback.jobId,
+      rating: feedback.rating,
+      modelUsed: feedback.modelUsed ?? "unknown",
+      templateUsed: feedback.templateUsed ?? "unknown",
+      modelWeight: feedback.modelUsed ? this.modelWeightCache.get(feedback.modelUsed)?.weight : undefined,
+      templateWeight: feedback.templateUsed ? this.templateWeightCache.get(feedback.templateUsed)?.weight : undefined,
+    });
+  }
+
+  private updateWeight(cache: Map<string, WeightEntry>, key: string, isPositive: boolean): void {
+    const existing = cache.get(key) || { positive: 0, negative: 0, total: 0, weight: this.DEFAULT_WEIGHT };
+    existing.total++;
+    if (isPositive) {
+      existing.positive++;
+    } else {
+      existing.negative++;
+    }
+    const successRate = existing.total > 0 ? existing.positive / existing.total : 0.5;
+    existing.weight = Math.max(
+      this.MIN_WEIGHT,
+      Math.min(this.MAX_WEIGHT, this.DEFAULT_WEIGHT + (successRate - 0.5) * 2)
+    );
+    cache.set(key, existing);
+  }
+
+  private async syncFromDb(): Promise<void> {
+    try {
+      if (!db) {
+        this.lastDbSync = Date.now();
+        return;
+      }
+      const rows = await db
+        .select()
+        .from(fbTable)
+        .orderBy(desc(fbTable.createdAt))
+        .limit(500);
+
+      const tempTemplateMap = new Map<string, WeightEntry>();
+      const tempModelMap = new Map<string, WeightEntry>();
+
+      for (const row of rows) {
+        const isPositive = row.rating === "positive";
+        const comment = row.comment ?? "";
+
+        const modelMatch = comment.match(/\[model:([^\]]+)\]/);
+        const templateMatch = comment.match(/\[template:([^\]]+)\]/);
+
+        if (modelMatch) {
+          const model = modelMatch[1];
+          const entry = tempModelMap.get(model) || { positive: 0, negative: 0, total: 0, weight: this.DEFAULT_WEIGHT };
+          entry.total++;
+          if (isPositive) entry.positive++;
+          else entry.negative++;
+          tempModelMap.set(model, entry);
+        }
+
+        if (templateMatch) {
+          const template = templateMatch[1];
+          const entry = tempTemplateMap.get(template) || { positive: 0, negative: 0, total: 0, weight: this.DEFAULT_WEIGHT };
+          entry.total++;
+          if (isPositive) entry.positive++;
+          else entry.negative++;
+          tempTemplateMap.set(template, entry);
+        }
+      }
+
+      for (const [key, entry] of tempModelMap.entries()) {
+        const successRate = entry.total > 0 ? entry.positive / entry.total : 0.5;
+        entry.weight = Math.max(this.MIN_WEIGHT, Math.min(this.MAX_WEIGHT, this.DEFAULT_WEIGHT + (successRate - 0.5) * 2));
+        if (!this.modelWeightCache.has(key)) {
+          this.modelWeightCache.set(key, entry);
+        }
+      }
+
+      for (const [key, entry] of tempTemplateMap.entries()) {
+        const successRate = entry.total > 0 ? entry.positive / entry.total : 0.5;
+        entry.weight = Math.max(this.MIN_WEIGHT, Math.min(this.MAX_WEIGHT, this.DEFAULT_WEIGHT + (successRate - 0.5) * 2));
+        if (!this.templateWeightCache.has(key)) {
+          this.templateWeightCache.set(key, entry);
+        }
+      }
+
+      this.lastDbSync = Date.now();
+      this.log("Weights synced from database", {
+        modelEntries: tempModelMap.size,
+        templateEntries: tempTemplateMap.size,
+        totalRows: rows.length,
+      });
+    } catch (err) {
+      this.lastDbSync = Date.now();
+      logger.warn("Failed to sync feedback weights from database", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  getWeightDetails(): {
+    templateWeights: Record<string, { weight: number; positive: number; negative: number; total: number }>;
+    modelWeights: Record<string, { weight: number; positive: number; negative: number; total: number }>;
+    lastSyncedAt: number;
+    cacheTtlMs: number;
+  } {
+    const templateWeights: Record<string, { weight: number; positive: number; negative: number; total: number }> = {};
+    for (const [key, entry] of this.templateWeightCache.entries()) {
+      templateWeights[key] = { weight: entry.weight, positive: entry.positive, negative: entry.negative, total: entry.total };
+    }
+
+    const modelWeights: Record<string, { weight: number; positive: number; negative: number; total: number }> = {};
+    for (const [key, entry] of this.modelWeightCache.entries()) {
+      modelWeights[key] = { weight: entry.weight, positive: entry.positive, negative: entry.negative, total: entry.total };
+    }
+
+    return { templateWeights, modelWeights, lastSyncedAt: this.lastDbSync, cacheTtlMs: this.WEIGHT_CACHE_TTL };
   }
 
   private initializeDefaultRefinements(): void {
@@ -323,6 +502,8 @@ class FeedbackLoopService extends BaseService {
     this.feedback.clear();
     this.issuePatterns.clear();
     this.refinements = [];
+    this.templateWeightCache.clear();
+    this.modelWeightCache.clear();
     this.log("FeedbackLoopService shut down");
   }
 

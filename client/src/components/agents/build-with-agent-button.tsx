@@ -26,6 +26,7 @@ export function BuildWithAgentButton({ projectId, projectName, variant = "defaul
   const [launching, setLaunching] = useState(false);
   const { toast } = useToast();
 
+  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: modelData } = useQuery<{ models: Array<{ id: string; name: string; description: string }>; resources: any }>({
     queryKey: ["/api/agent-queue/models"],
   });

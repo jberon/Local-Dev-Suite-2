@@ -214,7 +214,7 @@ export function ParallelExecutionPanel() {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-primary" />
-          <span className="font-medium text-sm">Model Pool</span>
+          <span className="font-medium text-sm">Available Models</span>
         </div>
         <div className="flex items-center gap-1">
           <Button
@@ -503,7 +503,7 @@ export function ParallelExecutionPanel() {
         <Card>
           <CardContent className="p-3">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted-foreground">Throughput</span>
+              <span className="text-muted-foreground">Speed</span>
               <span className="font-mono">{stats.throughput.tasksPerMinute} tasks/min</span>
             </div>
           </CardContent>

@@ -12,6 +12,7 @@ const Home = lazy(() => import("@/pages/home"));
 const AnalyticsPage = lazy(() => import("@/pages/analytics"));
 const Preview = lazy(() => import("@/pages/preview"));
 const AgentsPage = lazy(() => import("@/pages/agents"));
+const SettingsPage = lazy(() => import("@/pages/settings"));
 const NotFound = lazy(() => import("@/pages/not-found"));
 
 import type { LLMSettings } from "@shared/schema";
@@ -61,6 +62,7 @@ function Router() {
         <Route path="/analytics" component={AnalyticsWrapper} />
         <Route path="/preview/:id" component={Preview} />
         <Route path="/agents" component={AgentsPage} />
+        <Route path="/settings" component={SettingsPage} />
         <Route component={NotFound} />
       </Switch>
     </Suspense>

@@ -2,9 +2,11 @@ import { Router } from "express";
 import { storage } from "../storage";
 import { insertProjectSchema } from "@shared/schema";
 import { z } from "zod";
+import archiver from "archiver";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import { generationTracker } from "../services/generation-tracker.service";
+import { qualityScorecardService } from "../services/quality-scorecard.service";
 
 const router = Router();
 
@@ -149,6 +151,65 @@ router.post("/:id/duplicate", asyncHandler(async (req, res) => {
 
   const updated = await storage.getProject(newProject.id);
   res.json(updated);
+}));
+
+router.get("/:id/quality-score", asyncHandler(async (req, res) => {
+  const project = await storage.getProject(String(req.params.id));
+  if (!project) {
+    return res.status(404).json({ error: "Project not found" });
+  }
+
+  const code = project.generatedCode || "";
+  const prompt = project.lastPrompt || "";
+
+  if (!code.trim()) {
+    return res.json({
+      compileCheck: { passed: false, errors: ["No code generated yet"] },
+      renderCheck: { passed: false, errors: ["No code generated yet"] },
+      promptMatchScore: 0,
+      overallGrade: "F" as const,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  const score = await qualityScorecardService.evaluate(code, prompt);
+  res.json(score);
+}));
+
+router.get("/:id/download", asyncHandler(async (req, res) => {
+  const project = await storage.getProject(req.params.id as string);
+  if (!project) {
+    return res.status(404).json({ error: "Project not found" });
+  }
+
+  const files = project.generatedFiles || [];
+  if (files.length === 0) {
+    return res.status(400).json({ error: "No files to download" });
+  }
+
+  const safeName = (project.name || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
+
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}.zip"`);
+
+  const archive = archiver("zip", { zlib: { level: 9 } });
+
+  archive.on("error", (err) => {
+    logger.error("Archive error", { error: err.message, projectId: req.params.id });
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Failed to create archive" });
+    }
+  });
+
+  archive.pipe(res);
+
+  for (const file of files) {
+    if (file.path && file.content != null) {
+      archive.append(file.content, { name: file.path });
+    }
+  }
+
+  await archive.finalize();
 }));
 
 export default router;

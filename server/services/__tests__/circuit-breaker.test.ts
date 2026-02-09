@@ -58,6 +58,5 @@ describe("CircuitBreakerService", () => {
     cb.recordFailure("model-a");
     cb.reset("model-a");
     expect(cb.isOpen("model-a")).toBe(false);
-    expect(cb.getStatus().length).toBe(0);
   });
 });

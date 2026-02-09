@@ -14,47 +14,47 @@ describe("FeedbackService", () => {
     service = new FeedbackService();
   });
 
-  it("should submit feedback", () => {
-    const entry = service.submit("job1", "project1", "positive", "Great work!");
+  it("should submit feedback", async () => {
+    const entry = await service.submit("job1", "project1", "positive", "Great work!");
     expect(entry.jobId).toBe("job1");
     expect(entry.rating).toBe("positive");
     expect(entry.comment).toBe("Great work!");
   });
 
-  it("should update existing feedback for same job", () => {
-    service.submit("job1", "project1", "positive");
-    const updated = service.submit("job1", "project1", "negative", "Actually not so good");
+  it("should update existing feedback for same job", async () => {
+    await service.submit("job1", "project1", "positive");
+    const updated = await service.submit("job1", "project1", "negative", "Actually not so good");
     expect(updated.rating).toBe("negative");
     expect(updated.comment).toBe("Actually not so good");
   });
 
-  it("should retrieve feedback by job", () => {
-    service.submit("job1", "project1", "positive");
-    expect(service.getForJob("job1")).toBeDefined();
-    expect(service.getForJob("unknown")).toBeUndefined();
+  it("should retrieve feedback by job", async () => {
+    await service.submit("job1", "project1", "positive");
+    expect(await service.getForJob("job1")).toBeDefined();
+    expect(await service.getForJob("unknown")).toBeUndefined();
   });
 
-  it("should retrieve feedback by project", () => {
-    service.submit("job1", "project1", "positive");
-    service.submit("job2", "project1", "negative");
-    service.submit("job3", "project2", "positive");
-    expect(service.getForProject("project1")).toHaveLength(2);
-    expect(service.getForProject("project2")).toHaveLength(1);
+  it("should retrieve feedback by project", async () => {
+    await service.submit("job1", "project1", "positive");
+    await service.submit("job2", "project1", "negative");
+    await service.submit("job3", "project2", "positive");
+    expect(await service.getForProject("project1")).toHaveLength(2);
+    expect(await service.getForProject("project2")).toHaveLength(1);
   });
 
-  it("should compute stats", () => {
-    service.submit("job1", "p1", "positive");
-    service.submit("job2", "p1", "positive");
-    service.submit("job3", "p1", "negative");
-    const stats = service.getStats();
+  it("should compute stats", async () => {
+    await service.submit("job1", "p1", "positive");
+    await service.submit("job2", "p1", "positive");
+    await service.submit("job3", "p1", "negative");
+    const stats = await service.getStats();
     expect(stats.total).toBe(3);
     expect(stats.positive).toBe(2);
     expect(stats.negative).toBe(1);
     expect(stats.positiveRate).toBe(67);
   });
 
-  it("should handle empty state", () => {
-    const stats = service.getStats();
+  it("should handle empty state", async () => {
+    const stats = await service.getStats();
     expect(stats.total).toBe(0);
     expect(stats.positiveRate).toBe(0);
   });

@@ -16,7 +16,7 @@ router.patch("/:id/files", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
 
-  const project = await storage.getProject(req.params.id);
+  const project = await storage.getProject(req.params.id as string);
   if (!project) {
     return res.status(404).json({ error: "Project not found" });
   }
@@ -30,7 +30,7 @@ router.patch("/:id/files", asyncHandler(async (req, res) => {
     files.push({ path: parsed.data.path, content: parsed.data.content });
   }
 
-  const updatedProject = await storage.updateProject(req.params.id, {
+  const updatedProject = await storage.updateProject(req.params.id as string, {
     generatedFiles: files,
   });
 
@@ -43,7 +43,7 @@ router.post("/:id/files", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
 
-  const project = await storage.getProject(req.params.id);
+  const project = await storage.getProject(req.params.id as string);
   if (!project) {
     return res.status(404).json({ error: "Project not found" });
   }
@@ -57,7 +57,7 @@ router.post("/:id/files", asyncHandler(async (req, res) => {
 
   files.push({ path: parsed.data.path, content: parsed.data.content });
 
-  const updatedProject = await storage.updateProject(req.params.id, {
+  const updatedProject = await storage.updateProject(req.params.id as string, {
     generatedFiles: files,
   });
 
@@ -75,7 +75,7 @@ router.delete("/:id/files", asyncHandler(async (req, res) => {
   }
   const filePath = parsed.data.path;
   
-  const project = await storage.getProject(req.params.id);
+  const project = await storage.getProject(req.params.id as string);
   if (!project) {
     return res.status(404).json({ error: "Project not found" });
   }
@@ -89,7 +89,7 @@ router.delete("/:id/files", asyncHandler(async (req, res) => {
 
   files.splice(fileIndex, 1);
 
-  const updatedProject = await storage.updateProject(req.params.id, {
+  const updatedProject = await storage.updateProject(req.params.id as string, {
     generatedFiles: files,
   });
 

@@ -2,6 +2,21 @@ import { X, Lightbulb, Rocket, Bot, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
+const ONBOARDING_COMPLETED_KEY = "localforge-onboarding-completed";
+const ONBOARDING_SKIPPED_KEY = "localforge-onboarding-skipped";
+
+export function shouldShowOnboardingBanner(): boolean {
+  try {
+    const completed = localStorage.getItem(ONBOARDING_COMPLETED_KEY);
+    if (completed === "true") return false;
+    const skipped = localStorage.getItem(ONBOARDING_SKIPPED_KEY);
+    if (skipped === "true") return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 interface OnboardingBannerProps {
   onDismiss: () => void;
   onCreateProject: () => void;

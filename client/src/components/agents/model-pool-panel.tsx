@@ -25,7 +25,7 @@ export function ModelPoolPanel({ poolStats, formatModelName }: ModelPoolPanelPro
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium text-foreground">Model Pool</span>
+          <span className="text-sm font-medium text-foreground">Available Models</span>
           <Badge variant="secondary" className="text-[10px]">
             {poolStats.busySlots}/{poolStats.totalSlots} busy
           </Badge>
@@ -50,7 +50,7 @@ export function ModelPoolPanel({ poolStats, formatModelName }: ModelPoolPanelPro
           <span>{poolStats.availableSlots} available</span>
           <span>{poolStats.busySlots} active</span>
           {poolStats.throughput.tokensPerMinute > 0 && (
-            <span>{poolStats.throughput.tokensPerMinute.toLocaleString()} tok/min</span>
+            <span>{poolStats.throughput.tokensPerMinute.toLocaleString()} credits/min</span>
           )}
         </div>
       </Card>

@@ -7,6 +7,8 @@ import { db } from "../db";
 import { agentJobs as agentJobsTable } from "@shared/schema";
 import { eq, inArray } from "drizzle-orm";
 import * as os from "os";
+import { getActiveLLMClient, LLM_DEFAULTS } from "../llm-client";
+import type OpenAI from "openai";
 
 export type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
 import type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
@@ -126,6 +128,7 @@ class ParallelAgentQueueService {
   private completionTimes: number[] = [];
   private maxConcurrentOverride: number | null = null;
   private lastCpuUsage: { idle: number; total: number } | null = null;
+  private activeAbortControllers = new Map<string, AbortController>();
 
   on<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
     this.emitter.on(event, listener);
@@ -237,6 +240,12 @@ class ParallelAgentQueueService {
     const job = this.jobs.get(jobId);
     if (!job) return false;
     if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") return false;
+
+    const controller = this.activeAbortControllers.get(jobId);
+    if (controller) {
+      controller.abort();
+      this.activeAbortControllers.delete(jobId);
+    }
 
     job.status = "cancelled";
     job.completedAt = Date.now();
@@ -409,28 +418,155 @@ class ParallelAgentQueueService {
       generationTracker.start(job.projectId, job.prompt);
       generationTracker.updatePhase(job.projectId, "Building...");
 
-      this.simulateGeneration(job, checkout.slotId, checkout.model);
+      const controller = new AbortController();
+      this.activeAbortControllers.set(job.id, controller);
+
+      try {
+        await this.executeGeneration(job, controller.signal);
+      } finally {
+        this.activeAbortControllers.delete(job.id);
+      }
     } catch (err) {
-      logger.error(`Failed to start job ${job.id}: ${err instanceof Error ? err.message : String(err)}`);
-      this.failJob(job.id, `Failed to acquire model slot: ${err instanceof Error ? err.message : String(err)}`);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (errMsg === "Generation cancelled" || (err instanceof Error && err.name === "AbortError")) {
+        logger.info(`Job ${job.id} was cancelled during generation`);
+      } else {
+        logger.error(`Failed to start job ${job.id}: ${errMsg}`);
+        this.failJob(job.id, `Generation failed: ${errMsg}`);
+      }
     }
   }
 
-  private async simulateGeneration(job: AgentJob, slotId: string, model: string): Promise<void> {
+  private getOpenAIClient(): { client: OpenAI; model: string } | null {
+    try {
+      const { client, isCloud, provider } = getActiveLLMClient();
+      const defaultModel = isCloud ? "gpt-4o-mini" : "local-model";
+      logger.info(`Agent queue using LLM provider: ${provider} (cloud: ${isCloud})`);
+      return { client, model: defaultModel };
+    } catch (err) {
+      logger.warn(`Failed to get LLM client: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+
+  private async executeGeneration(job: AgentJob, signal: AbortSignal): Promise<void> {
+    const llm = this.getOpenAIClient();
+
+    if (!llm) {
+      logger.warn(`No LLM client available for job ${job.id}, falling back to simulation`);
+      await this.simulateFallbackGeneration(job, signal);
+      return;
+    }
+
+    this.updateJobProgress(job.id, "Connecting to LLM...", 10, "[Connecting to LLM...]\n");
+
+    try {
+      const systemPrompt = `You are an expert full-stack developer. Generate clean, production-ready code for the following request. Output complete file contents with clear file path markers like "// FILE: path/to/file.tsx".`;
+
+      const modelToUse = job.model || llm.model;
+
+      const response = await llm.client.chat.completions.create({
+        model: modelToUse,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: job.prompt }
+        ],
+        stream: true,
+        max_tokens: LLM_DEFAULTS.maxTokens.fullStack,
+      }, { signal });
+
+      let fullOutput = "";
+      let chunkCount = 0;
+
+      this.updateJobProgress(job.id, "Generating code...", 15, "[Generating code...]\n");
+
+      for await (const chunk of response) {
+        if (signal.aborted) break;
+
+        const content = chunk.choices[0]?.delta?.content || "";
+        if (!content) continue;
+
+        fullOutput += content;
+        chunkCount++;
+
+        const progress = Math.min(90, 15 + Math.floor((chunkCount / 2) * 0.75));
+
+        if (chunkCount % 5 === 0) {
+          job.streamChunks.push(content);
+          this.updateJobProgress(job.id, "Generating code...", progress);
+          job.tokensUsed = chunkCount * 4;
+        }
+      }
+
+      if (signal.aborted) {
+        throw new Error("Generation cancelled");
+      }
+
+      if (job.status !== "running") return;
+
+      this.updateJobProgress(job.id, "Parsing output...", 92, "[Parsing output...]\n");
+
+      const generatedFiles = this.parseGeneratedFiles(fullOutput);
+      const tokensUsed = Math.ceil(fullOutput.length / 4);
+
+      job.generatedFiles = generatedFiles;
+      job.outputSummary = fullOutput.slice(0, 500);
+
+      this.completeJob(job.id, tokensUsed);
+
+    } catch (err: any) {
+      if (err.name === "AbortError" || signal.aborted) {
+        throw new Error("Generation cancelled");
+      }
+      throw err;
+    }
+  }
+
+  private parseGeneratedFiles(output: string): Array<{ path: string; content: string }> {
+    const files: Array<{ path: string; content: string }> = [];
+    const fileMarkerRegex = /\/\/\s*FILE:\s*(.+?)[\n\r]/g;
+    const parts = output.split(fileMarkerRegex);
+
+    for (let i = 1; i < parts.length; i += 2) {
+      const path = parts[i].trim();
+      const content = (parts[i + 1] || "").trim();
+      if (path && content) {
+        files.push({ path, content });
+      }
+    }
+
+    if (files.length === 0 && output.trim()) {
+      files.push({ path: "generated-output.tsx", content: output.trim() });
+    }
+
+    return files;
+  }
+
+  private async simulateFallbackGeneration(job: AgentJob, signal: AbortSignal): Promise<void> {
     const phases = [
-      { name: "Analyzing prompt...", progress: 10, duration: 800 },
-      { name: "Planning architecture...", progress: 25, duration: 1200 },
-      { name: "Generating code...", progress: 50, duration: 2000 },
-      { name: "Building components...", progress: 70, duration: 1500 },
-      { name: "Running quality checks...", progress: 85, duration: 1000 },
-      { name: "Finalizing output...", progress: 95, duration: 600 },
+      { name: "Analyzing prompt (simulation)...", progress: 10, duration: 800 },
+      { name: "Planning architecture (simulation)...", progress: 25, duration: 1200 },
+      { name: "Generating code (simulation)...", progress: 50, duration: 2000 },
+      { name: "Building components (simulation)...", progress: 70, duration: 1500 },
+      { name: "Running quality checks (simulation)...", progress: 85, duration: 1000 },
+      { name: "Finalizing output (simulation)...", progress: 95, duration: 600 },
     ];
 
     try {
       for (const phase of phases) {
-        if (job.status !== "running") return;
+        if (job.status !== "running" || signal.aborted) return;
         this.updateJobProgress(job.id, phase.name, phase.progress, `[${phase.name}]\n`);
-        await new Promise(resolve => setTimeout(resolve, phase.duration));
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, phase.duration);
+          signal.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(new Error("Generation cancelled"));
+          }, { once: true });
+        });
+      }
+
+      if (signal.aborted) {
+        throw new Error("Generation cancelled");
       }
 
       if (job.status === "running") {
@@ -438,6 +574,9 @@ class ParallelAgentQueueService {
         this.completeJob(job.id, tokensUsed);
       }
     } catch (err) {
+      if (signal.aborted || (err instanceof Error && err.message === "Generation cancelled")) {
+        throw new Error("Generation cancelled");
+      }
       this.failJob(job.id, err instanceof Error ? err.message : String(err));
     }
   }
@@ -810,62 +949,76 @@ class ParallelAgentQueueService {
   }
 }
 
+type CircuitBreakerStateValue = "closed" | "open" | "halfOpen";
+
 interface CircuitBreakerState {
   failures: number;
   lastFailure: number;
-  isOpen: boolean;
-  halfOpenAt: number;
+  state: CircuitBreakerStateValue;
 }
 
 export class CircuitBreakerService {
   private breakers = new Map<string, CircuitBreakerState>();
   private failureThreshold = 5;
   private resetTimeoutMs = 60000;
-  private halfOpenMaxAttempts = 2;
 
   isOpen(modelId: string): boolean {
     const state = this.breakers.get(modelId);
     if (!state) return false;
 
-    if (state.isOpen && Date.now() >= state.halfOpenAt) {
-      state.isOpen = false;
-      return false;
+    if (state.state === "closed") return false;
+
+    if (state.state === "open") {
+      if (Date.now() - state.lastFailure > this.resetTimeoutMs) {
+        state.state = "halfOpen";
+        logger.info(`Circuit breaker HALF-OPEN for model ${modelId}, allowing one test request`);
+        return false;
+      }
+      return true;
     }
 
-    return state.isOpen;
+    return false;
   }
 
   recordSuccess(modelId: string): void {
     const state = this.breakers.get(modelId);
     if (state) {
+      if (state.state === "halfOpen") {
+        logger.info(`Circuit breaker CLOSED for model ${modelId} after successful half-open test`);
+      }
       state.failures = 0;
-      state.isOpen = false;
+      state.state = "closed";
     }
   }
 
   recordFailure(modelId: string): void {
     let state = this.breakers.get(modelId);
     if (!state) {
-      state = { failures: 0, lastFailure: 0, isOpen: false, halfOpenAt: 0 };
+      state = { failures: 0, lastFailure: 0, state: "closed" };
       this.breakers.set(modelId, state);
     }
 
     state.failures++;
     state.lastFailure = Date.now();
 
+    if (state.state === "halfOpen") {
+      state.state = "open";
+      logger.warn(`Circuit breaker re-OPENED for model ${modelId} after half-open test failure`);
+      return;
+    }
+
     if (state.failures >= this.failureThreshold) {
-      state.isOpen = true;
-      state.halfOpenAt = Date.now() + this.resetTimeoutMs;
-      logger.warn(`Circuit breaker OPEN for model ${modelId} after ${state.failures} failures. Reset at ${new Date(state.halfOpenAt).toISOString()}`);
+      state.state = "open";
+      logger.warn(`Circuit breaker OPEN for model ${modelId} after ${state.failures} failures`);
     }
   }
 
-  getStatus(): Array<{ modelId: string; failures: number; isOpen: boolean; halfOpenAt: number }> {
+  getStatus(): Array<{ modelId: string; failures: number; isOpen: boolean; state: CircuitBreakerStateValue }> {
     return Array.from(this.breakers.entries()).map(([modelId, state]) => ({
       modelId,
       failures: state.failures,
-      isOpen: state.isOpen,
-      halfOpenAt: state.halfOpenAt,
+      isOpen: state.state !== "closed",
+      state: state.state,
     }));
   }
 

@@ -153,7 +153,10 @@ class PerformanceModelRoutingService extends BaseService {
     const allStats = this.getAllStats();
     if (allStats.length === 0) return null;
 
+    const MIN_SAMPLE_SIZE = 5;
+
     const candidates = allStats.filter(s => {
+      if (s.totalOutcomes < MIN_SAMPLE_SIZE) return false;
       const entries = this.outcomes.get(s.model) || [];
       if (role === "any") return true;
       return entries.some(e => e.role === role || e.role === "any");

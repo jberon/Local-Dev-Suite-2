@@ -42,28 +42,30 @@ LocalForge features a chat-based interface with streaming responses, project man
 - **Parallel Model Execution:** ModelPoolManager discovers loaded models and manages concurrent model slots with role assignments. ParallelPipelineOrchestrator runs pipeline steps concurrently.
 
 ### Multi-Agent Parallel Execution System
-- **Agent Control Center:** Mission-control dashboard replacing Projects Overview with 3 tabs (Agents/Projects/Activity), real-time resource gauges, live agent cards, and unified event feed. Component: `client/src/components/agent-control-center.tsx`.
-- **ParallelAgentQueueService:** Backend service (`server/services/parallel-agent-queue.service.ts`) managing concurrent generation across projects with hardware-aware agent limits (based on RAM: 128GB=8, 64GB=6, 48GB=4, 32GB=3, 16GB=2), priority queuing, model slot acquisition via ModelPoolManager, per-agent progress/phase tracking, estimated completion times, and event logging.
-- **Real-Time SSE with Auto-Reconnect:** `/api/agent-queue/stream` endpoint pushes `job:update`, `resource:update`, `event:new`, and `stats:update` messages to the frontend via Server-Sent Events. Auto-reconnects with exponential backoff (1s, 2s, 4s up to 30s max) on disconnection, with live connection status indicator.
-- **Queue Intelligence:** Complexity scoring algorithm (word count + technical keywords + features = score 1-10), auto-prioritization (simpler prompts = higher priority), estimated wait times factoring complexity and queue position, and model affinity routing (planner/reviewer/builder selection based on prompt content).
-- **Drag-and-Drop Queue Reordering:** Queued agent jobs can be reordered via drag-and-drop with visual drop target indicators. Backend POST `/api/agent-queue/jobs/:id/reorder` updates job priority.
-- **Richer Agent Lifecycle:** Pause/resume for running agents, retry with exponential backoff (1s, 2s, 4s up to 30s) for failed jobs, "paused" status, retryCount/maxRetries tracking, and UI controls for pause/resume/retry on agent cards.
-- **Cross-Agent Knowledge Sharing:** `KnowledgeSharingService` (`server/services/knowledge-sharing.service.ts`) extracts 80+ pattern keywords, categorizes into 9 categories, stores max 200 entries with relevance scoring, and injects knowledge summaries into new agents working on similar projects.
-- **Agent Queue API:** 20+ REST endpoints (`/api/agent-queue/*`) for enqueue, batch enqueue, cancel, pause, resume, retry, reorder, stats, resources, events, configuration, circuit-breaker, save, restore, and performance.
-- **Dedicated Agents Page:** Standalone `/agents` route with full-page Agent Control Center accessible via sidebar navigation.
-- **Batch Launch Wizard:** Dialog UI for selecting multiple projects and launching agents simultaneously with a shared prompt. Surfaces partial failures (skipped projects) in toast notifications.
-- **Resource Dashboard:** Real-time cards showing agent slots, memory, CPU, and model slot utilization with progress bars.
-- **Enhanced Model Pool Visualization:** Card-based UI per model with individual progress bars, slot utilization percentages, latency metrics, completion counts, endpoint info, and color-coded status indicators (green/blue/red). Overall pool utilization bar with throughput stats.
-- **Dashboard Enhancements:** Completion time sparkline chart (SVG polyline), browser notifications on agent completion with permission handling, audio notification via Web Audio API (3-tone ascending chime), complexity scores and retry counts in expanded job details.
-- **Performance-Based Model Routing:** `PerformanceModelRoutingService` (`server/services/performance-model-routing.service.ts`) tracks per-model success rate, completion time, token efficiency, and error rate. `getBestModel()` uses weighted scoring (40% success, 25% speed, 15% token efficiency) with trend detection and category-specific bonuses.
-- **Parallel Pipeline Orchestrator:** `ParallelPipelineOrchestrator` (`server/services/parallel-pipeline-orchestrator.service.ts`) manages concurrent pipeline step execution with dependency resolution (DAG validation), progress events via EventEmitter, and cancellation support. API routes at `/api/parallel/orchestrator/*`.
-- **Audio Notifications:** Toggle-able completion sound using Web Audio API oscillator (D5-G5-C6 ascending tones), persisted in localStorage.
-- **Operational Resilience:** Job queue persisted to PostgreSQL (`agent_jobs` table) surviving server restarts, circuit breaker for unresponsive models (5 failures = open, 60s reset), graceful shutdown saving in-progress work, and auto-restore of interrupted jobs on startup.
-- **Activity Feed:** Unified event stream with typed icons for queued/started/completed/failed/cancelled/knowledge-shared events.
-- **Concurrent Generation Tracking:** `GenerationTrackerService` tracks active generations per project in-memory.
-- **Sidebar Generation Indicators:** Project sidebar polls generation status and shows animated spinners for active projects.
-- **Project Compare/Merge View:** Side-by-side code comparison between any two projects with similarity scoring, line diff stats, and one-click code copy.
-- **Project Duplication:** Clones project with code, files, and data model.
+- **Shared Types:** All agent types (AgentJob, AgentEvent, ResourceInfo, QueueStats, PoolStats, etc.) consolidated in `shared/agent-types.ts`, eliminating duplication between frontend and backend. Includes 12 agent prompt templates.
+- **Agent Control Center:** Mission-control dashboard with 4 tabs (Agents/Projects/Activity/Metrics), real-time resource gauges, live agent cards, and unified event feed. Refactored into modular sub-components in `client/src/components/agents/`.
+- **Component Architecture:** Parent `agent-control-center.tsx` (~400 lines) orchestrates 10+ sub-components: `agent-card.tsx`, `agents-tab.tsx`, `projects-tab.tsx`, `activity-tab.tsx`, `model-pool-panel.tsx`, `resource-bar.tsx`, `batch-launch-wizard.tsx`, `completion-chart.tsx`, `stats-row.tsx`, `compare-view.tsx`, `build-with-agent-button.tsx`, `agent-history.tsx`, `refactor-dialog.tsx`, `metrics-dashboard.tsx`.
+- **ParallelAgentQueueService:** Backend service with RingBuffer (500-cap) for events, TypedAgentEmitter for type-safe events, exported `calculateComplexityScore` and `selectModelAffinity` functions for testability, hardware-aware agent limits, priority queuing, and model slot acquisition.
+- **Real LLM Integration:** Agents connect to actual LLM providers via `getActiveLLMClient()` (supports LM Studio, OpenAI, Replit AI). Streaming responses with real-time progress. AbortController for job cancellation propagation. Fallback simulation when no LLM available.
+- **Real-Time SSE with Debouncing:** `/api/agent-queue/stream` with resource update debouncing (delta thresholds: >0.5GB memory or >5% CPU), per-job rate limiting (max 10 updates/sec), safeSend wrapper with res.destroyed checks.
+- **Queue Intelligence:** Complexity scoring (1-10), model affinity routing, circuit breaker with half-open testing state, knowledge sharing with time-weighted relevance decay (~24h half-life), performance routing with minimum 5-sample threshold.
+- **Drag-and-Drop Queue Reordering:** Visual drag handle with GripVertical icon, drop target line indicators, keyboard accessibility (Alt+Arrow keys), tooltips.
+- **Richer Agent Lifecycle:** Pause/resume, retry with exponential backoff, "paused" status, retryCount/maxRetries tracking, live code preview during generation, output summary on completion.
+- **Cross-Agent Knowledge Sharing:** Time-decayed relevance scoring, pattern extraction, user-facing knowledge insights in launch dialogs.
+- **Agent Queue API:** 30+ REST endpoints including `/metrics`, `/estimate`, `/refactor`, `/history/:projectId`, `/rerun/:jobId`, `/models`, `/knowledge/:projectId`, `/health`.
+- **Batch Launch Wizard:** 3-step wizard (select projects → configure prompt/template → confirmation with estimates). 12 agent prompt templates. Cost/resource estimation before launch. Model selection per job.
+- **Activity Feed Filtering:** Filter by event type (toggleable badges) and project name search. Combined filtering with result count.
+- **Agent History & Re-run:** Per-project agent run history with re-run capability. Editable prompts for re-runs.
+- **Build with Agent Button:** Reusable component for one-click agent launch from any project context with template and model selection.
+- **Project Compare/Diff View:** Side-by-side code comparison with line-level diff highlighting, similarity scoring, copy-to-clipboard.
+- **Multi-Project Refactoring:** Cross-project agent operations dialog for applying changes across multiple projects simultaneously.
+- **Success Metrics Dashboard:** Total jobs, success rate, avg completion time, tokens used, model usage breakdown, complexity distribution, 24h hourly throughput chart.
+- **Resource Dashboard:** Tooltipped resource cards (CPU, memory, agents, model slots) with plain-language descriptions.
+- **Interactive Sparkline Chart:** 220x60 SVG polyline with hover-to-inspect values.
+- **UX Polish:** Two-line project name truncation, formatted stats with commas/units, trend indicators, empty state guidance with action links.
+- **Performance-Based Model Routing:** `PerformanceModelRoutingService` with minimum sample size check, weighted scoring, trend detection.
+- **Operational Resilience:** PostgreSQL persistence, circuit breaker with half-open state, graceful shutdown (SIGTERM/SIGINT → save state), health endpoints (`/api/health`, `/api/agent-queue/health`), auto-restore on startup.
+- **Unit Tests:** Vitest tests for `calculateComplexityScore` and `selectModelAffinity` in `server/services/__tests__/`.
 - **Mobile-responsive:** Full mobile support with responsive layout.
 
 ### Technical Implementations

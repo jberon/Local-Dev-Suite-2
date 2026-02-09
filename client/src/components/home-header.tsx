@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { Project } from "@shared/schema";
+import { BuildWithAgentButton } from "@/components/agents/build-with-agent-button";
 
 type ProjectListItem = Pick<Project, "id" | "name"> & Record<string, any>;
 
@@ -83,6 +84,14 @@ export function HomeHeader({
         )}
       </div>
       <div className="flex items-center gap-1">
+        {activeProject && (
+          <BuildWithAgentButton
+            projectId={activeProject.id}
+            projectName={activeProject.name}
+            variant="ghost"
+            size="sm"
+          />
+        )}
         {activeProject && (
           <DeployButton
             projectId={parseInt(activeProject.id) || 0}

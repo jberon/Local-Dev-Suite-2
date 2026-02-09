@@ -106,6 +106,7 @@ class KnowledgeSharingService {
     const patterns = this.extractPatterns(prompt);
     if (patterns.length === 0) return [];
 
+    const now = Date.now();
     const scored = this.entries.map(entry => {
       let overlap = 0;
       for (const p of patterns) {
@@ -113,7 +114,10 @@ class KnowledgeSharingService {
           overlap++;
         }
       }
-      return { entry, score: overlap };
+      const ageMinutes = (now - entry.createdAt) / 60000;
+      const decayFactor = Math.exp(-ageMinutes / (24 * 60));
+      const adjustedScore = overlap * decayFactor;
+      return { entry, score: adjustedScore };
     });
 
     return scored

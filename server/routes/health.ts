@@ -3,53 +3,110 @@ import { checkConnection, isCloudProviderActive, checkCloudConnection, getCloudS
 import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { healthAlertsService } from "../services/health-alerts.service";
+import { TIMING } from "../lib/constants";
 import { resilienceService } from "../services/resilience.service";
 import { contextPruningService } from "../services/context-pruning.service";
 import { heapMonitorService } from "../services/heap-monitor.service";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
 import { metricsCollector } from "../lib/metrics";
+import { serviceRegistry } from "../lib/service-registry";
+import { llmCacheService } from "../services/llm-cache.service";
+import { conversationMemoryService } from "../services/conversation-memory.service";
 
 const router = Router();
+
+async function checkDatabase(): Promise<{ connected: boolean; latencyMs: number }> {
+  if (!db) {
+    return { connected: false, latencyMs: -1 };
+  }
+  try {
+    const start = Date.now();
+    await db.execute(sql`SELECT 1`);
+    return { connected: true, latencyMs: Date.now() - start };
+  } catch {
+    return { connected: false, latencyMs: -1 };
+  }
+}
+
+async function checkLmStudio(endpointOverride?: string): Promise<{ connected: boolean; latencyMs: number; provider: string; error?: string }> {
+  try {
+    const start = Date.now();
+    if (isCloudProviderActive()) {
+      const cloudResult = await checkCloudConnection();
+      const settings = getCloudSettings();
+      return {
+        connected: cloudResult.connected,
+        latencyMs: Date.now() - start,
+        provider: settings.provider,
+        ...(cloudResult.error && { error: cloudResult.error }),
+      };
+    }
+    const endpoint = endpointOverride || process.env.LM_STUDIO_ENDPOINT || "http://localhost:1234/v1";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TIMING.HEALTH_CHECK_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${endpoint}/models`, { signal: controller.signal });
+      clearTimeout(timeout);
+      return {
+        connected: response.ok,
+        latencyMs: Date.now() - start,
+        provider: "local",
+        ...(!response.ok && { error: `HTTP ${response.status}` }),
+      };
+    } catch (fetchError: unknown) {
+      clearTimeout(timeout);
+      const result = await checkConnection(endpoint);
+      return {
+        connected: result.connected,
+        latencyMs: Date.now() - start,
+        provider: "local",
+        ...(result.error && { error: result.error }),
+      };
+    }
+  } catch (error: unknown) {
+    return { connected: false, latencyMs: -1, provider: "unknown", error: getErrorMessage(error) };
+  }
+}
+
+function getCacheSizes(): Record<string, number> {
+  const caches: Record<string, number> = {};
+  try {
+    const llmStats = llmCacheService.getStats();
+    caches.llmCache = llmStats.cacheSize;
+    caches.llmPendingRequests = llmStats.pendingRequests;
+  } catch { /* service not initialized */ }
+  try {
+    const memStats = conversationMemoryService.getStats();
+    caches.conversationMemoryProjects = memStats.projectsTracked;
+  } catch { /* service not initialized */ }
+  caches.registeredServices = serviceRegistry.getCount();
+  return caches;
+}
 
 router.get("/", asyncHandler(async (req, res) => {
   const startTime = Date.now();
   
   const checks: Record<string, { status: "healthy" | "unhealthy" | "degraded"; latencyMs?: number; error?: string }> = {};
   
-  if (db) {
-    try {
-      const dbStart = Date.now();
-      await db.execute(sql`SELECT 1`);
-      checks.database = { status: "healthy", latencyMs: Date.now() - dbStart };
-    } catch (error: unknown) {
-      checks.database = { status: "unhealthy", error: getErrorMessage(error) };
-    }
-  } else {
+  const [dbResult, llmResult] = await Promise.all([
+    checkDatabase(),
+    checkLmStudio(req.query.endpoint as string | undefined),
+  ]);
+
+  if (!db) {
     checks.database = { status: "degraded", error: "Using in-memory storage" };
+  } else if (dbResult.connected) {
+    checks.database = { status: "healthy", latencyMs: dbResult.latencyMs };
+  } else {
+    checks.database = { status: "unhealthy", error: "Database connection failed" };
   }
-  
-  try {
-    const llmStart = Date.now();
-    if (isCloudProviderActive()) {
-      const cloudResult = await checkCloudConnection();
-      checks.llm = { 
-        status: cloudResult.connected ? "healthy" : "degraded", 
-        latencyMs: Date.now() - llmStart,
-        ...(cloudResult.error && { error: cloudResult.error })
-      };
-    } else {
-      const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
-      const result = await checkConnection(endpoint);
-      checks.llm = { 
-        status: result.connected ? "healthy" : "degraded", 
-        latencyMs: Date.now() - llmStart,
-        ...(result.error && { error: result.error })
-      };
-    }
-  } catch (error: unknown) {
-    checks.llm = { status: "degraded", error: getErrorMessage(error) };
-  }
+
+  checks.llm = {
+    status: llmResult.connected ? "healthy" : "degraded",
+    latencyMs: llmResult.latencyMs,
+    ...(llmResult.error && { error: llmResult.error }),
+  };
   
   const overallStatus = Object.values(checks).every(c => c.status === "healthy") 
     ? "healthy" 
@@ -57,7 +114,9 @@ router.get("/", asyncHandler(async (req, res) => {
       ? "unhealthy"
       : "degraded";
   
-  const statusCode = overallStatus === "healthy" ? 200 : overallStatus === "degraded" ? 200 : 503;
+  const statusCode = overallStatus === "unhealthy" ? 503 : 200;
+
+  const cacheSizes = getCacheSizes();
   
   res.status(statusCode).json({
     status: overallStatus,
@@ -66,25 +125,35 @@ router.get("/", asyncHandler(async (req, res) => {
     version: process.env.APP_VERSION || process.env.npm_package_version || "1.0.0",
     responseTimeMs: Date.now() - startTime,
     checks,
+    caches: cacheSizes,
   });
 }));
 
 router.get("/ready", asyncHandler(async (req, res) => {
+  const dbResult = await checkDatabase();
+  const servicesReady = serviceRegistry.getCount() > 0;
+
   if (!db) {
-    res.json({ ready: true, mode: "memory" });
+    if (servicesReady) {
+      res.json({ ready: true, mode: "memory", services: serviceRegistry.getCount() });
+    } else {
+      res.status(503).json({ ready: false, error: "Critical services not initialized" });
+    }
     return;
   }
   
-  try {
-    await db.execute(sql`SELECT 1`);
-    res.json({ ready: true });
-  } catch (error) {
-    res.status(503).json({ ready: false, error: "Database not ready" });
+  if (dbResult.connected && servicesReady) {
+    res.json({ ready: true, dbLatencyMs: dbResult.latencyMs, services: serviceRegistry.getCount() });
+  } else {
+    const errors: string[] = [];
+    if (!dbResult.connected) errors.push("Database not ready");
+    if (!servicesReady) errors.push("Critical services not initialized");
+    res.status(503).json({ ready: false, errors });
   }
 }));
 
-router.get("/live", (req, res) => {
-  res.json({ alive: true, timestamp: Date.now() });
+router.get("/live", (_req, res) => {
+  res.json({ alive: true, timestamp: Date.now(), pid: process.pid });
 });
 
 router.get("/dashboard", asyncHandler(async (req, res) => {

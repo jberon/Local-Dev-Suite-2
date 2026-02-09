@@ -3,6 +3,7 @@ import { EventEmitter } from "events";
 import { ManagedMap } from "../lib/base-service";
 import { serviceRegistry } from "../lib/service-registry";
 import { lazyService } from "../lib/lazy-service";
+import { TIMING, LIMITS } from "../lib/constants";
 
 interface PerformanceMetric {
   id: string;
@@ -64,8 +65,8 @@ class PerformanceProfilerService extends EventEmitter {
   private metrics: PerformanceMetric[] = [];
   private activeOperations: ManagedMap<string, ActiveOperation> = new ManagedMap({ maxSize: 200, strategy: "lru" });
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
-  private maxMetrics = 1000;
-  private operationTimeout = 300000;
+  private maxMetrics = LIMITS.MAX_METRICS_ENTRIES;
+  private operationTimeout = TIMING.LLM_REQUEST_TIMEOUT_MS;
 
   private constructor() {
     super();
@@ -84,7 +85,7 @@ class PerformanceProfilerService extends EventEmitter {
     this.cleanupTimer = setInterval(() => {
       this.cleanupOldMetrics();
       this.checkStaleOperations();
-    }, 60000);
+    }, TIMING.CLEANUP_INTERVAL_MS);
   }
 
   private cleanupOldMetrics(): void {
@@ -160,7 +161,7 @@ class PerformanceProfilerService extends EventEmitter {
 
     this.emit("operationEnded", metric);
 
-    if (metric.duration > 5000) {
+    if (metric.duration > TIMING.SHORT_TIMEOUT_MS) {
       this.emit("slowOperation", metric);
     }
 
@@ -203,7 +204,7 @@ class PerformanceProfilerService extends EventEmitter {
     }
   }
 
-  getStats(timeWindowMs: number = 3600000): ProfilerStats {
+  getStats(timeWindowMs: number = TIMING.STATS_WINDOW_MS): ProfilerStats {
     const cutoff = Date.now() - timeWindowMs;
     const recentMetrics = this.metrics.filter(m => m.startTime >= cutoff);
 
@@ -334,7 +335,7 @@ class PerformanceProfilerService extends EventEmitter {
     };
   }
 
-  getCategoryStats(category: MetricCategory, timeWindowMs: number = 3600000): CategoryStats | null {
+  getCategoryStats(category: MetricCategory, timeWindowMs: number = TIMING.STATS_WINDOW_MS): CategoryStats | null {
     const cutoff = Date.now() - timeWindowMs;
     const categoryMetrics = this.metrics.filter(
       m => m.category === category && m.startTime >= cutoff

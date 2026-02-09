@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pkg from "pg";
 import * as schema from "@shared/schema";
 import { logger } from "./lib/logger";
+import { TIMING } from "./lib/constants";
 
 const { Pool } = pkg;
 
@@ -12,8 +13,8 @@ if (process.env.DATABASE_URL) {
     connectionString: process.env.DATABASE_URL,
     min: 2,
     max: 10,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 5000,
+    idleTimeoutMillis: TIMING.DB_IDLE_TIMEOUT_MS,
+    connectionTimeoutMillis: TIMING.DB_CONNECTION_TIMEOUT_MS,
     allowExitOnIdle: false,
   });
   

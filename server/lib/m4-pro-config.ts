@@ -1,4 +1,5 @@
 import os from "os";
+import { TIMING, LIMITS } from "./constants";
 
 interface DetectedHardware {
   totalMemoryGB: number;
@@ -66,19 +67,19 @@ export const M4_PRO_OPTIMIZED = {
   },
   connection: {
     maxQueueSize: 20,
-    requestTimeoutMs: 300000,
+    requestTimeoutMs: TIMING.LLM_REQUEST_TIMEOUT_MS,
     streamChunkSize: 1024,
     throttleMs: 50,
-    maxRetries: 3,
-    retryDelayMs: 1000,
+    maxRetries: LIMITS.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    retryDelayMs: TIMING.RETRY_BASE_DELAY_MS,
     maxConcurrentRequests: 1,
     connectionPoolSize: 3,
-    keepAliveMs: 60000,
+    keepAliveMs: TIMING.CLEANUP_INTERVAL_MS,
   },
   circuitBreaker: {
-    failureThreshold: 3,
-    successThreshold: 2,
-    timeout: 30000,
+    failureThreshold: LIMITS.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    successThreshold: LIMITS.CIRCUIT_BREAKER_SUCCESS_THRESHOLD,
+    timeout: TIMING.MEDIUM_TIMEOUT_MS,
     halfOpenMaxRequests: 1,
   },
   performance: {
@@ -88,10 +89,10 @@ export const M4_PRO_OPTIMIZED = {
     enableMemoryPressureMonitoring: true,
     memoryPressureThresholdPercent: 80,
     enableGCHints: true,
-    gcIntervalMs: 30000,
+    gcIntervalMs: TIMING.EVICTION_INTERVAL_MS,
     enableCaching: true,
     cacheMaxSizeMB: Math.min(512, Math.round(detectedHardware.totalMemoryGB * 10)),
-    cacheTTLMs: 300000,
+    cacheTTLMs: TIMING.CACHE_TTL_MS,
   },
   concurrency: {
     maxConcurrentBuilds: 1,

@@ -1,6 +1,7 @@
 import { logger } from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
+import { TIMING } from "../lib/constants";
 
 export interface ModelTier {
   id: string;
@@ -52,7 +53,7 @@ class ModelRouterService extends BaseService {
   private modelTiers: ManagedMap<string, ModelTier>;
   private routingHistory: Array<{ task: string; tier: string; success: boolean; timestamp: number }> = [];
   private outcomeHistory: ManagedMap<string, { taskId: string; model: string; success: boolean; durationMs: number; timestamp: number }>;
-  private outcomeTTL = 30 * 60 * 1000;
+  private outcomeTTL = TIMING.KV_CACHE_TTL_MS;
   private evictionInterval: ReturnType<typeof setInterval> | null = null;
 
   private static readonly CLOUD_MODELS: Record<"fast" | "balanced" | "powerful", string[]> = {

@@ -1,0 +1,221 @@
+import { memo } from "react";
+import { Button } from "@/components/ui/button";
+import { ChatPanel } from "@/components/chat-panel";
+import { ErrorRecovery } from "@/components/error-recovery";
+import { AIThinkingPanel } from "@/components/ai-thinking-panel";
+import { DreamTeamThinkingTab } from "@/components/dream-team-thinking-tab";
+import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-panel";
+import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan-mode-task-list";
+import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
+import type { DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion } from "@shared/schema";
+import type { Action } from "@/components/action-group-row";
+import { History, Copy } from "lucide-react";
+
+const MemoizedChatPanel = memo(ChatPanel);
+const MemoizedAIThinkingPanel = memo(AIThinkingPanel);
+const MemoizedDreamTeamThinkingTab = memo(DreamTeamThinkingTab);
+
+interface DesktopChatPanelProps {
+  activeProject: {
+    messages?: any[];
+    lastPrompt?: string;
+    plan?: any;
+  } | null | undefined;
+  activeProjectId: string | null;
+  lastError: { message: string; prompt?: string } | null;
+  isGenerating: boolean;
+  isPlanning: boolean;
+  isBuilding: boolean;
+  handleRetryFromError: (prompt?: string) => void;
+  checkConnection: () => void;
+  isFeatureVisible: (feature: string) => boolean;
+  settings: { useDualModels: boolean };
+  orchestratorThinking: string;
+  orchestratorPhase: string;
+  dreamTeamExpanded: boolean;
+  setDreamTeamExpanded: (fn: (prev: boolean) => boolean) => void;
+  generationPhase: string | null;
+  streamingCode: string;
+  orchestratorTasks: { tasks: TaskItem[]; completedCount: number; totalCount: number };
+  planTasks: PlanTask[];
+  setPlanTasks: (tasks: PlanTask[]) => void;
+  handleStartBuildingFromPlan: (tasks: PlanTask[], projectId?: string) => void;
+  setPlanSummary: (summary: string) => void;
+  setPlanArchitecture: (arch: string) => void;
+  planSummary: string;
+  planArchitecture: string;
+  currentPlanTaskIndex: number;
+  agentMode: AgentMode;
+  setAgentMode: (mode: AgentMode) => void;
+  currentActions: Action[];
+  handleIntelligentGenerate: (content: string, ...args: any[]) => void;
+  llmConnected: boolean;
+  queueStatus: any;
+  discussionHistory: DreamTeamDiscussion[];
+  dreamTeamSettings: DreamTeamSettingsType;
+  setCenterTab: (tab: "preview" | "console" | "team") => void;
+  isDiscussionGenerating?: boolean;
+  handleSendMessage: (content: string, ...args: any[]) => void;
+}
+
+export function DesktopChatPanel({
+  activeProject,
+  activeProjectId,
+  lastError,
+  isGenerating,
+  isPlanning,
+  isBuilding,
+  handleRetryFromError,
+  checkConnection,
+  isFeatureVisible,
+  settings,
+  orchestratorThinking,
+  orchestratorPhase,
+  dreamTeamExpanded,
+  setDreamTeamExpanded,
+  generationPhase,
+  streamingCode,
+  orchestratorTasks,
+  planTasks,
+  setPlanTasks,
+  handleStartBuildingFromPlan,
+  setPlanSummary,
+  setPlanArchitecture,
+  planSummary,
+  planArchitecture,
+  currentPlanTaskIndex,
+  agentMode,
+  setAgentMode,
+  currentActions,
+  handleIntelligentGenerate,
+  llmConnected,
+  queueStatus,
+  discussionHistory,
+  dreamTeamSettings,
+  setCenterTab,
+  isDiscussionGenerating,
+  handleSendMessage,
+}: DesktopChatPanelProps) {
+  return (
+    <div className="flex flex-col h-full border-r bg-background">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
+        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Chat</span>
+        <div className="flex items-center gap-0.5 shrink-0">
+          <Button variant="ghost" size="icon" title="History" data-testid="button-chat-history">
+            <History className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" title="Copy" data-testid="button-chat-copy">
+            <Copy className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      
+      {lastError && !isGenerating && (
+        <div className="p-3 border-b shrink-0">
+          <ErrorRecovery
+            error={lastError.message}
+            originalPrompt={lastError.prompt}
+            onRetry={handleRetryFromError}
+            onCheckConnection={checkConnection}
+            isRetrying={isGenerating}
+          />
+        </div>
+      )}
+      
+      {isFeatureVisible("dream-team") && settings.useDualModels && (
+        <div className="px-2 py-2 shrink-0">
+          <MemoizedDreamTeamThinkingTab
+            thinking={orchestratorThinking}
+            phase={orchestratorPhase}
+            isActive={isGenerating || isPlanning}
+            isExpanded={dreamTeamExpanded}
+            onToggleExpand={() => setDreamTeamExpanded(prev => !prev)}
+          />
+        </div>
+      )}
+      
+      {!settings.useDualModels && (isGenerating || isPlanning) && (
+        <div className="px-2 py-2 shrink-0">
+          <MemoizedAIThinkingPanel
+            phase={orchestratorPhase}
+            thinking={orchestratorThinking}
+            generationPhase={generationPhase}
+            isActive={isGenerating || isPlanning}
+            streamingCode={streamingCode}
+          />
+        </div>
+      )}
+      
+      {orchestratorTasks.tasks.length > 0 && (
+        <div className="px-2 pb-2 shrink-0">
+          <TaskProgressPanel
+            tasks={orchestratorTasks.tasks}
+            completedCount={orchestratorTasks.completedCount}
+            totalCount={orchestratorTasks.totalCount}
+            isVisible={true}
+          />
+        </div>
+      )}
+      
+      {isFeatureVisible("plan-build-mode") && planTasks.length > 0 && !isBuilding && (
+        <div className="p-3 border-b bg-muted/30 shrink-0">
+          <PlanModeTaskList
+            tasks={planTasks}
+            onTasksChange={setPlanTasks}
+            onStartBuilding={handleStartBuildingFromPlan}
+            onEditPlan={() => {
+              setPlanTasks([]);
+              setPlanSummary("");
+              setPlanArchitecture("");
+            }}
+            isBuilding={isBuilding}
+            summary={planSummary}
+            architecture={planArchitecture}
+          />
+        </div>
+      )}
+
+      {isFeatureVisible("plan-build-mode") && isBuilding && planTasks.length > 0 && currentPlanTaskIndex >= 0 && (
+        <div className="p-3 border-b bg-muted/30 shrink-0">
+          <PlanProgress
+            tasks={planTasks}
+            currentTaskIndex={currentPlanTaskIndex}
+          />
+        </div>
+      )}
+
+      {isFeatureVisible("plan-build-mode") && agentMode === "plan" && planTasks.length === 0 && !isPlanning && (
+        <div className="p-3 border-b shrink-0">
+          <PlanModeInfo />
+        </div>
+      )}
+
+      {isFeatureVisible("plan-build-mode") && agentMode === "discuss" && (
+        <div className="p-3 border-b shrink-0">
+          <DiscussModeInfo />
+        </div>
+      )}
+      
+      <div className="flex-1 overflow-hidden">
+        <MemoizedChatPanel
+          messages={activeProject?.messages || []}
+          isLoading={isGenerating || isPlanning}
+          loadingPhase={generationPhase}
+          currentActions={currentActions}
+          onSendMessage={handleIntelligentGenerate}
+          llmConnected={llmConnected}
+          onCheckConnection={checkConnection}
+          queueStatus={queueStatus}
+          agentMode={isFeatureVisible("plan-build-mode") ? agentMode : "build"}
+          onAgentModeChange={isFeatureVisible("plan-build-mode") ? setAgentMode : undefined}
+          isModeDisabled={isGenerating || isPlanning || isBuilding}
+          completedDiscussions={discussionHistory}
+          dreamTeamSettings={dreamTeamSettings}
+          onViewTeamDiscussion={() => setCenterTab("team")}
+          isBuilding={isBuilding}
+          projectId={activeProjectId}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,43 +1,23 @@
 import { useState, useCallback, useEffect, useMemo, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { ProjectSidebar } from "@/components/project-sidebar";
-import { ChatPanel } from "@/components/chat-panel";
 import { PreviewPanel } from "@/components/preview-panel";
 import { GenerationWizard } from "@/components/generation-wizard";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { MinimalLanding } from "@/components/minimal-landing";
 import { SuccessCelebration } from "@/components/success-celebration";
 import { PlanReviewPanel } from "@/components/plan-review-panel";
-import { DreamTeamSettings } from "@/components/dream-team-settings";
 import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
-import { DreamTeamInlineCard } from "@/components/dream-team-inline-card";
-import { VersionHistory } from "@/components/version-history";
 import { CommandPalette } from "@/components/command-palette";
-import { ErrorRecovery } from "@/components/error-recovery";
-import { QuickUndo } from "@/components/quick-undo";
-import { AIThinkingPanel } from "@/components/ai-thinking-panel";
-import { ProjectTeamPanel } from "@/components/project-team-panel";
-import { DreamTeamThinkingTab } from "@/components/dream-team-thinking-tab";
-import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-panel";
-import { PlanBuildModeToggle, ModeIndicator, PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
-import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan-mode-task-list";
+import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
+import { type PlanTask } from "@/components/plan-mode-task-list";
 import { HomeHeader } from "@/components/home-header";
 import { KeyboardShortcutsDialog, useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { HomePanelsProvider, useHomePanels } from "@/contexts/home-panels-context";
 import { GenerationProvider, useGeneration } from "@/contexts/generation-context";
 import { ExperienceLevelProvider, useExperienceLevel } from "@/contexts/experience-level-context";
-import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
-import { MobileToolsPanel } from "@/components/mobile-tools-panel";
+import { type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileHomeLayout } from "@/components/mobile-home-layout";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSwipeGesture } from "@/hooks/use-swipe";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
@@ -47,74 +27,27 @@ import { usePlanBuild } from "@/hooks/use-plan-build";
 import { useSessionPersistence } from "@/hooks/use-session-persistence";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { trackEvent } from "@/lib/analytics";
-import { classifyRequest, shouldUsePlanner, getIntentDescription, type RequestIntent } from "@/lib/request-classifier";
-import { Wifi, WifiOff, BarChart3, Brain, Hammer, Zap, Globe, Settings, PanelRight, PanelRightClose, FolderTree, Database, FlaskConical, History, ExternalLink, Plus, Terminal, Search as SearchIcon, Copy, Loader2, ChevronDown, TestTube, ImageIcon, Router, Eye, Users, ListChecks, Layers, Activity } from "lucide-react";
-import { DatabasePanel } from "@/components/database-panel";
-import { FileExplorer } from "@/components/file-explorer";
+import { classifyRequest, shouldUsePlanner, getIntentDescription } from "@/lib/request-classifier";
+import { Terminal, Loader2, Users } from "lucide-react";
 import { HomeScreen } from "@/components/home-screen";
-import { BuildSpeedToggle } from "@/components/build-speed-toggle";
-import { DeployButton } from "@/components/deploy-button";
-import { AutonomySlider } from "@/components/autonomy-slider";
-import { ExtendedThinkingIndicator } from "@/components/extended-thinking-indicator";
-import { DesignModePanel } from "@/components/design-mode-panel";
-import { AIInsightsPanel } from "@/components/ai-insights-panel";
-import { SmartModelSettings } from "@/components/smart-model-settings";
-import { ParallelExecutionPanel } from "@/components/parallel-execution-panel";
-import { IntelligenceDashboardPanel } from "@/components/intelligence-dashboard-panel";
-import { SelfTestingPanel } from "@/components/self-testing-panel";
-import { HooksConfigDialog } from "@/components/hooks-config-dialog";
-import { ImageImportDialog } from "@/components/image-import-dialog";
 import { FeatureManifestPanel } from "@/components/feature-manifest-panel";
 import { BuildProgressPanel } from "@/components/build-progress-panel";
 import { ProjectDashboardPanel } from "@/components/project-dashboard-panel";
-import { useGenerationOrchestrator, updateOrAddAction, generateProjectName } from "@/hooks/use-generation-orchestrator";
-import type { Action, ActionType } from "@/components/action-group-row";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Link, useLocation } from "wouter";
+import { HooksConfigDialog } from "@/components/hooks-config-dialog";
+import { useGenerationOrchestrator, generateProjectName } from "@/hooks/use-generation-orchestrator";
+import { useLocation } from "wouter";
 import JSZip from "jszip";
-import type { Project, LLMSettings, DataModel, DualModelSettings as DualModelSettingsType, Plan, DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion, GeneratedFile } from "@shared/schema";
+import type { Project, LLMSettings, DataModel, DualModelSettings as DualModelSettingsType, DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion, GeneratedFile } from "@shared/schema";
 import { defaultDreamTeamPersonas } from "@shared/schema";
 import type { Attachment } from "@/hooks/use-file-attachments";
 import { getErrorMessage } from "@/lib/errors";
+import { ActivityBar } from "@/components/home/activity-bar";
+import { HomeSettingsDialog } from "@/components/home/home-settings-dialog";
+import { WebSearchDialog } from "@/components/home/web-search-dialog";
+import { SidePanels } from "@/components/home/side-panels";
+import { DesktopChatPanel } from "@/components/home/desktop-chat-panel";
 
-// Memoized panel components to prevent unnecessary re-renders
-const MemoizedChatPanel = memo(ChatPanel);
 const MemoizedPreviewPanel = memo(PreviewPanel);
-const MemoizedFileExplorer = memo(FileExplorer);
-const MemoizedProjectTeamPanel = memo(ProjectTeamPanel);
-const MemoizedAIThinkingPanel = memo(AIThinkingPanel);
-const MemoizedDreamTeamThinkingTab = memo(DreamTeamThinkingTab);
 
 
 export default function Home() {
@@ -743,96 +676,14 @@ function HomeInner() {
           isGenerating={isGenerating || isPlanning}
           isDarkMode={isDarkMode}
         />
-        <Dialog open={showHomeSettings} onOpenChange={(v) => setPanel('showHomeSettings', v)}>
-          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Settings className="h-5 w-5" />
-                LM Studio Connection
-              </DialogTitle>
-              <DialogDescription>
-                Configure your local LM Studio server connection.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-5 py-4">
-              <div className="p-3 rounded-lg bg-muted/50 border text-sm space-y-2">
-                <p className="font-medium">Quick Setup:</p>
-                <ol className="list-decimal list-inside space-y-1 text-muted-foreground text-xs">
-                  <li>Open LM Studio and go to the <strong>Developer</strong> tab</li>
-                  <li>Make sure <strong>Status: Running</strong> is enabled</li>
-                  <li>Copy the URL shown under "Reachable at:" (usually http://127.0.0.1:1234)</li>
-                  <li>Paste it below and add <strong>/v1</strong> at the end</li>
-                </ol>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="home-endpoint">Server URL</label>
-                <Input
-                  id="home-endpoint"
-                  value={settings.endpoint}
-                  onChange={(e) => setSettings({ ...settings, endpoint: e.target.value })}
-                  placeholder="http://127.0.0.1:1234/v1"
-                  className="font-mono text-sm"
-                  data-testid="input-home-endpoint"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Copy from LM Studio's "Reachable at:" and add <strong>/v1</strong>
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-medium" htmlFor="home-model">Model</label>
-                <Input
-                  id="home-model"
-                  value={settings.model}
-                  onChange={(e) => setSettings({ ...settings, model: e.target.value })}
-                  placeholder="Auto (uses first loaded model)"
-                  className="font-mono text-sm"
-                  data-testid="input-home-model"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to auto-detect the loaded model, or enter a specific model identifier.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-sm font-medium" htmlFor="home-temperature">Temperature</label>
-                  <span className="text-xs text-muted-foreground font-mono" data-testid="text-temperature-value">{settings.temperature.toFixed(1)}</span>
-                </div>
-                <input
-                  id="home-temperature"
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.1}
-                  value={settings.temperature}
-                  onChange={(e) => setSettings({ ...settings, temperature: parseFloat(e.target.value) })}
-                  className="w-full accent-primary"
-                  data-testid="slider-temperature"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Lower values produce more focused output. Higher values increase creativity.
-                </p>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setPanel('showHomeSettings', false)} data-testid="button-cancel-home-settings">
-                Cancel
-              </Button>
-              <Button onClick={() => {
-                setPanel('showHomeSettings', false);
-                checkConnection();
-                toast({
-                  title: "Settings saved",
-                  description: "Connection settings have been updated.",
-                });
-              }} data-testid="button-save-home-settings">
-                Save Settings
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <HomeSettingsDialog
+          open={showHomeSettings}
+          onOpenChange={(v) => setPanel('showHomeSettings', v)}
+          settings={settings}
+          setSettings={setSettings}
+          checkConnection={checkConnection}
+          toast={toast}
+        />
         <HooksConfigDialog
           open={showHooksConfig}
           onOpenChange={(v) => setPanel('showHooksConfig', v)}
@@ -942,218 +793,30 @@ function HomeInner() {
 
   return (
     <div className="flex h-screen w-full">
-      <div className="flex flex-col w-12 min-w-[48px] border-r bg-muted/30 shrink-0">
-        <div className="flex flex-col items-center py-2 gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setActiveProjectId(null)}
-            title="Home"
-            data-testid="button-strip-home"
-          >
-            <Hammer className="h-4 w-4 text-primary" />
-          </Button>
-        </div>
-
-        <div className="flex flex-col items-center gap-1 py-2 border-t">
-          {isFeatureVisible("file-explorer") && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant={showFileExplorer ? "secondary" : "ghost"}
-                  size="icon"
-                  onClick={() => togglePanel('showFileExplorer')}
-                  data-testid="button-strip-files"
-                  className={showFileExplorer ? "toggle-elevate toggle-elevated" : ""}
-                >
-                  <FolderTree className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right" data-testid="tooltip-file-explorer">
-                Toggle file explorer
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {isFeatureVisible("database-panel") && (
-            <Button
-              variant={showDatabasePanel ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showDatabasePanel')}
-              title="Database"
-              data-testid="button-strip-database"
-              className={showDatabasePanel ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Database className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-
-        <div className="mx-2 border-t border-border/40" />
-
-        <div className="flex flex-col items-center gap-1 py-2">
-          {isFeatureVisible("build-progress") && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant={showBuildProgress ? "secondary" : "ghost"}
-                  size="icon"
-                  onClick={() => togglePanel('showBuildProgress')}
-                  data-testid="button-strip-pipeline"
-                  className={showBuildProgress ? "toggle-elevate toggle-elevated" : ""}
-                >
-                  <Layers className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="right" data-testid="tooltip-build-progress">
-                Toggle build progress
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {isFeatureVisible("self-testing") && (
-            <Button
-              variant={showSelfTesting ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showSelfTesting')}
-              title="Self-Testing"
-              data-testid="button-strip-testing"
-              className={showSelfTesting ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <TestTube className="h-4 w-4" />
-            </Button>
-          )}
-          {isFeatureVisible("feature-manifest") && (
-            <Button
-              variant={showFeatureManifest ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showFeatureManifest')}
-              title="Feature Manifest"
-              data-testid="button-strip-features"
-              className={showFeatureManifest ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <ListChecks className="h-4 w-4" />
-            </Button>
-          )}
-          {isFeatureVisible("project-dashboard") && (
-            <Button
-              variant={showProjectDashboard ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showProjectDashboard')}
-              title="Project Dashboard"
-              data-testid="button-strip-dashboard"
-              className={showProjectDashboard ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Activity className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-
-        <div className="mx-2 border-t border-border/40" />
-
-        <div className="flex flex-col items-center gap-1 py-2">
-          {isFeatureVisible("ai-insights") && (
-            <Button
-              variant={showAIInsights ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showAIInsights')}
-              title="AI Insights"
-              data-testid="button-strip-ai-insights"
-              className={showAIInsights ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Brain className={`h-4 w-4 ${isGenerating || isPlanning ? "text-purple-500 animate-pulse" : ""}`} />
-            </Button>
-          )}
-          {isFeatureVisible("intelligence-dashboard") && (
-            <Button
-              variant={showIntelligenceDashboard ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showIntelligenceDashboard')}
-              title="Intelligence Dashboard"
-              data-testid="button-strip-intelligence"
-              className={showIntelligenceDashboard ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Brain className="h-4 w-4" />
-            </Button>
-          )}
-          {isFeatureVisible("parallel-execution") && (
-            <Button
-              variant={showParallelExecution ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showParallelExecution')}
-              title="Parallel Execution"
-              data-testid="button-strip-parallel"
-              className={showParallelExecution ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Layers className="h-4 w-4" />
-            </Button>
-          )}
-          {isFeatureVisible("smart-model") && (
-            <Button
-              variant={showSmartModel ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showSmartModel')}
-              title="Smart Model Routing"
-              data-testid="button-strip-smart-model"
-              className={showSmartModel ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Router className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-
-        <div className="mx-2 border-t border-border/40" />
-
-        <div className="flex flex-col items-center gap-1 py-2">
-          {isFeatureVisible("image-import") && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setPanel('showImageImport', true)}
-              title="Import Design"
-              data-testid="button-strip-image-import"
-            >
-              <ImageIcon className="h-4 w-4" />
-            </Button>
-          )}
-          {isFeatureVisible("hooks-config") && (
-            <Button
-              variant={showHooksConfig ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showHooksConfig')}
-              title="Lifecycle Hooks"
-              data-testid="button-strip-hooks"
-              className={showHooksConfig ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Zap className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-        <div className="mt-auto flex flex-col items-center gap-1 py-2 border-t">
-          {(llmConnected || testModeConnected) ? (
-            <div
-              className="flex items-center justify-center w-9 h-9 rounded-md"
-              title={testModeConnected ? "Connected to Replit AI" : "Connected to LM Studio"}
-              data-testid="indicator-strip-connected"
-            >
-              <div className={`w-2.5 h-2.5 rounded-full ${
-                health && !health.isHealthy && health.consecutiveFailures > 0
-                  ? 'bg-amber-500 animate-pulse' 
-                  : 'bg-emerald-500'
-              }`} />
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={checkConnection}
-              title="Offline - Click to retry"
-              data-testid="button-strip-reconnect"
-            >
-              <WifiOff className="h-4 w-4 text-yellow-500" />
-            </Button>
-          )}
-          <ThemeToggle />
-        </div>
-      </div>
+      <ActivityBar
+        isFeatureVisible={isFeatureVisible}
+        showFileExplorer={showFileExplorer}
+        showDatabasePanel={showDatabasePanel}
+        showBuildProgress={showBuildProgress}
+        showSelfTesting={showSelfTesting}
+        showFeatureManifest={showFeatureManifest}
+        showProjectDashboard={showProjectDashboard}
+        showAIInsights={showAIInsights}
+        showIntelligenceDashboard={showIntelligenceDashboard}
+        showParallelExecution={showParallelExecution}
+        showSmartModel={showSmartModel}
+        showImageImport={showImageImport}
+        showHooksConfig={showHooksConfig}
+        togglePanel={togglePanel}
+        setPanel={setPanel}
+        setActiveProjectId={setActiveProjectId}
+        llmConnected={llmConnected}
+        testModeConnected={testModeConnected}
+        health={health}
+        checkConnection={checkConnection}
+        isGenerating={isGenerating}
+        isPlanning={isPlanning}
+      />
 
       <div className="flex flex-col flex-1 min-w-0">
         <HomeHeader
@@ -1174,126 +837,44 @@ function HomeInner() {
         <div className="flex-1 overflow-hidden relative">
           <ResizablePanelGroup direction="horizontal">
             <ResizablePanel defaultSize={30} minSize={20} maxSize={45}>
-              <div className="flex flex-col h-full border-r bg-background">
-                <div className="flex items-center justify-between gap-2 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Chat</span>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <Button variant="ghost" size="icon" title="History" data-testid="button-chat-history">
-                      <History className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" title="Copy" data-testid="button-chat-copy">
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                
-                {lastError && !isGenerating && (
-                  <div className="p-3 border-b shrink-0">
-                    <ErrorRecovery
-                      error={lastError.message}
-                      originalPrompt={lastError.prompt}
-                      onRetry={handleRetryFromError}
-                      onCheckConnection={checkConnection}
-                      isRetrying={isGenerating}
-                    />
-                  </div>
-                )}
-                
-                {isFeatureVisible("dream-team") && settings.useDualModels && (
-                  <div className="px-2 py-2 shrink-0">
-                    <MemoizedDreamTeamThinkingTab
-                      thinking={orchestratorThinking}
-                      phase={orchestratorPhase}
-                      isActive={isGenerating || isPlanning}
-                      isExpanded={dreamTeamExpanded}
-                      onToggleExpand={() => setDreamTeamExpanded(prev => !prev)}
-                    />
-                  </div>
-                )}
-                
-                {!settings.useDualModels && (isGenerating || isPlanning) && (
-                  <div className="px-2 py-2 shrink-0">
-                    <MemoizedAIThinkingPanel
-                      phase={orchestratorPhase}
-                      thinking={orchestratorThinking}
-                      generationPhase={generationPhase}
-                      isActive={isGenerating || isPlanning}
-                      streamingCode={streamingCode}
-                    />
-                  </div>
-                )}
-                
-                {orchestratorTasks.tasks.length > 0 && (
-                  <div className="px-2 pb-2 shrink-0">
-                    <TaskProgressPanel
-                      tasks={orchestratorTasks.tasks}
-                      completedCount={orchestratorTasks.completedCount}
-                      totalCount={orchestratorTasks.totalCount}
-                      isVisible={true}
-                    />
-                  </div>
-                )}
-                
-                {isFeatureVisible("plan-build-mode") && planTasks.length > 0 && !isBuilding && (
-                  <div className="p-3 border-b bg-muted/30 shrink-0">
-                    <PlanModeTaskList
-                      tasks={planTasks}
-                      onTasksChange={setPlanTasks}
-                      onStartBuilding={handleStartBuildingFromPlan}
-                      onEditPlan={() => {
-                        setPlanTasks([]);
-                        setPlanSummary("");
-                        setPlanArchitecture("");
-                      }}
-                      isBuilding={isBuilding}
-                      summary={planSummary}
-                      architecture={planArchitecture}
-                    />
-                  </div>
-                )}
-
-                {isFeatureVisible("plan-build-mode") && isBuilding && planTasks.length > 0 && currentPlanTaskIndex >= 0 && (
-                  <div className="p-3 border-b bg-muted/30 shrink-0">
-                    <PlanProgress
-                      tasks={planTasks}
-                      currentTaskIndex={currentPlanTaskIndex}
-                    />
-                  </div>
-                )}
-
-                {isFeatureVisible("plan-build-mode") && agentMode === "plan" && planTasks.length === 0 && !isPlanning && (
-                  <div className="p-3 border-b shrink-0">
-                    <PlanModeInfo />
-                  </div>
-                )}
-
-                {isFeatureVisible("plan-build-mode") && agentMode === "discuss" && (
-                  <div className="p-3 border-b shrink-0">
-                    <DiscussModeInfo />
-                  </div>
-                )}
-                
-                <div className="flex-1 overflow-hidden">
-                  <MemoizedChatPanel
-                    messages={activeProject?.messages || []}
-                    isLoading={isGenerating || isPlanning}
-                    loadingPhase={generationPhase}
-                    currentActions={currentActions}
-                    onSendMessage={handleIntelligentGenerate}
-                    llmConnected={llmConnected}
-                    onCheckConnection={checkConnection}
-                    queueStatus={queueStatus}
-                    agentMode={isFeatureVisible("plan-build-mode") ? agentMode : "build"}
-                    onAgentModeChange={isFeatureVisible("plan-build-mode") ? setAgentMode : undefined}
-                    isModeDisabled={isGenerating || isPlanning || isBuilding}
-                    completedDiscussions={discussionHistory}
-                    dreamTeamSettings={dreamTeamSettings}
-                    onViewTeamDiscussion={() => setCenterTab("team")}
-                    isBuilding={isBuilding}
-                    projectId={activeProjectId}
-                  />
-                </div>
-              </div>
+              <DesktopChatPanel
+                activeProject={activeProject}
+                activeProjectId={activeProjectId}
+                lastError={lastError}
+                isGenerating={isGenerating}
+                isPlanning={isPlanning}
+                isBuilding={isBuilding}
+                handleRetryFromError={handleRetryFromError}
+                checkConnection={checkConnection}
+                isFeatureVisible={isFeatureVisible}
+                settings={settings}
+                orchestratorThinking={orchestratorThinking}
+                orchestratorPhase={orchestratorPhase}
+                dreamTeamExpanded={dreamTeamExpanded}
+                setDreamTeamExpanded={setDreamTeamExpanded}
+                generationPhase={generationPhase}
+                streamingCode={streamingCode}
+                orchestratorTasks={orchestratorTasks}
+                planTasks={planTasks}
+                setPlanTasks={setPlanTasks}
+                handleStartBuildingFromPlan={handleStartBuildingFromPlan}
+                setPlanSummary={setPlanSummary}
+                setPlanArchitecture={setPlanArchitecture}
+                planSummary={planSummary}
+                planArchitecture={planArchitecture}
+                currentPlanTaskIndex={currentPlanTaskIndex}
+                agentMode={agentMode}
+                setAgentMode={setAgentMode}
+                currentActions={currentActions}
+                handleIntelligentGenerate={handleIntelligentGenerate}
+                llmConnected={llmConnected}
+                queueStatus={queueStatus}
+                discussionHistory={discussionHistory}
+                dreamTeamSettings={dreamTeamSettings}
+                setCenterTab={setCenterTab}
+                isDiscussionGenerating={isDiscussionGenerating}
+                handleSendMessage={handleSendMessage}
+              />
             </ResizablePanel>
             
             <ResizableHandle withHandle />
@@ -1442,127 +1023,16 @@ function HomeInner() {
         </div>
       </div>
 
-      <Sheet open={showFileExplorer} onOpenChange={(v) => setPanel('showFileExplorer', v)}>
-        <SheetContent side="left" className="w-80 p-0 sm:max-w-sm">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2 text-sm">
-              <FolderTree className="h-4 w-4 text-muted-foreground" />
-              Files
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto h-[calc(100vh-57px)]">
-            {settings.useDualModels && (
-              <div className="p-2 border-b">
-                <MemoizedProjectTeamPanel
-                  projectId={activeProjectId}
-                  llmSettings={{
-                    endpoint: settings.endpoint,
-                    plannerModel: settings.plannerModel,
-                    builderModel: settings.builderModel,
-                  }}
-                />
-              </div>
-            )}
-            
-            {activeProject?.generatedFiles && activeProject.generatedFiles.length > 0 ? (
-              <MemoizedFileExplorer
-                files={activeProject.generatedFiles}
-                selectedFile={selectedFile}
-                onSelectFile={setSelectedFile}
-                isGenerating={isGenerating}
-                className="h-full"
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center h-64 p-4 text-center">
-                <FolderTree className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                <p className="text-sm text-muted-foreground">
-                  No files generated yet
-                </p>
-                <p className="text-xs text-muted-foreground/70 mt-1">
-                  Start a conversation to generate your app
-                </p>
-              </div>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
-      
       <SuccessCelebration show={showCelebration} onComplete={() => setShowCelebration(false)} />
       
-      <AlertDialog 
-        open={!!webSearchPermissionPending} 
-        onOpenChange={(open) => !open && setWebSearchPermissionPending(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <Globe className="h-5 w-5 text-emerald-500" />
-              Enable Web Search?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="space-y-3">
-              <p>{webSearchPermissionPending?.message}</p>
-              {webSearchPermissionPending?.needsApiKey && (
-                <div className="bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-md p-3">
-                  <p className="text-amber-700 dark:text-amber-300 font-medium">API Key Required</p>
-                  <p className="text-amber-600 dark:text-amber-400 text-sm mt-1">
-                    Click the Settings button in the left sidebar, scroll to "Web Search" section, and add your Serper.dev API key. Get a free key at serper.dev
-                  </p>
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Web search uses Serper.dev to fetch current information from the internet.
-              </p>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel 
-              onClick={() => {
-                setWebSearchPermissionPending(null);
-                toast({
-                  title: "Continuing without web search",
-                  description: "Results may not include the latest information",
-                });
-              }}
-              data-testid="button-skip-web-search"
-            >
-              Continue Without
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (webSearchPermissionPending?.needsApiKey) {
-                  toast({
-                    title: "Add API Key",
-                    description: "Open Settings to add your Serper.dev API key",
-                  });
-                } else {
-                  const newSettings = { ...settings, webSearchEnabled: true };
-                  setSettings(newSettings);
-                  toast({
-                    title: "Web Search Enabled",
-                    description: "Retrying your request with web search...",
-                  });
-                  if (webSearchPermissionPending?.pendingContent) {
-                    setTimeout(() => {
-                      handleSendMessage(webSearchPermissionPending.pendingContent);
-                    }, 500);
-                  }
-                }
-                setWebSearchPermissionPending(null);
-              }}
-              data-testid="button-enable-web-search"
-            >
-              {webSearchPermissionPending?.needsApiKey ? (
-                "Got it"
-              ) : (
-                <>
-                  <Globe className="h-4 w-4 mr-2" />
-                  Enable & Continue
-                </>
-              )}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <WebSearchDialog
+        webSearchPermissionPending={webSearchPermissionPending}
+        setWebSearchPermissionPending={setWebSearchPermissionPending}
+        settings={settings}
+        setSettings={setSettings}
+        handleSendMessage={handleSendMessage}
+        toast={toast}
+      />
       <KeyboardShortcutsDialog
         open={shortcutsDialog.open}
         onOpenChange={shortcutsDialog.setOpen}
@@ -1579,105 +1049,28 @@ function HomeInner() {
         isGenerating={isGenerating || isPlanning}
         isDarkMode={isDarkMode}
       />
-      <Sheet open={showDatabasePanel} onOpenChange={(v) => setPanel('showDatabasePanel', v)}>
-        <SheetContent side="right" className="w-[90vw] max-w-[1200px] sm:max-w-[1200px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Database className="h-5 w-5" />
-              Database Explorer
-            </SheetTitle>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)]">
-            <DatabasePanel />
-          </div>
-        </SheetContent>
-      </Sheet>
-      
-      <Sheet open={showAIInsights} onOpenChange={(v) => setPanel('showAIInsights', v)}>
-        <SheetContent side="right" className="w-[450px] sm:max-w-[450px] p-0">
-          <div className="h-full">
-            <AIInsightsPanel 
-              projectId={activeProjectId || undefined} 
-              isThinking={isGenerating || isPlanning}
-              onClose={() => setPanel('showAIInsights', false)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={showSelfTesting} onOpenChange={(v) => setPanel('showSelfTesting', v)}>
-        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <TestTube className="h-5 w-5" />
-              Self-Testing
-            </SheetTitle>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
-            <SelfTestingPanel
-              projectId={activeProjectId || "default"}
-              code={activeProject?.generatedCode || streamingCode || undefined}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={showSmartModel} onOpenChange={(v) => setPanel('showSmartModel', v)}>
-        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Router className="h-5 w-5" />
-              Smart Model Routing
-            </SheetTitle>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
-            <SmartModelSettings />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={showParallelExecution} onOpenChange={(v) => setPanel('showParallelExecution', v)}>
-        <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Layers className="h-5 w-5" />
-              Parallel Execution
-            </SheetTitle>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
-            <ParallelExecutionPanel />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={showIntelligenceDashboard} onOpenChange={(v) => setPanel('showIntelligenceDashboard', v)}>
-        <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5" />
-              Intelligence Dashboard
-            </SheetTitle>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
-            <IntelligenceDashboardPanel />
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <ImageImportDialog
-        projectId={activeProjectId || "default"}
-        open={showImageImport}
-        onOpenChange={(v) => setPanel('showImageImport', v)}
-        onCodeGenerated={(prompt) => {
-          setPanel('showImageImport', false);
-          toast({ title: "Design analyzed", description: "Code generation prompt ready. Paste it in the chat to generate." });
-        }}
-      />
-
-      <HooksConfigDialog
-        open={showHooksConfig}
-        onOpenChange={(v) => setPanel('showHooksConfig', v)}
-        projectId={activeProjectId}
+      <SidePanels
+        showFileExplorer={showFileExplorer}
+        showDatabasePanel={showDatabasePanel}
+        showAIInsights={showAIInsights}
+        showSelfTesting={showSelfTesting}
+        showSmartModel={showSmartModel}
+        showParallelExecution={showParallelExecution}
+        showIntelligenceDashboard={showIntelligenceDashboard}
+        showImageImport={showImageImport}
+        showHooksConfig={showHooksConfig}
+        setPanel={setPanel}
+        activeProjectId={activeProjectId}
+        activeProject={activeProject}
+        settings={settings}
+        selectedFile={selectedFile}
+        setSelectedFile={setSelectedFile}
+        isGenerating={isGenerating}
+        isPlanning={isPlanning}
+        streamingCode={streamingCode}
+        dreamTeamSettings={dreamTeamSettings}
+        startDreamTeamDiscussion={startDreamTeamDiscussion}
+        toast={toast}
       />
     </div>
   );

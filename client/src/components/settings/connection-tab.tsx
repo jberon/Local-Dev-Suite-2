@@ -1,0 +1,142 @@
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
+import { Separator } from "@/components/ui/separator";
+import { Wifi, WifiOff, Loader2, Check } from "lucide-react";
+import type { LLMSettings } from "@shared/schema";
+
+interface ConnectionTabProps {
+  settings: LLMSettings;
+  setSettings: (updater: (s: LLMSettings) => LLMSettings) => void;
+  isConnected: boolean | null;
+  loadedModel: string | null;
+  isChecking: boolean;
+  checkConnection: () => void;
+  saveConnectionSettings: () => void;
+}
+
+export function ConnectionTab({
+  settings,
+  setSettings,
+  isConnected,
+  loadedModel,
+  isChecking,
+  checkConnection,
+  saveConnectionSettings,
+}: ConnectionTabProps) {
+  return (
+    <div className="space-y-4" data-testid="section-connection">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Wifi className="w-4 h-4" />
+            LM Studio Connection
+          </CardTitle>
+          <CardDescription>
+            Connect to your local LM Studio server for AI-powered code generation.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="p-3 rounded-md bg-muted/50 border text-sm space-y-2">
+            <p className="font-medium">Quick Setup:</p>
+            <ol className="list-decimal list-inside space-y-1 text-muted-foreground text-xs">
+              <li>Open LM Studio and go to the <strong>Developer</strong> tab</li>
+              <li>Make sure <strong>Status: Running</strong> is enabled</li>
+              <li>Copy the URL shown under "Reachable at:" (usually http://127.0.0.1:1234)</li>
+              <li>Paste it below and add <strong>/v1</strong> at the end</li>
+            </ol>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="settings-endpoint">Server URL</Label>
+            <Input
+              id="settings-endpoint"
+              value={settings.endpoint}
+              onChange={(e) => setSettings(s => ({ ...s, endpoint: e.target.value }))}
+              placeholder="http://127.0.0.1:1234/v1"
+              className="font-mono text-sm"
+              data-testid="input-settings-endpoint"
+            />
+            <p className="text-xs text-muted-foreground">
+              Copy from LM Studio's "Reachable at:" and add <strong>/v1</strong>
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="settings-model">Model</Label>
+            <Input
+              id="settings-model"
+              value={settings.model}
+              onChange={(e) => setSettings(s => ({ ...s, model: e.target.value }))}
+              placeholder="Auto (uses first loaded model)"
+              className="font-mono text-sm"
+              data-testid="input-settings-model"
+            />
+            <p className="text-xs text-muted-foreground">
+              Leave empty to auto-detect the loaded model, or enter a specific model identifier.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="settings-temperature">Temperature</Label>
+              <span className="text-xs text-muted-foreground font-mono" data-testid="text-connection-temperature">{settings.temperature.toFixed(1)}</span>
+            </div>
+            <Slider
+              id="settings-temperature"
+              value={[settings.temperature]}
+              onValueChange={([v]) => setSettings(s => ({ ...s, temperature: v }))}
+              min={0}
+              max={1}
+              step={0.1}
+              data-testid="slider-connection-temperature"
+            />
+            <p className="text-xs text-muted-foreground">
+              Lower values produce more focused output. Higher values increase creativity.
+            </p>
+          </div>
+
+          <Separator />
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} />
+              <div>
+                <p className="text-sm font-medium" data-testid="text-connection-status">
+                  {isConnected ? "Connected" : "Not Connected"}
+                </p>
+                {isConnected && loadedModel && (
+                  <p className="text-xs text-muted-foreground" data-testid="text-loaded-model">
+                    Model: {loadedModel}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                onClick={() => checkConnection()}
+                disabled={isChecking}
+                data-testid="button-test-connection"
+              >
+                {isChecking ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : isConnected ? (
+                  <Check className="w-4 h-4 mr-2 text-green-500" />
+                ) : (
+                  <WifiOff className="w-4 h-4 mr-2" />
+                )}
+                Test Connection
+              </Button>
+              <Button onClick={saveConnectionSettings} data-testid="button-save-connection">
+                Save
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

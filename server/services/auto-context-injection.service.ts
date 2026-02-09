@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokens } from "../lib/token-estimator";
+import { TIMING } from "../lib/constants";
 
 interface FileInfo {
   path: string;
@@ -38,7 +39,7 @@ class AutoContextInjectionService extends BaseService {
     super("AutoContextInjectionService");
     this.dependencyGraphs = this.createManagedMap<string, DependencyGraph>({ maxSize: 50, strategy: "lru" });
     this.graphLastAccess = this.createManagedMap<string, number>({ maxSize: 50, strategy: "lru" });
-    this.cleanupTimer = setInterval(() => this.evictStaleGraphs(), 60000);
+    this.cleanupTimer = setInterval(() => this.evictStaleGraphs(), TIMING.CLEANUP_INTERVAL_MS);
   }
 
   destroy(): void {

@@ -18,7 +18,6 @@ import runtimeRoutes from "./routes/runtime";
 import discussionRoutes from "./routes/discussion";
 import templateRoutes from "./routes/templates";
 import parallelRoutes from "./routes/parallel";
-import intelligenceV2Routes from "./routes/intelligence-v2";
 import gitPublishingRoutes from "./routes/git-publishing";
 import agentQueueRoutes from "./routes/agent-queue";
 import budgetRoutes from "./routes/budget";
@@ -46,15 +45,8 @@ export async function registerRoutes(
   
   app.use(requestMetrics);
 
-  // --- Infrastructure ---
-  app.get("/api/health", (_req, res) => {
-    res.json({
-      status: "healthy",
-      uptime: process.uptime(),
-      timestamp: Date.now(),
-      version: "1.0.0",
-    });
-  });
+  // --- Infrastructure (no rate limiting for health probes) ---
+  app.use("/api/health", healthRoutes);
 
   // --- Project Domain ---
   app.use("/api/projects", apiRateLimiter, projectRoutes);
@@ -85,18 +77,16 @@ export async function registerRoutes(
   }, correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
 
   // --- Infrastructure ---
-  app.use("/api/health", healthRoutes);
   app.use("/api/database", apiRateLimiter, databaseRoutes);
   
-  // --- Intelligence (v1 + v2 merged under single path) ---
+  // --- Intelligence (v1 + v2 merged into single router) ---
   app.use("/api/intelligence", apiRateLimiter, intelligenceRoutes);
-  app.use("/api/intelligence", apiRateLimiter, intelligenceV2Routes);
 
   // Backward-compatible path (deprecated, use /api/intelligence/* instead)
   app.use("/api/intelligence-v2", (req, res, next) => {
     res.setHeader("X-API-Deprecation", "Use /api/intelligence/* instead");
     next();
-  }, apiRateLimiter, intelligenceV2Routes);
+  }, apiRateLimiter, intelligenceRoutes);
 
   // --- Build ---
   app.use("/api/optimization", apiRateLimiter, optimizationRoutes);

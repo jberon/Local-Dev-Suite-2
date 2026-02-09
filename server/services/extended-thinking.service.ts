@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { TIMING } from "../lib/constants";
 
 export type ThinkingMode = "standard" | "extended" | "deep";
 
@@ -38,7 +39,7 @@ interface ThinkingConfig {
 const DEFAULT_CONFIG: ThinkingConfig = {
   mode: "standard",
   maxSteps: 3,
-  stepTimeout: 30000,
+  stepTimeout: TIMING.MEDIUM_TIMEOUT_MS,
   autoTriggerOnComplexity: true,
   complexityThreshold: 0.7,
   loopDetectionEnabled: true,
@@ -48,7 +49,7 @@ const DEFAULT_CONFIG: ThinkingConfig = {
 const EXTENDED_CONFIG: ThinkingConfig = {
   mode: "extended",
   maxSteps: 7,
-  stepTimeout: 60000,
+  stepTimeout: TIMING.CLEANUP_INTERVAL_MS,
   autoTriggerOnComplexity: true,
   complexityThreshold: 0.5,
   loopDetectionEnabled: true,
@@ -58,7 +59,7 @@ const EXTENDED_CONFIG: ThinkingConfig = {
 const DEEP_CONFIG: ThinkingConfig = {
   mode: "deep",
   maxSteps: 15,
-  stepTimeout: 120000,
+  stepTimeout: TIMING.LONG_TIMEOUT_MS,
   autoTriggerOnComplexity: true,
   complexityThreshold: 0.3,
   loopDetectionEnabled: true,

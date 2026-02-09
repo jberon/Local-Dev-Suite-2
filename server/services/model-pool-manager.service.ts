@@ -2,6 +2,7 @@ import { BaseService } from "../lib/base-service";
 import { llmConnectionPool } from "../lib/llm-connection-pool";
 import OpenAI from "openai";
 import { lazyService } from "../lib/lazy-service";
+import { TIMING } from "../lib/constants";
 
 export interface ModelSlot {
   id: string;
@@ -60,8 +61,8 @@ export interface PoolStats {
 const DEFAULT_CONFIG: PoolConfig = {
   endpoints: ["http://localhost:1234/v1"],
   maxSlotsPerModel: 3,
-  slotTimeoutMs: 600000,
-  discoveryIntervalMs: 30000,
+  slotTimeoutMs: TIMING.SLOT_TIMEOUT_MS,
+  discoveryIntervalMs: TIMING.KEEPALIVE_INTERVAL_MS,
   roleAssignments: {},
 };
 

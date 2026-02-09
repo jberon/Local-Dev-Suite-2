@@ -2,11 +2,12 @@ import logger from "./logger";
 import { serviceRegistry } from "./service-registry";
 import { llmConnectionPool } from "./llm-connection-pool";
 import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
+import { TIMING } from "./constants";
 
 let isShuttingDown = false;
 let unhandledRejectionCount = 0;
 const MAX_UNHANDLED_REJECTIONS = 10;
-const REJECTION_WINDOW_MS = 60000;
+const REJECTION_WINDOW_MS = TIMING.REJECTION_WINDOW_MS;
 let rejectionWindowStart = Date.now();
 
 export function isShutdownInProgress(): boolean {
@@ -25,7 +26,7 @@ export interface ShutdownOptions {
 }
 
 export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
-  const { httpServer, pool, forceTimeoutMs = 5000, beforeShutdown } = options;
+  const { httpServer, pool, forceTimeoutMs = TIMING.SHORT_TIMEOUT_MS, beforeShutdown } = options;
 
   const shutdown = async (signal: string) => {
     if (isShuttingDown) return;

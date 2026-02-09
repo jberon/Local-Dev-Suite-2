@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import logger from "./logger";
+import { TIMING } from "./constants";
 
 export interface SSEConnection {
   send(event: string, data: unknown): void;
@@ -26,7 +27,7 @@ export function createSSEConnection(req: Request, res: Response, label?: string)
     if (connected) {
       res.write(": heartbeat\n\n");
     }
-  }, 30000);
+  }, TIMING.KEEPALIVE_INTERVAL_MS);
 
   req.on("close", () => {
     connected = false;

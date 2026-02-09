@@ -2,6 +2,7 @@ import { BaseService, ManagedMap } from "../lib/base-service";
 import * as crypto from "crypto";
 import { lazyService } from "../lib/lazy-service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
+import { TIMING, LIMITS } from "../lib/constants";
 
 export interface CacheEntry {
   id: string;
@@ -64,13 +65,13 @@ class KVCacheService extends BaseService {
 
   private constructor() {
     super("KVCacheService");
-    this.cache = this.createManagedMap<string, CacheEntry>({ maxSize: 1000, strategy: "lru" });
+    this.cache = this.createManagedMap<string, CacheEntry>({ maxSize: LIMITS.MAX_CACHE_ENTRIES, strategy: "lru" });
     this.contextIndex = this.createManagedMap<string, Set<string>>({ maxSize: 200, strategy: "lru" });
     this.config = {
       maxEntries: 100,
       maxTokensPerEntry: 8192,
       maxTotalTokens: 500000,
-      ttlMs: 30 * 60 * 1000,
+      ttlMs: TIMING.KV_CACHE_TTL_MS,
       minReuseThreshold: 0.5,
       enabled: true,
     };

@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
+import { TIMING } from "../lib/constants";
 
 export interface StreamingMetrics {
   tokenCount: number;
@@ -63,7 +64,7 @@ class StreamingBudgetService extends BaseService {
     this.activeStreams = this.createManagedMap<string, StreamingSession>({ maxSize: 50, strategy: "lru" });
     this.sessionStartTimes = this.createManagedMap<string, number>({ maxSize: 50, strategy: "lru" });
     
-    this.cleanupTimer = setInterval(() => this.evictStaleSessions(), 30000);
+    this.cleanupTimer = setInterval(() => this.evictStaleSessions(), TIMING.EVICTION_INTERVAL_MS);
   }
 
   destroy(): void {

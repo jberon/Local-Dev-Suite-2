@@ -1,6 +1,7 @@
 import logger from "./logger";
 import { db } from "../db";
 import { circuitBreakerState as cbTable } from "@shared/schema";
+import { TIMING, LIMITS } from "./constants";
 
 export type CircuitState = "closed" | "open" | "half-open";
 
@@ -13,9 +14,9 @@ interface CircuitBreakerConfig {
 }
 
 const DEFAULT_CONFIG: CircuitBreakerConfig = {
-  failureThreshold: 3,
-  successThreshold: 2,
-  timeout: 30000,
+  failureThreshold: LIMITS.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+  successThreshold: LIMITS.CIRCUIT_BREAKER_SUCCESS_THRESHOLD,
+  timeout: TIMING.MEDIUM_TIMEOUT_MS,
   persist: false,
 };
 
@@ -290,9 +291,9 @@ export class CircuitOpenError extends Error {
 }
 
 export const llmCircuitBreaker = new CircuitBreaker({
-  failureThreshold: 3,
-  successThreshold: 2,
-  timeout: 30000,
+  failureThreshold: LIMITS.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+  successThreshold: LIMITS.CIRCUIT_BREAKER_SUCCESS_THRESHOLD,
+  timeout: TIMING.MEDIUM_TIMEOUT_MS,
 });
 
 export const circuitBreakerRegistry = new CircuitBreakerRegistry();

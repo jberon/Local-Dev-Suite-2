@@ -1,0 +1,181 @@
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Zap, Square, X, AlertTriangle, Search } from "lucide-react";
+import { PreviewIframe } from "./preview-iframe";
+import type { GeneratedFile, ValidationResult } from "@shared/schema";
+
+interface EnvVariable {
+  name: string;
+  description: string;
+}
+
+interface EnvResult {
+  variables: EnvVariable[];
+}
+
+interface PreviewContentProps {
+  code: string;
+  localCode: string;
+  isGenerating: boolean;
+  hasFullStackProject: boolean;
+  iframeKey: number;
+  previewIframeRef: React.MutableRefObject<HTMLIFrameElement | null>;
+  previewDataUrl: string;
+  isFullscreen: boolean;
+  setIsFullscreen: (v: boolean) => void;
+  visualEditorEnabled: boolean;
+  setVisualEditorEnabled: (v: boolean) => void;
+  projectId?: string;
+  setLocalCode: (code: string) => void;
+  setHasUnsavedChanges: (v: boolean) => void;
+  saveCode: (code: string) => Promise<void>;
+  isCompiling: boolean;
+  bundleErrors: string[];
+  bundledPreviewHtml: string | null;
+  bundleWarnings: string[];
+  lastBundleTime: number | null;
+  rebundle: () => void;
+  safeGeneratedFiles: GeneratedFile[];
+  validation?: ValidationResult;
+  toast: (opts: { title: string; description?: string }) => void;
+  isHealing: boolean;
+  healStatus: string | null;
+  healCount: number;
+  healQualityScore: number | null;
+  cancelHeal: () => void;
+  resetHealCount: () => void;
+  hasEnvVars: boolean;
+  envResult: EnvResult | null;
+  dismissEnv: () => void;
+}
+
+export function PreviewContent({
+  code,
+  localCode,
+  isGenerating,
+  hasFullStackProject,
+  iframeKey,
+  previewIframeRef,
+  previewDataUrl,
+  isFullscreen,
+  setIsFullscreen,
+  visualEditorEnabled,
+  setVisualEditorEnabled,
+  projectId,
+  setLocalCode,
+  setHasUnsavedChanges,
+  saveCode,
+  isCompiling,
+  bundleErrors,
+  bundledPreviewHtml,
+  bundleWarnings,
+  lastBundleTime,
+  rebundle,
+  safeGeneratedFiles,
+  validation,
+  toast,
+  isHealing,
+  healStatus,
+  healCount,
+  healQualityScore,
+  cancelHeal,
+  resetHealCount,
+  hasEnvVars,
+  envResult,
+  dismissEnv,
+}: PreviewContentProps) {
+  return (
+    <div className="h-full flex flex-col bg-white dark:bg-background transition-opacity duration-300 relative">
+      {isHealing && (
+        <div className="absolute top-2 right-2 z-40 flex items-center gap-2 bg-card/95 backdrop-blur-sm border rounded-md px-3 py-1.5 shadow-sm" data-testid="status-auto-heal">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" />
+          <span className="text-xs text-muted-foreground">{healStatus || "Auto-healing..."}</span>
+          <Button size="icon" variant="ghost" className="h-5 w-5" onClick={cancelHeal} data-testid="button-cancel-heal">
+            <Square className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+      {!isHealing && healCount > 0 && healStatus && !healStatus.startsWith("Waiting") && (
+        <div className="absolute top-2 right-2 z-40 flex items-center gap-2 bg-card/95 backdrop-blur-sm border rounded-md px-3 py-1.5 shadow-sm" data-testid="status-heal-result">
+          <Zap className={`h-3.5 w-3.5 ${healStatus.includes("failed") || healStatus.includes("Error") ? "text-amber-500" : "text-green-500"}`} />
+          <span className="text-xs text-muted-foreground">{healStatus} ({healCount}/3)</span>
+          {healQualityScore !== null && (
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0">{healQualityScore}%</Badge>
+          )}
+          <Button size="icon" variant="ghost" className="h-5 w-5" onClick={resetHealCount} data-testid="button-dismiss-heal-result">
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+      {hasEnvVars && envResult && (
+        <div className="absolute top-2 left-2 right-2 z-30 bg-amber-50 dark:bg-amber-950/80 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2 shadow-sm" data-testid="banner-env-vars">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span className="text-xs font-medium text-amber-800 dark:text-amber-200 truncate">
+                {envResult.variables.length} environment variable{envResult.variables.length > 1 ? "s" : ""} needed
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-5 w-5"
+                onClick={() => {
+                  toast({
+                    title: "Environment Variables Required",
+                    description: envResult.variables.map(v => `${v.name}: ${v.description}`).join("\n"),
+                  });
+                }}
+                data-testid="button-env-details"
+              >
+                <Search className="h-3 w-3" />
+              </Button>
+              <Button size="icon" variant="ghost" className="h-5 w-5" onClick={dismissEnv} data-testid="button-dismiss-env">
+                <Square className="h-3 w-3" />
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1 mt-1">
+            {envResult.variables.slice(0, 4).map(v => (
+              <Badge key={v.name} variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-100 dark:bg-amber-900/50 border-amber-300 dark:border-amber-700">
+                {v.name}
+              </Badge>
+            ))}
+            {envResult.variables.length > 4 && (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                +{envResult.variables.length - 4} more
+              </Badge>
+            )}
+          </div>
+        </div>
+      )}
+      <PreviewIframe
+        code={code}
+        localCode={localCode}
+        isGenerating={isGenerating}
+        hasFullStackProject={hasFullStackProject}
+        iframeKey={iframeKey}
+        previewIframeRef={previewIframeRef}
+        previewDataUrl={previewDataUrl}
+        isFullscreen={isFullscreen}
+        setIsFullscreen={setIsFullscreen}
+        visualEditorEnabled={visualEditorEnabled}
+        setVisualEditorEnabled={setVisualEditorEnabled}
+        projectId={projectId}
+        setLocalCode={setLocalCode}
+        setHasUnsavedChanges={setHasUnsavedChanges}
+        saveCode={saveCode}
+        isCompiling={isCompiling}
+        bundleErrors={bundleErrors}
+        bundledPreviewHtml={bundledPreviewHtml}
+        bundleWarnings={bundleWarnings}
+        lastBundleTime={lastBundleTime}
+        rebundle={rebundle}
+        safeGeneratedFiles={safeGeneratedFiles}
+        validation={validation}
+        toast={toast}
+      />
+    </div>
+  );
+}

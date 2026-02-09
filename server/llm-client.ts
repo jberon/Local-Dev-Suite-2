@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { llmCircuitBreaker, CircuitOpenError } from "./lib/circuit-breaker";
 import { getErrorMessage } from "./lib/errors";
+import { TIMING, LIMITS } from "./lib/constants";
 
 interface LLMClientConfig {
   endpoint: string;
@@ -80,7 +81,7 @@ const LLM_CONFIG = {
   maxQueueSize: parseInt(process.env.LLM_MAX_QUEUE_SIZE || "20", 10),
   
   // Request timeout in milliseconds (5 minutes default for large local LLM generations)
-  requestTimeoutMs: parseInt(process.env.LLM_REQUEST_TIMEOUT_MS || "300000", 10),
+  requestTimeoutMs: parseInt(process.env.LLM_REQUEST_TIMEOUT_MS || String(TIMING.LLM_REQUEST_TIMEOUT_MS), 10),
   
   // Chunk size for streaming responses (1KB default)
   streamChunkSize: parseInt(process.env.LLM_STREAM_CHUNK_SIZE || "1024", 10),
@@ -690,15 +691,15 @@ export const M4_PRO_CONFIG = {
     mmap: true,                    // Memory-mapped file loading
   },
   thresholds: {
-    warningLatencyMs: 30000,       // Warn if request takes > 30s
-    errorLatencyMs: 120000,        // Error if request takes > 2min
+    warningLatencyMs: TIMING.MEDIUM_TIMEOUT_MS,       // Warn if request takes > 30s
+    errorLatencyMs: TIMING.LONG_TIMEOUT_MS,        // Error if request takes > 2min
     minTokensPerSecond: 15,        // Minimum acceptable speed for M4 Pro
     targetTokensPerSecond: 30,     // Target speed for optimal experience
   },
   circuitBreaker: {
     failureThreshold: 3,           // Open after 3 consecutive failures
     successThreshold: 2,           // Close after 2 consecutive successes
-    timeout: 30000,                // Retry after 30 seconds
+    timeout: TIMING.MEDIUM_TIMEOUT_MS,                // Retry after 30 seconds
   },
 } as const;
 

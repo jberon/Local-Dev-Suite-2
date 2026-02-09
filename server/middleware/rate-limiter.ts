@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import logger from "../lib/logger";
+import { TIMING } from "../lib/constants";
 
 interface RateLimitConfig {
   windowMs: number;
@@ -18,7 +19,7 @@ export function rateLimiter(config: RateLimitConfig) {
       const entry = store.get(key);
       if (entry && now > entry.resetAt) store.delete(key);
     }
-  }, 60000);
+  }, TIMING.CLEANUP_INTERVAL_MS);
 
   if (cleanupInterval.unref) cleanupInterval.unref();
 

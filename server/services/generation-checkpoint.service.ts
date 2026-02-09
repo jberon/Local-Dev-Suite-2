@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { v4 as uuidv4 } from "uuid";
+import { TIMING } from "../lib/constants";
 
 export interface FileState {
   path: string;
@@ -34,7 +35,7 @@ export class GenerationCheckpointService extends BaseService {
   private static instance: GenerationCheckpointService;
   
   private checkpoints: ManagedMap<string, GenerationCheckpoint[]>;
-  private autoSaveInterval = 30000;
+  private autoSaveInterval = TIMING.AUTOSAVE_INTERVAL_MS;
   private maxCheckpointsPerProject = 20;
   private pendingFiles: ManagedMap<string, FileState[]>;
   private autoSaveTimers: ManagedMap<string, NodeJS.Timeout>;

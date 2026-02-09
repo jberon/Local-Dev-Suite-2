@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import logger from "../lib/logger";
+import { TIMING, LIMITS } from "../lib/constants";
 import { speculativeDecodingService } from "./speculative-decoding.service";
 import { quantizationDetectorService } from "./quantization-detector.service";
 import { kvCacheService } from "./kv-cache.service";
@@ -76,12 +77,12 @@ class V2OrchestratorService extends BaseService {
   private config: V2Config;
   private initialized = false;
   private promptHashCache: ManagedMap<string, { result: V2GenerationResult; timestamp: number }>;
-  private readonly promptCacheTTLMs = 60000;
+  private readonly promptCacheTTLMs = TIMING.PROMPT_CACHE_TTL_MS;
   private readonly maxPromptCacheSize = 100;
 
   private constructor() {
     super("V2OrchestratorService");
-    this.promptHashCache = this.createManagedMap({ maxSize: 1000, strategy: "lru" });
+    this.promptHashCache = this.createManagedMap({ maxSize: LIMITS.MAX_CACHE_ENTRIES, strategy: "lru" });
     this.config = {
       speculativeDecoding: true,
       quantizationAware: true,

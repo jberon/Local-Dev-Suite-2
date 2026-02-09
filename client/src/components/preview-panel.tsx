@@ -1,18 +1,10 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Eye, Minimize2, FileCode, RotateCcw, AlertTriangle, Save, Terminal, Search, ExternalLink, Loader2, Zap, Hammer, Square, FolderOpen, X } from "lucide-react";
-import Editor from "@monaco-editor/react";
+import { Eye, Minimize2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PublishingPanel } from "./publishing-panel";
 import type { ConsoleLog } from "./console-panel";
 import { TestPreview } from "./test-preview";
-import { FileExplorer } from "./file-explorer";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { GeneratedFile, DataModel, ValidationResult, LLMSettings } from "@shared/schema";
 import type { editor } from "monaco-editor";
@@ -22,123 +14,15 @@ import { usePreviewTesting } from "@/hooks/use-preview-testing";
 import { useEnvDetection } from "@/hooks/use-env-detection";
 import { getErrorMessage } from "@/lib/errors";
 import { PreviewToolbar } from "./preview/preview-toolbar";
-import { PreviewIframe } from "./preview/preview-iframe";
+import { CodeEditorPane } from "./preview/code-editor-pane";
+import { ConsoleTabContent } from "./preview/console-tab";
+import { SearchTabContent } from "./preview/search-tab";
+import type { SearchResult } from "./preview/search-tab";
+import { LocalBuildDialog } from "./preview/local-build-dialog";
+import { RegenerateDialog } from "./preview/regenerate-dialog";
+import { PreviewContent } from "./preview/preview-content";
 
-export function getFileLanguage(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase();
-  switch (ext) {
-    case 'ts':
-    case 'tsx':
-      return 'typescript';
-    case 'js':
-    case 'jsx':
-      return 'javascript';
-    case 'json':
-      return 'json';
-    case 'md':
-      return 'markdown';
-    case 'css':
-      return 'css';
-    case 'html':
-      return 'html';
-    default:
-      return 'plaintext';
-  }
-}
-
-interface CodeEditorPaneProps {
-  generatedFiles: GeneratedFile[];
-  selectedFile: GeneratedFile | null;
-  handleSelectFile: (file: GeneratedFile) => void;
-  handleCreateFile?: (path: string, content: string) => void;
-  handleDeleteFile?: (path: string) => void;
-  isGenerating: boolean;
-  hasFileChanges: boolean;
-  isFileSaving: boolean;
-  handleSaveFile: () => void;
-  editingFileContent: string | null;
-  handleFileContentChange: (value: string | undefined) => void;
-  fileEditorRef: React.MutableRefObject<editor.IStandaloneCodeEditor | null>;
-}
-
-function CodeEditorPane({
-  generatedFiles,
-  selectedFile,
-  handleSelectFile,
-  handleCreateFile,
-  handleDeleteFile,
-  isGenerating,
-  hasFileChanges,
-  isFileSaving,
-  handleSaveFile,
-  editingFileContent,
-  handleFileContentChange,
-  fileEditorRef,
-}: CodeEditorPaneProps) {
-  return (
-    <div className="flex h-full">
-      <FileExplorer
-        files={generatedFiles}
-        selectedFile={selectedFile}
-        onSelectFile={handleSelectFile}
-        onCreateFile={handleCreateFile}
-        onDeleteFile={handleDeleteFile}
-        isGenerating={isGenerating}
-        className="w-64 border-r"
-      />
-      <div className="flex-1 flex flex-col">
-        {selectedFile ? (
-          <>
-            <div className="flex items-center justify-between gap-2 px-3 py-2 border-b bg-muted/30">
-              <div className="flex items-center gap-2 min-w-0">
-                <FileCode className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                <span className="text-sm truncate">{selectedFile.path}</span>
-                {hasFileChanges && (
-                  <Badge variant="secondary" className="text-[10px] h-5">Modified</Badge>
-                )}
-              </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleSaveFile}
-                disabled={!hasFileChanges || isFileSaving}
-                className="gap-1"
-                data-testid="button-save-file"
-              >
-                <Save className="h-3.5 w-3.5" />
-                {isFileSaving ? "Saving..." : "Save"}
-              </Button>
-            </div>
-            <div className="flex-1">
-              <Editor
-                height="100%"
-                defaultLanguage={getFileLanguage(selectedFile.path)}
-                value={editingFileContent ?? selectedFile.content}
-                onChange={handleFileContentChange}
-                onMount={(editor) => { fileEditorRef.current = editor; }}
-                theme="vs-dark"
-                options={{
-                  readOnly: isGenerating,
-                  minimap: { enabled: false },
-                  fontSize: 13,
-                  lineNumbers: "on",
-                  scrollBeyondLastLine: false,
-                  wordWrap: "on",
-                  padding: { top: 16 },
-                }}
-              />
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center h-full text-center p-8">
-            <FileCode className="h-8 w-8 text-muted-foreground mb-3" />
-            <p className="text-sm text-muted-foreground">Select a file to view and edit</p>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
+export { getFileLanguage } from "./preview/code-editor-pane";
 
 interface PreviewPanelProps {
   code: string;
@@ -195,7 +79,7 @@ export function PreviewPanel({
   const [showTestPreview, setShowTestPreview] = useState(false);
   const [editingFileContent, setEditingFileContent] = useState<string | null>(null);
   const [codeSearchQuery, setCodeSearchQuery] = useState("");
-  const [codeSearchResults, setCodeSearchResults] = useState<Array<{ file: string; line: number; content: string; match: string }>>([]);
+  const [codeSearchResults, setCodeSearchResults] = useState<SearchResult[]>([]);
   const [isFileSaving, setIsFileSaving] = useState(false);
   const [hasFileChanges, setHasFileChanges] = useState(false);
   const [devToolsExpanded, setDevToolsExpanded] = useState(false);
@@ -347,10 +231,6 @@ export function PreviewPanel({
     };
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, []);
-
-  const clearConsole = useCallback(() => {
-    setConsoleLogs([]);
   }, []);
 
   useEffect(() => {
@@ -790,6 +670,38 @@ ${previewCode}
     return url;
   }, [localCode]);
 
+  const handleSearchChange = useCallback((query: string) => {
+    setCodeSearchQuery(query);
+    if (query.length >= 2) {
+      const results: SearchResult[] = [];
+      generatedFiles.forEach(file => {
+        const lines = file.content.split('\n');
+        lines.forEach((line, index) => {
+          if (line.toLowerCase().includes(query.toLowerCase())) {
+            results.push({
+              file: file.path,
+              line: index + 1,
+              content: line.trim(),
+              match: query,
+            });
+          }
+        });
+      });
+      setCodeSearchResults(results);
+    } else {
+      setCodeSearchResults([]);
+    }
+  }, [generatedFiles]);
+
+  const handleSearchResultClick = useCallback((result: SearchResult) => {
+    const file = generatedFiles.find(f => f.path === result.file);
+    if (file) {
+      setSelectedFile(file);
+      setEditingFileContent(file.content);
+      setActiveTab("files");
+    }
+  }, [generatedFiles]);
+
   const isEmpty = !localCode && !isGenerating && !hasFullStackProject;
 
   return (
@@ -862,98 +774,41 @@ ${previewCode}
         ) : (
           <>
             {activeTab === "preview" ? (
-              <div className="h-full flex flex-col bg-white dark:bg-background transition-opacity duration-300 relative">
-                {isHealing && (
-                  <div className="absolute top-2 right-2 z-40 flex items-center gap-2 bg-card/95 backdrop-blur-sm border rounded-md px-3 py-1.5 shadow-sm" data-testid="status-auto-heal">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" />
-                    <span className="text-xs text-muted-foreground">{healStatus || "Auto-healing..."}</span>
-                    <Button size="icon" variant="ghost" className="h-5 w-5" onClick={cancelHeal} data-testid="button-cancel-heal">
-                      <Square className="h-3 w-3" />
-                    </Button>
-                  </div>
-                )}
-                {!isHealing && healCount > 0 && healStatus && !healStatus.startsWith("Waiting") && (
-                  <div className="absolute top-2 right-2 z-40 flex items-center gap-2 bg-card/95 backdrop-blur-sm border rounded-md px-3 py-1.5 shadow-sm" data-testid="status-heal-result">
-                    <Zap className={`h-3.5 w-3.5 ${healStatus.includes("failed") || healStatus.includes("Error") ? "text-amber-500" : "text-green-500"}`} />
-                    <span className="text-xs text-muted-foreground">{healStatus} ({healCount}/3)</span>
-                    {healQualityScore !== null && (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">{healQualityScore}%</Badge>
-                    )}
-                    <Button size="icon" variant="ghost" className="h-5 w-5" onClick={resetHealCount} data-testid="button-dismiss-heal-result">
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </div>
-                )}
-                {hasEnvVars && envResult && (
-                  <div className="absolute top-2 left-2 right-2 z-30 bg-amber-50 dark:bg-amber-950/80 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2 shadow-sm" data-testid="banner-env-vars">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        <span className="text-xs font-medium text-amber-800 dark:text-amber-200 truncate">
-                          {envResult.variables.length} environment variable{envResult.variables.length > 1 ? "s" : ""} needed
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-5 w-5"
-                          onClick={() => {
-                            toast({
-                              title: "Environment Variables Required",
-                              description: envResult.variables.map(v => `${v.name}: ${v.description}`).join("\n"),
-                            });
-                          }}
-                          data-testid="button-env-details"
-                        >
-                          <Search className="h-3 w-3" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-5 w-5" onClick={dismissEnv} data-testid="button-dismiss-env">
-                          <Square className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {envResult.variables.slice(0, 4).map(v => (
-                        <Badge key={v.name} variant="outline" className="text-[10px] px-1.5 py-0 bg-amber-100 dark:bg-amber-900/50 border-amber-300 dark:border-amber-700">
-                          {v.name}
-                        </Badge>
-                      ))}
-                      {envResult.variables.length > 4 && (
-                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                          +{envResult.variables.length - 4} more
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <PreviewIframe
-                  code={code}
-                  localCode={localCode}
-                  isGenerating={isGenerating}
-                  hasFullStackProject={hasFullStackProject}
-                  iframeKey={iframeKey}
-                  previewIframeRef={previewIframeRef}
-                  previewDataUrl={previewDataUrl}
-                  isFullscreen={isFullscreen}
-                  setIsFullscreen={setIsFullscreen}
-                  visualEditorEnabled={visualEditorEnabled}
-                  setVisualEditorEnabled={setVisualEditorEnabled}
-                  projectId={projectId}
-                  setLocalCode={setLocalCode}
-                  setHasUnsavedChanges={setHasUnsavedChanges}
-                  saveCode={saveCode}
-                  isCompiling={isCompiling}
-                  bundleErrors={bundleErrors}
-                  bundledPreviewHtml={bundledPreviewHtml}
-                  bundleWarnings={bundleWarnings}
-                  lastBundleTime={lastBundleTime}
-                  rebundle={rebundle}
-                  safeGeneratedFiles={safeGeneratedFiles}
-                  validation={validation}
-                  toast={toast}
-                />
-              </div>
+              <PreviewContent
+                code={code}
+                localCode={localCode}
+                isGenerating={isGenerating}
+                hasFullStackProject={hasFullStackProject}
+                iframeKey={iframeKey}
+                previewIframeRef={previewIframeRef}
+                previewDataUrl={previewDataUrl}
+                isFullscreen={isFullscreen}
+                setIsFullscreen={setIsFullscreen}
+                visualEditorEnabled={visualEditorEnabled}
+                setVisualEditorEnabled={setVisualEditorEnabled}
+                projectId={projectId}
+                setLocalCode={setLocalCode}
+                setHasUnsavedChanges={setHasUnsavedChanges}
+                saveCode={saveCode}
+                isCompiling={isCompiling}
+                bundleErrors={bundleErrors}
+                bundledPreviewHtml={bundledPreviewHtml}
+                bundleWarnings={bundleWarnings}
+                lastBundleTime={lastBundleTime}
+                rebundle={rebundle}
+                safeGeneratedFiles={safeGeneratedFiles}
+                validation={validation}
+                toast={toast}
+                isHealing={isHealing}
+                healStatus={healStatus}
+                healCount={healCount}
+                healQualityScore={healQualityScore}
+                cancelHeal={cancelHeal}
+                resetHealCount={resetHealCount}
+                hasEnvVars={hasEnvVars}
+                envResult={envResult}
+                dismissEnv={dismissEnv}
+              />
             ) : activeTab === "files" ? (
               <CodeEditorPane
                 generatedFiles={generatedFiles}
@@ -970,125 +825,18 @@ ${previewCode}
                 fileEditorRef={fileEditorRef}
               />
             ) : activeTab === "search" ? (
-              <div className="h-full flex flex-col">
-                <div className="p-4 border-b">
-                  <div className="flex items-center gap-2">
-                    <Search className="h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search in all files..."
-                      value={codeSearchQuery}
-                      onChange={(e) => {
-                        const query = e.target.value;
-                        setCodeSearchQuery(query);
-                        if (query.length >= 2) {
-                          const results: Array<{ file: string; line: number; content: string; match: string }> = [];
-                          generatedFiles.forEach(file => {
-                            const lines = file.content.split('\n');
-                            lines.forEach((line, index) => {
-                              if (line.toLowerCase().includes(query.toLowerCase())) {
-                                results.push({
-                                  file: file.path,
-                                  line: index + 1,
-                                  content: line.trim(),
-                                  match: query,
-                                });
-                              }
-                            });
-                          });
-                          setCodeSearchResults(results);
-                        } else {
-                          setCodeSearchResults([]);
-                        }
-                      }}
-                      className="flex-1"
-                      data-testid="input-code-search"
-                    />
-                    {codeSearchResults.length > 0 && (
-                      <Badge variant="secondary">{codeSearchResults.length} results</Badge>
-                    )}
-                  </div>
-                </div>
-                <ScrollArea className="flex-1">
-                  {codeSearchResults.length > 0 ? (
-                    <div className="divide-y">
-                      {codeSearchResults.map((result, i) => (
-                        <div
-                          key={i}
-                          className="p-3 hover-elevate cursor-pointer"
-                          onClick={() => {
-                            const file = generatedFiles.find(f => f.path === result.file);
-                            if (file) {
-                              setSelectedFile(file);
-                              setEditingFileContent(file.content);
-                              setActiveTab("files");
-                            }
-                          }}
-                          data-testid={`search-result-${i}`}
-                        >
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-                            <FileCode className="h-3 w-3" />
-                            <span className="font-medium">{result.file}</span>
-                            <span>Line {result.line}</span>
-                          </div>
-                          <pre className="text-sm font-mono truncate">{result.content}</pre>
-                        </div>
-                      ))}
-                    </div>
-                  ) : codeSearchQuery.length >= 2 ? (
-                    <div className="flex items-center justify-center h-48 text-muted-foreground">
-                      No results found for "{codeSearchQuery}"
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-48 text-muted-foreground">
-                      <Search className="h-8 w-8 mb-2" />
-                      <p className="text-sm">Enter at least 2 characters to search</p>
-                    </div>
-                  )}
-                </ScrollArea>
-              </div>
+              <SearchTabContent
+                codeSearchQuery={codeSearchQuery}
+                codeSearchResults={codeSearchResults}
+                generatedFiles={generatedFiles}
+                onSearchChange={handleSearchChange}
+                onResultClick={handleSearchResultClick}
+              />
             ) : activeTab === "console" ? (
-              <div className="h-full flex flex-col">
-                <div className="p-4 border-b flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Terminal className="h-4 w-4" />
-                    <span className="font-medium">Console Output</span>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setConsoleLogs([])}
-                    data-testid="button-clear-console"
-                  >
-                    Clear
-                  </Button>
-                </div>
-                <ScrollArea className="flex-1 bg-muted/30">
-                  {consoleLogs.length > 0 ? (
-                    <div className="p-2 font-mono text-xs space-y-1">
-                      {consoleLogs.map((log, i) => (
-                        <div
-                          key={i}
-                          className={`px-2 py-1 rounded ${
-                            log.type === 'error' ? 'bg-red-500/10 text-red-500' :
-                            log.type === 'warn' ? 'bg-yellow-500/10 text-yellow-600' :
-                            log.type === 'info' ? 'bg-blue-500/10 text-blue-500' :
-                            'text-foreground'
-                          }`}
-                        >
-                          <span className="text-muted-foreground mr-2">[{log.timestamp}]</span>
-                          {log.message}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-48 text-muted-foreground">
-                      <Terminal className="h-8 w-8 mb-2" />
-                      <p className="text-sm">No console output yet</p>
-                      <p className="text-xs">Run your app to see logs here</p>
-                    </div>
-                  )}
-                </ScrollArea>
-              </div>
+              <ConsoleTabContent
+                consoleLogs={consoleLogs}
+                onClear={() => setConsoleLogs([])}
+              />
             ) : activeTab === "publish" ? (
               <PublishingPanel
                 projectId={projectId ? parseInt(projectId) : 0}
@@ -1101,39 +849,14 @@ ${previewCode}
         )}
       </div>
 
-      <Dialog open={showRegenerateDialog} onOpenChange={setShowRegenerateDialog}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Regenerate Project</DialogTitle>
-            <DialogDescription>
-              Edit the prompt and regenerate your project with the same data model.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <Textarea
-              value={editedPrompt}
-              onChange={(e) => setEditedPrompt(e.target.value)}
-              placeholder="Describe what you want to build..."
-              className="min-h-[120px]"
-              data-testid="input-regenerate-prompt"
-            />
-            {dataModel && (
-              <p className="text-xs text-muted-foreground mt-2">
-                Will regenerate with {dataModel.entities.length} data {dataModel.entities.length === 1 ? 'entity' : 'entities'}: {dataModel.entities.map(e => e.name).join(', ')}
-              </p>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowRegenerateDialog(false)} data-testid="button-cancel-regenerate">
-              Cancel
-            </Button>
-            <Button onClick={handleRegenerate} disabled={!editedPrompt.trim()} data-testid="button-confirm-regenerate">
-              <RotateCcw className="h-4 w-4 mr-2" />
-              Regenerate
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <RegenerateDialog
+        open={showRegenerateDialog}
+        onOpenChange={setShowRegenerateDialog}
+        editedPrompt={editedPrompt}
+        setEditedPrompt={setEditedPrompt}
+        dataModel={dataModel}
+        onRegenerate={handleRegenerate}
+      />
 
       <TestPreview
         code={code || generatedFiles.map(f => f.content).join('\n')}
@@ -1142,68 +865,16 @@ ${previewCode}
         projectName={projectName}
       />
 
-      <Dialog open={showLocalBuildLogs} onOpenChange={setShowLocalBuildLogs}>
-        <DialogContent className="sm:max-w-2xl max-h-[80vh]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Terminal className="h-5 w-5" />
-              Local Build
-              {localBuildStatus === "running" && localBuildPort && (
-                <Badge variant="secondary" className="ml-2 gap-1 text-green-600">
-                  <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-                  Running on :{localBuildPort}
-                </Badge>
-              )}
-              {localBuildStatus === "building" && (
-                <Badge variant="secondary" className="ml-2 gap-1">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Building...
-                </Badge>
-              )}
-              {localBuildStatus === "error" && (
-                <Badge variant="destructive" className="ml-2">Error</Badge>
-              )}
-            </DialogTitle>
-            <DialogDescription>
-              {localBuildPath && (
-                <span className="flex items-center gap-1 font-mono text-xs">
-                  <FolderOpen className="h-3 w-3" />
-                  {localBuildPath}
-                </span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <ScrollArea className="h-[400px] w-full rounded border bg-black p-4">
-            <pre className="text-xs text-green-400 font-mono whitespace-pre-wrap">
-              {localBuildLogs.join("\n") || "No logs yet..."}
-            </pre>
-          </ScrollArea>
-          <DialogFooter className="gap-2">
-            {localBuildStatus === "running" && localBuildPort && (
-              <Button
-                variant="outline"
-                onClick={() => window.open(`http://localhost:${localBuildPort}`, "_blank")}
-                className="gap-1"
-              >
-                <ExternalLink className="h-4 w-4" />
-                Open localhost:{localBuildPort}
-              </Button>
-            )}
-            {localBuildStatus === "running" && (
-              <Button variant="destructive" onClick={handleStopLocalBuild} className="gap-1">
-                <Square className="h-4 w-4" />
-                Stop
-              </Button>
-            )}
-            {localBuildStatus !== "building" && localBuildStatus !== "running" && (
-              <Button onClick={handleLocalBuild} className="gap-1">
-                <Hammer className="h-4 w-4" />
-                Start Build
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LocalBuildDialog
+        open={showLocalBuildLogs}
+        onOpenChange={setShowLocalBuildLogs}
+        localBuildStatus={localBuildStatus}
+        localBuildPort={localBuildPort}
+        localBuildLogs={localBuildLogs}
+        localBuildPath={localBuildPath}
+        onStartBuild={handleLocalBuild}
+        onStopBuild={handleStopLocalBuild}
+      />
     </div>
   );
 }

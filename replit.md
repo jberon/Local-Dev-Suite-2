@@ -51,17 +51,23 @@ LocalForge is an AI-powered web application builder that generates working React
 
 ### Code Quality & Architecture Audit (Feb 2026)
 - **Service Consolidation**: Created 3 unified facade services (unified-autofix, context-management, semantic-context-unified), removed dead self-testing service, updated orchestrator facade to include parallel pipeline
-- **Type Safety Hardening**: Fixed all 79 `catch(e: any)` blocks to use `catch(e: unknown)` with proper type narrowing via `server/lib/errors.ts` (getErrorMessage, toError, AppError hierarchy)
+- **Type Safety Hardening**: Fixed all 79 `catch(e: any)` blocks to `catch(e: unknown)` + eliminated 46 explicit `: any` annotations from critical paths via `server/lib/errors.ts` (getErrorMessage, toError, AppError hierarchy)
 - **Storage Layer Unification**: Created 5 domain-specific repository modules (`server/repositories/`) for agent_feedback, agent_costs, dead_letter_entries, webhook_deliveries, project_budgets
-- **Frontend Decomposition**: Extracted components reducing home.tsx by 335 lines, preview-panel.tsx by 638 lines, analytics.tsx by 651 lines (total -1,624 lines)
+- **Database Indexes**: Added 34 indexes across all schema files for frequently-queried columns (projectId, jobId, status, etc.)
+- **Frontend Decomposition**: Two rounds of extraction — total reduction: home.tsx (2776→1077), preview-panel.tsx (1847→880), settings.tsx (931→281), analytics.tsx (1252→601). Extracted into `client/src/components/home/`, `preview/`, `settings/`, `analytics/`
 - **Service Standardization**: Migrated 16 services to BaseService pattern with lifecycle hooks; all services use consistent naming conventions (kebab-case .service.ts)
-- **Route Consolidation**: Merged duplicate intelligence endpoints, organized routes by 8 domains (Project, LLM, Analytics, Agent, Infrastructure, Intelligence, Build, Integration)
+- **Route Consolidation**: Merged intelligence-v2.ts into intelligence.ts, removed redundant generation.ts wrapper, organized routes by 8 domains — reduced from 45 to 43 route files
+- **SSE Utility**: Created `server/lib/sse.ts` shared utility with `createSSEConnection()`, refactored all 11 SSE route implementations to use it
+- **Token Estimation**: Created `server/lib/token-estimator.ts`, replaced 11 duplicate `estimateTokens()` implementations across services
+- **Constants Centralization**: Created `server/lib/constants.ts` with TIMING and LIMITS objects, replaced magic numbers in 18+ files
 - **Observability**: `server/lib/metrics.ts` — lightweight in-process metrics collector; `server/middleware/request-metrics.ts` — per-request latency/error tracking; `GET /api/health/metrics` endpoint
+- **Deep Health Checks**: Enhanced `/api/health` with DB connectivity check (latency), LLM endpoint ping, cache stats. Added `/api/health/ready` (readiness probe) and `/api/health/live` (liveness probe)
+- **Graceful Shutdown**: Consolidated duplicate SIGTERM/SIGINT handlers into single `server/lib/graceful-shutdown.ts` with `beforeShutdown` hook
 - **In-Memory State Audit**: Documented 55+ state variables across 50+ services in `docs/in-memory-state-audit.md`
 
 ### Testing
-- **Unit Tests**: 157 tests across 23 files — all passing (100% pass rate)
-- **Test Files**: budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery, unified-autofix, context-management, orchestrator-facade, feedback-repository, budgets-repository, error-types, and more
+- **Unit Tests**: 202 tests across 31 files — all passing (100% pass rate)
+- **Test Files**: chat-generation, production-orchestrator, smart-context, code-runner, orchestrator, parallel-agent-queue, v2-orchestrator, model-router, budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery, unified-autofix, context-management, orchestrator-facade, feedback-repository, budgets-repository, error-types, and more
 - **Integration Tests**: 16 API endpoint tests (budget, quality, feedback-weights, API versioning, download) — all passing
 - **E2E Tests**: Playwright tests for home page, settings page, API versioning with deprecation headers
 

@@ -1,4 +1,5 @@
 import * as esbuild from 'esbuild-wasm';
+import { getErrorMessage } from "@/lib/errors";
 
 let esbuildInitialized = false;
 let initPromise: Promise<void> | null = null;
@@ -241,8 +242,8 @@ export async function bundleProject(virtualFiles: VirtualFile[]): Promise<Bundle
     const warnings = result.warnings.map(w => `${w.location?.file || 'unknown'}:${w.location?.line || 0} - ${w.text}`);
     
     return { code: output, errors, warnings };
-  } catch (error: any) {
-    const errorMessage = error.message || String(error);
+  } catch (error: unknown) {
+    const errorMessage = getErrorMessage(error) || String(error);
     return {
       code: '',
       errors: [errorMessage],

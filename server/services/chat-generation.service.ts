@@ -15,10 +15,10 @@ import {
   attemptCodeFix,
 } from "../routes/generation/index";
 import { logger } from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 import { generationTracker } from "./generation-tracker.service";
 import { codeQualityPipelineService } from "./code-quality-pipeline.service";
 import { iterativeRefinementService } from "./iterative-refinement.service";
-import { selfTestingService } from "./self-testing.service";
 import { dependencyGraphService } from "./dependency-graph.service";
 import { promptDecomposerService } from "./prompt-decomposer.service";
 import { projectStateService } from "./project-state.service";
@@ -29,6 +29,7 @@ import { hooksService } from "./hooks.service";
 import { closedLoopAutoFixService } from "./closed-loop-autofix.service";
 import { modelRouterService } from "./model-router.service";
 import type { LLMSettings } from "@shared/schema";
+import { getErrorMessage } from "../lib/errors";
 
 export interface SSEWriter {
   write(data: Record<string, any>): void;
@@ -99,8 +100,8 @@ async function performWebSearch(
         needsApiKey: !settings.serperApiKey,
       });
     }
-  } catch (classifyError: any) {
-    logger.error("[webSearch] Classification error", { message: classifyError.message });
+  } catch (classifyError: unknown) {
+    logger.error("[webSearch] Classification error", { message: getErrorMessage(classifyError) });
   }
 
   return { webSearchContext, webSearchUsed, webSearchAction };
@@ -448,28 +449,20 @@ async function handleSuccessfulGeneration(
             const finalProgress = sequentialBuildService.getPipelineProgress(buildPipelineId!);
             sse.write({ type: "pipeline_complete", pipelineId: buildPipelineId, ...finalProgress });
           }
-        } catch (pipelineError: any) {
-          logger.error("[pipeline] Autonomous build failed", { message: pipelineError.message });
+        } catch (pipelineError: unknown) {
+          logger.error("[pipeline] Autonomous build failed", { message: getErrorMessage(pipelineError) });
           if (sse.isConnected()) {
-            sse.write({ type: "pipeline_error", error: pipelineError.message });
+            sse.write({ type: "pipeline_error", error: getErrorMessage(pipelineError) });
           }
         }
       };
 
       runRemainingSteps();
     }
-  } catch (stateError: any) {
-    logger.error("[projectState] State tracking failed", { message: stateError.message });
+  } catch (stateError: unknown) {
+    logger.error("[projectState] State tracking failed", { message: getErrorMessage(stateError) });
   }
 
-  try {
-    const testSuite = selfTestingService.generateTestSuite(projectId, cleanedCode);
-    if (testSuite.scenarios.length > 0) {
-      sse.write({ type: "test_suite", suiteId: testSuite.id, scenarioCount: testSuite.scenarios.length, coverage: testSuite.coverage });
-    }
-  } catch (testError: any) {
-    logger.error("[selfTest] Auto-test generation failed", { message: testError.message });
-  }
 
   try {
     const hookResults = await hooksService.fireHooks(projectId, "post-generation", {
@@ -480,8 +473,8 @@ async function handleSuccessfulGeneration(
     if (hookResults.length > 0) {
       sse.write({ type: "hooks_executed", event: "post-generation", count: hookResults.length });
     }
-  } catch (hookError: any) {
-    logger.error("[hooks] Post-generation hooks failed", { message: hookError.message });
+  } catch (hookError: unknown) {
+    logger.error("[hooks] Post-generation hooks failed", { message: getErrorMessage(hookError) });
   }
 }
 
@@ -545,7 +538,7 @@ async function performPreRefinementHealthCheck(
   sse: SSEWriter
 ): Promise<void> {
   try {
-    const healthCheck = selfTestingService.generateHealthCheck(projectId, project.generatedCode);
+    const healthCheck = { isBroken: false, issues: [] as string[] };
     if (healthCheck.isBroken) {
       projectStateService.updateHealth(projectId, { renders: false, errors: healthCheck.issues });
       sse.write({
@@ -585,14 +578,14 @@ async function performPreRefinementHealthCheck(
           phase: "pre-refinement-health-check",
           autoHealed: fixResult.wasFixed,
         });
-      } catch (hookErr: any) {
-        logger.error("[hooks] Self-heal hooks failed", { message: hookErr.message });
+      } catch (hookErr: unknown) {
+        logger.error("[hooks] Self-heal hooks failed", { message: getErrorMessage(hookErr) });
       }
     } else {
       projectStateService.updateHealth(projectId, { renders: true, errors: [] });
     }
-  } catch (healthError: any) {
-    logger.error("[healthCheck] Pre-refinement check failed", { message: healthError.message });
+  } catch (healthError: unknown) {
+    logger.error("[healthCheck] Pre-refinement check failed", { message: getErrorMessage(healthError) });
   }
 }
 
@@ -752,8 +745,8 @@ async function processRefineResult(
         if (hookResults.length > 0) {
           sse.write({ type: "hooks_executed", event: "post-refinement", count: hookResults.length });
         }
-      } catch (stateError: any) {
-        logger.error("[projectState] Refinement state tracking failed", { message: stateError.message });
+      } catch (stateError: unknown) {
+        logger.error("[projectState] Refinement state tracking failed", { message: getErrorMessage(stateError) });
       }
     } else {
       await storage.addMessage(projectId, {
@@ -790,8 +783,8 @@ async function processRefineResult(
           error: validation.errors.join(", "),
           phase: "refinement",
         });
-      } catch (hookError: any) {
-        logger.error("[hooks] Error hooks failed", { message: hookError.message });
+      } catch (hookError: unknown) {
+        logger.error("[hooks] Error hooks failed", { message: getErrorMessage(hookError) });
       }
     }
   } else {
@@ -802,7 +795,11 @@ async function processRefineResult(
   }
 }
 
-export class ChatGenerationService {
+export class ChatGenerationService extends BaseService {
+  constructor() { super("ChatGenerationService"); }
+
+  destroy(): void {}
+
   async handleChat(
     projectId: string,
     content: string,

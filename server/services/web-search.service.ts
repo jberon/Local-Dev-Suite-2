@@ -1,4 +1,5 @@
 import { logger } from "../lib/logger";
+import { getErrorMessage } from "../lib/errors";
 
 export interface WebSearchResult {
   title: string;
@@ -68,12 +69,12 @@ export async function searchWeb(query: string, apiKey: string): Promise<WebSearc
       success: true,
       results,
     };
-  } catch (error: any) {
-    logger.error("Web search network error", { error: error.message });
+  } catch (error: unknown) {
+    logger.error("Web search network error", { error: getErrorMessage(error) });
     return {
       success: false,
       results: [],
-      error: `Network error: ${error.message}`,
+      error: `Network error: ${getErrorMessage(error)}`,
     };
   }
 }

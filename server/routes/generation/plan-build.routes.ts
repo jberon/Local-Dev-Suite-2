@@ -17,8 +17,8 @@ import {
 } from "./index";
 import { generateRateLimit } from "../../middleware/rate-limiter";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
-import { selfTestingService } from "../../services/self-testing.service";
 import { logger } from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
 
 const generateRequestSchema = z.object({
   projectName: z.string().min(1),
@@ -173,13 +173,13 @@ export function registerPlanBuildRoutes(router: Router): void {
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
         res.end();
 
-      } catch (error: any) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`);
+      } catch (error: unknown) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
         res.end();
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Plan error", {}, error instanceof Error ? error : new Error(String(error)));
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: getErrorMessage(error) });
     }
   }));
 
@@ -310,30 +310,22 @@ Generate complete, working code that implements this plan. Follow the file struc
           content: buildMessage,
         });
 
-        try {
-          const testSuite = selfTestingService.generateTestSuite(id, cleanedCode);
-          if (testSuite.scenarios.length > 0) {
-            res.write(`data: ${JSON.stringify({ type: "test_suite", suiteId: testSuite.id, scenarioCount: testSuite.scenarios.length, coverage: testSuite.coverage })}\n\n`);
-          }
-        } catch (testError: any) {
-          logger.error("[selfTest] Auto-test generation failed", { message: testError.message });
-        }
 
         res.write(`data: ${JSON.stringify({ type: "code", code: cleanedCode })}\n\n`);
         res.write(`data: ${JSON.stringify({ type: "validation", validation })}\n\n`);
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
         res.end();
 
-      } catch (error: any) {
+      } catch (error: unknown) {
         await storage.updateProject(id, { 
           plan: { ...project.plan, status: "failed" as const }
         });
-        res.write(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
         res.end();
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Build error", {}, error instanceof Error ? error : new Error(String(error)));
-      res.status(500).json({ error: error.message });
+      res.status(500).json({ error: getErrorMessage(error) });
     }
   }));
 

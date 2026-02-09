@@ -1,18 +1,16 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { Eye, Code, Download, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, FileCode, Database, ChevronRight, Rocket, RotateCcw, AlertTriangle, Save, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, FolderOpen, MousePointer2, X } from "lucide-react";
+import { Eye, Minimize2, FileCode, RotateCcw, AlertTriangle, Save, Terminal, Search, ExternalLink, Loader2, Zap, Hammer, Square, FolderOpen, X } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { useToast } from "@/hooks/use-toast";
 import { PublishingPanel } from "./publishing-panel";
-import { PreviewErrorBoundary } from "./error-boundary";
 import type { ConsoleLog } from "./console-panel";
-import { CodeAssistant } from "./code-assistant";
 import { TestPreview } from "./test-preview";
 import { FileExplorer } from "./file-explorer";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -22,7 +20,9 @@ import { useBundler } from "@/hooks/use-bundler";
 import { useAutoHeal } from "@/hooks/use-auto-heal";
 import { usePreviewTesting } from "@/hooks/use-preview-testing";
 import { useEnvDetection } from "@/hooks/use-env-detection";
-import { VisualEditorOverlay } from "./visual-editor-overlay";
+import { getErrorMessage } from "@/lib/errors";
+import { PreviewToolbar } from "./preview/preview-toolbar";
+import { PreviewIframe } from "./preview/preview-iframe";
 
 export function getFileLanguage(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase();
@@ -44,642 +44,6 @@ export function getFileLanguage(path: string): string {
     default:
       return 'plaintext';
   }
-}
-
-interface PreviewToolbarProps {
-  activeTab: "preview" | "files" | "publish" | "console" | "search";
-  setActiveTab: (tab: "preview" | "files" | "publish" | "console" | "search") => void;
-  hasFullStackProject: boolean;
-  generatedFiles: GeneratedFile[];
-  devToolsExpanded: boolean;
-  setDevToolsExpanded: (v: boolean) => void;
-  consoleLogs: ConsoleLog[];
-  isGenerating: boolean;
-  isCompiling: boolean;
-  bundleErrors: string[];
-  bundledPreviewHtml: string | null;
-  safeGeneratedFiles: GeneratedFile[];
-  code: string;
-  copied: boolean;
-  isFullscreen: boolean;
-  setIsFullscreen: (v: boolean) => void;
-  visualEditorEnabled: boolean;
-  setVisualEditorEnabled: (v: boolean) => void;
-  handleRefresh: () => void;
-  setShowTestPreview: (v: boolean) => void;
-  localBuildStatus: "idle" | "building" | "running" | "error";
-  localBuildPort: number | null;
-  handleLocalBuild: () => void;
-  handleStopLocalBuild: () => void;
-  showLocalBuildLogs: boolean;
-  setShowLocalBuildLogs: (v: boolean) => void;
-  projectId?: string;
-  handleCopy: () => void;
-  canRegenerate: boolean;
-  handleOpenRegenerate: () => void;
-  onDownload: () => void;
-  autoHealEnabled: boolean;
-  setAutoHealEnabled: (v: boolean) => void;
-  isHealing: boolean;
-  healCount: number;
-  onRunTests?: () => void;
-  isTestRunning?: boolean;
-  testProgress?: { current: number; total: number; scenarioName: string };
-  lastTestResult?: { totalPassed: number; totalFailed: number } | null;
-}
-
-function PreviewToolbar({
-  activeTab,
-  setActiveTab,
-  hasFullStackProject,
-  generatedFiles,
-  devToolsExpanded,
-  setDevToolsExpanded,
-  consoleLogs,
-  isGenerating,
-  isCompiling,
-  bundleErrors,
-  bundledPreviewHtml,
-  safeGeneratedFiles,
-  code,
-  copied,
-  isFullscreen,
-  setIsFullscreen,
-  visualEditorEnabled,
-  setVisualEditorEnabled,
-  handleRefresh,
-  setShowTestPreview,
-  localBuildStatus,
-  localBuildPort,
-  handleLocalBuild,
-  handleStopLocalBuild,
-  showLocalBuildLogs,
-  setShowLocalBuildLogs,
-  projectId,
-  handleCopy,
-  canRegenerate,
-  handleOpenRegenerate,
-  onDownload,
-  autoHealEnabled,
-  setAutoHealEnabled,
-  isHealing,
-  healCount,
-  onRunTests,
-  isTestRunning,
-  testProgress,
-  lastTestResult,
-}: PreviewToolbarProps) {
-  return (
-    <div className="flex items-center justify-between gap-2 px-4 py-3 border-b min-w-0">
-      <div className="flex items-center gap-3 min-w-0 flex-shrink overflow-x-auto">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "preview" | "files" | "publish" | "console" | "search")}>
-          <TabsList className="h-8">
-            <TabsTrigger value="preview" className="text-xs gap-1.5" data-testid="tab-preview">
-              <Eye className="h-3.5 w-3.5" />
-              Preview
-            </TabsTrigger>
-            {hasFullStackProject && (
-              <>
-                <TabsTrigger value="files" className="text-xs gap-1.5" data-testid="tab-files">
-                  <FolderTree className="h-3.5 w-3.5" />
-                  Files
-                  <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{generatedFiles.length}</Badge>
-                </TabsTrigger>
-                <TabsTrigger value="publish" className="text-xs gap-1.5" data-testid="tab-publish">
-                  <Package className="h-3.5 w-3.5" />
-                  Publish
-                </TabsTrigger>
-                <div className="relative flex items-center">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDevToolsExpanded(!devToolsExpanded);
-                    }}
-                    className="text-xs gap-1 text-muted-foreground"
-                    data-testid="button-dev-tools-toggle"
-                  >
-                    <Wrench className="h-3.5 w-3.5" />
-                    Dev
-                    <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${devToolsExpanded ? 'rotate-180' : ''}`} />
-                  </Button>
-                  {devToolsExpanded && (
-                    <div className="flex items-center ml-1 animate-in fade-in slide-in-from-left-2 duration-200">
-                      <TabsTrigger value="search" className="text-xs gap-1.5" data-testid="tab-search">
-                        <Search className="h-3.5 w-3.5" />
-                        Search
-                      </TabsTrigger>
-                      <TabsTrigger value="console" className="text-xs gap-1.5" data-testid="tab-console">
-                        <Terminal className="h-3.5 w-3.5" />
-                        Console
-                        {consoleLogs.length > 0 && (
-                          <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{consoleLogs.length}</Badge>
-                        )}
-                      </TabsTrigger>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </TabsList>
-        </Tabs>
-        {isGenerating && (
-          <div className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-full animate-in fade-in duration-300">
-            <div className="flex gap-0.5">
-              <div className="w-1.5 h-1.5 bg-primary rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-              <div className="w-1.5 h-1.5 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-              <div className="w-1.5 h-1.5 bg-primary rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-            </div>
-            <span className="text-xs font-medium text-primary">Building your app...</span>
-          </div>
-        )}
-        {!isGenerating && hasFullStackProject && (
-          <div className="flex items-center gap-2">
-            {isCompiling ? (
-              <Badge variant="secondary" className="gap-1.5 text-xs animate-pulse" data-testid="badge-compiling">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Compiling...
-              </Badge>
-            ) : bundleErrors.length > 0 ? (
-              <Badge variant="destructive" className="gap-1.5 text-xs" data-testid="badge-build-error">
-                <AlertTriangle className="h-3 w-3" />
-                Build failed
-              </Badge>
-            ) : bundledPreviewHtml ? (
-              <Badge variant="outline" className="gap-1.5 text-xs border-green-500/50 text-green-600 dark:text-green-400" data-testid="badge-build-success">
-                <Check className="h-3 w-3" />
-                {safeGeneratedFiles.length} files
-              </Badge>
-            ) : null}
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-1 flex-shrink-0">
-        {activeTab === "preview" && (code || hasFullStackProject) && (
-          <>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={() => setVisualEditorEnabled(!visualEditorEnabled)}
-              className={`toggle-elevate ${visualEditorEnabled ? "toggle-elevated text-primary" : ""}`}
-              data-testid="button-visual-editor"
-              title="Visual Editor - Click to edit elements"
-            >
-              <MousePointer2 className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={handleRefresh}
-              data-testid="button-refresh-preview"
-              title="Refresh preview (⌘R / Ctrl+R)"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-            <Button
-              size="icon"
-              variant={autoHealEnabled ? "default" : "ghost"}
-              onClick={() => setAutoHealEnabled(!autoHealEnabled)}
-              title={autoHealEnabled ? "Auto-heal ON - click to disable" : "Auto-heal OFF - click to enable"}
-              data-testid="button-toggle-auto-heal"
-              className={isHealing ? "animate-pulse" : ""}
-            >
-              <Zap className={`h-4 w-4 ${autoHealEnabled ? "" : "text-muted-foreground"}`} />
-            </Button>
-            <Button
-              size="icon"
-              variant={isTestRunning ? "default" : "ghost"}
-              onClick={onRunTests || (() => setShowTestPreview(true))}
-              disabled={isTestRunning || !code}
-              title={isTestRunning
-                ? `Testing: ${testProgress?.scenarioName || ""} (${testProgress?.current}/${testProgress?.total})`
-                : lastTestResult
-                  ? `Last run: ${lastTestResult.totalPassed} passed, ${lastTestResult.totalFailed} failed`
-                  : "Run Self-Tests"
-              }
-              data-testid="button-test-preview"
-              className={isTestRunning ? "animate-pulse" : ""}
-            >
-              {isTestRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-            </Button>
-            {hasFullStackProject && projectId && (
-              <>
-                {localBuildStatus === "running" ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => window.open(`http://localhost:${localBuildPort}`, "_blank")}
-                      className="gap-1 text-green-600 border-green-600"
-                      title={`Open localhost:${localBuildPort}`}
-                      data-testid="button-open-local-build"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      :{localBuildPort}
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={handleStopLocalBuild}
-                      title="Stop local build"
-                      data-testid="button-stop-local-build"
-                    >
-                      <Square className="h-4 w-4 text-red-500" />
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant={localBuildStatus === "building" ? "secondary" : "outline"}
-                    onClick={handleLocalBuild}
-                    disabled={localBuildStatus === "building"}
-                    className="gap-1"
-                    title="Build & run locally with npm (supports all packages)"
-                    data-testid="button-local-build"
-                  >
-                    {localBuildStatus === "building" ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Hammer className="h-3 w-3" />
-                    )}
-                    {localBuildStatus === "building" ? "Building..." : "Local Build"}
-                  </Button>
-                )}
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => setShowLocalBuildLogs(!showLocalBuildLogs)}
-                  title="Build logs"
-                  data-testid="button-build-logs"
-                >
-                  <Terminal className="h-4 w-4" />
-                </Button>
-              </>
-            )}
-          </>
-        )}
-        {(code || hasFullStackProject) && (
-          <>
-            {code && (
-              <>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={handleCopy}
-                  data-testid="button-copy-code"
-                >
-                  {copied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => setIsFullscreen(!isFullscreen)}
-                  data-testid="button-fullscreen"
-                >
-                  {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-                </Button>
-              </>
-            )}
-            {canRegenerate && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleOpenRegenerate}
-                className="gap-1.5"
-                data-testid="button-regenerate"
-                title="Regenerate project"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span className="hidden sm:inline">Regenerate</span>
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="default"
-              onClick={onDownload}
-              className="gap-1.5"
-              data-testid="button-download"
-              title="Download project"
-            >
-              <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Download</span>
-            </Button>
-            {projectId && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => window.open(`/preview/${projectId}`, "_blank")}
-                className="gap-1.5"
-                data-testid="button-open-browser"
-                title="View in Browser"
-              >
-                <ExternalLink className="h-4 w-4" />
-                <span className="hidden md:inline">View in Browser</span>
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-interface PreviewIframeProps {
-  code: string;
-  localCode: string;
-  isGenerating: boolean;
-  hasFullStackProject: boolean;
-  iframeKey: number;
-  previewIframeRef: React.RefObject<HTMLIFrameElement | null> | React.MutableRefObject<HTMLIFrameElement | null>;
-  previewDataUrl: string;
-  isFullscreen: boolean;
-  setIsFullscreen: (v: boolean) => void;
-  visualEditorEnabled: boolean;
-  setVisualEditorEnabled: (v: boolean) => void;
-  projectId?: string;
-  setLocalCode: (v: string) => void;
-  setHasUnsavedChanges: (v: boolean) => void;
-  saveCode: (code: string) => void;
-  isCompiling: boolean;
-  bundleErrors: string[];
-  bundledPreviewHtml: string | null;
-  bundleWarnings: string[];
-  lastBundleTime: number;
-  rebundle: () => void;
-  safeGeneratedFiles: GeneratedFile[];
-  validation?: ValidationResult;
-  toast: ReturnType<typeof useToast>["toast"];
-}
-
-function PreviewIframe({
-  code,
-  localCode,
-  isGenerating,
-  hasFullStackProject,
-  iframeKey,
-  previewIframeRef,
-  previewDataUrl,
-  isFullscreen,
-  setIsFullscreen,
-  visualEditorEnabled,
-  setVisualEditorEnabled,
-  projectId,
-  setLocalCode,
-  setHasUnsavedChanges,
-  saveCode,
-  isCompiling,
-  bundleErrors,
-  bundledPreviewHtml,
-  bundleWarnings,
-  lastBundleTime,
-  rebundle,
-  safeGeneratedFiles,
-  validation,
-  toast,
-}: PreviewIframeProps) {
-  if (code && !isGenerating) {
-    return (
-      <>
-        <div className="flex-1 overflow-hidden animate-in fade-in duration-500 relative flex">
-          <div className={`${visualEditorEnabled ? "flex-1" : "w-full"} h-full relative`}>
-            <iframe
-              key={iframeKey}
-              ref={previewIframeRef as React.LegacyRef<HTMLIFrameElement>}
-              src={previewDataUrl}
-              className="w-full h-full border-0"
-              sandbox="allow-scripts allow-same-origin"
-              title="App Preview"
-              data-testid="iframe-preview"
-            />
-            <Button
-              size="icon"
-              variant="secondary"
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              className="absolute bottom-4 right-4 shadow-lg z-10"
-              data-testid="button-popout-preview"
-              title={isFullscreen ? "Exit fullscreen" : "Open fullscreen preview"}
-            >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
-            </Button>
-          </div>
-          {visualEditorEnabled && (
-            <div className="w-64 border-l bg-background shrink-0 overflow-hidden">
-              <VisualEditorOverlay
-                enabled={visualEditorEnabled}
-                onToggle={() => setVisualEditorEnabled(false)}
-                projectId={projectId}
-                code={localCode}
-                onCodeUpdate={(updated) => {
-                  setLocalCode(updated);
-                  setHasUnsavedChanges(true);
-                  saveCode(updated);
-                }}
-                iframeRef={previewIframeRef}
-              />
-            </div>
-          )}
-        </div>
-      </>
-    );
-  }
-
-  if (isGenerating) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-6 p-8 animate-in fade-in duration-500">
-        <div className="relative">
-          <div className="w-16 h-16 border-2 border-primary/20 rounded-full" />
-          <div className="absolute inset-0 w-16 h-16 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <div className="absolute inset-2 w-12 h-12 border-2 border-primary/30 border-b-transparent rounded-full animate-spin" style={{ animationDirection: 'reverse', animationDuration: '1.5s' }} />
-        </div>
-        <div className="text-center space-y-2">
-          <p className="font-semibold text-lg">Creating your app</p>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            {code ? "Code is streaming in. Preview will appear when complete." : "Connecting to your local AI..."}
-          </p>
-        </div>
-        <div className="flex gap-2 mt-2">
-          <div className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '0ms' }} />
-          <div className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '200ms' }} />
-          <div className="w-2 h-2 bg-primary/60 rounded-full animate-pulse" style={{ animationDelay: '400ms' }} />
-        </div>
-      </div>
-    );
-  }
-
-  if (hasFullStackProject) {
-    if (isCompiling) {
-      return (
-        <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
-          <div className="relative">
-            <div className="w-16 h-16 border-2 border-primary/20 rounded-full" />
-            <div className="absolute inset-0 w-16 h-16 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-            <Zap className="absolute inset-0 m-auto h-6 w-6 text-primary" />
-          </div>
-          <div className="text-center space-y-2">
-            <p className="font-semibold text-lg">Compiling Project</p>
-            <p className="text-sm text-muted-foreground max-w-xs">
-              Bundling {safeGeneratedFiles.length} files with esbuild...
-            </p>
-          </div>
-        </div>
-      );
-    }
-
-    if (bundleErrors.length > 0) {
-      return (
-        <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
-          <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center">
-            <AlertTriangle className="h-8 w-8 text-red-500" />
-          </div>
-          <div>
-            <h3 className="font-semibold text-lg mb-2">Build Errors</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              {bundleErrors.length} error{bundleErrors.length > 1 ? 's' : ''} found while compiling your project
-            </p>
-            <div className="text-left max-w-lg mx-auto bg-muted/50 rounded-lg p-4">
-              <ScrollArea className="max-h-48">
-                {bundleErrors.map((error, i) => (
-                  <p key={i} className="text-sm text-red-600 dark:text-red-400 font-mono mb-2">{error}</p>
-                ))}
-              </ScrollArea>
-            </div>
-            <div className="flex items-center justify-center gap-2 mt-4">
-              <Button 
-                onClick={rebundle} 
-                variant="outline" 
-                className="gap-2" 
-                disabled={isCompiling}
-                data-testid="button-retry-build"
-              >
-                <RefreshCw className={`h-4 w-4 ${isCompiling ? 'animate-spin' : ''}`} />
-                {isCompiling ? 'Building...' : 'Retry Build'}
-              </Button>
-              <Button 
-                variant="ghost" 
-                className="gap-2"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(bundleErrors.join('\n'));
-                    toast({ title: "Errors copied to clipboard" });
-                  } catch (err) {
-                    toast({ title: "Failed to copy errors", variant: "destructive" });
-                  }
-                }}
-                data-testid="button-copy-errors"
-              >
-                <Copy className="h-4 w-4" />
-                Copy Errors
-              </Button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (bundledPreviewHtml) {
-      return (
-        <div className="flex-1 overflow-hidden animate-in fade-in duration-500 relative h-full flex">
-          <div className={`${visualEditorEnabled ? "flex-1" : "w-full"} h-full relative`}>
-            <iframe
-              key={iframeKey}
-              ref={previewIframeRef as React.LegacyRef<HTMLIFrameElement>}
-              src={bundledPreviewHtml}
-              className="w-full h-full border-0"
-              sandbox="allow-scripts allow-same-origin"
-              title="App Preview"
-              data-testid="iframe-bundled-preview"
-            />
-            <div className="absolute bottom-4 left-4 flex items-center gap-2">
-              <Badge variant="secondary" className="gap-1 text-xs">
-                <Zap className="h-3 w-3" />
-                Bundled in {lastBundleTime}ms
-              </Badge>
-              {bundleWarnings.length > 0 && (
-                <Badge variant="secondary" className="gap-1 text-xs bg-yellow-500/10 text-yellow-700 dark:text-yellow-400">
-                  <AlertTriangle className="h-3 w-3" />
-                  {bundleWarnings.length} warning{bundleWarnings.length > 1 ? "s" : ""}
-                </Badge>
-              )}
-            </div>
-            <Button
-              size="icon"
-              variant="secondary"
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              className="absolute bottom-4 right-4 shadow-lg z-10"
-              data-testid="button-popout-bundled-preview"
-              title={isFullscreen ? "Exit fullscreen" : "Open fullscreen preview"}
-            >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
-            </Button>
-          </div>
-          {visualEditorEnabled && (
-            <div className="w-64 border-l bg-background shrink-0 overflow-hidden">
-              <VisualEditorOverlay
-                enabled={visualEditorEnabled}
-                onToggle={() => setVisualEditorEnabled(false)}
-                projectId={projectId}
-                code={localCode}
-                onCodeUpdate={(updated) => {
-                  setLocalCode(updated);
-                  setHasUnsavedChanges(true);
-                  saveCode(updated);
-                }}
-                iframeRef={previewIframeRef}
-              />
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center">
-        <div className={`w-16 h-16 rounded-full flex items-center justify-center ${
-          validation && !validation.valid ? "bg-yellow-500/10" : "bg-green-500/10"
-        }`}>
-          {validation && !validation.valid ? (
-            <AlertTriangle className="h-8 w-8 text-yellow-500" />
-          ) : (
-            <Rocket className="h-8 w-8 text-green-500" />
-          )}
-        </div>
-        <div>
-          <h3 className="font-semibold text-lg mb-2">
-            {validation && !validation.valid ? "Project Generated (with warnings)" : "Full-Stack Project Ready!"}
-          </h3>
-          <p className="text-sm text-muted-foreground max-w-md">
-            Your complete project has been generated. Use the <strong>Files</strong> tab to browse all generated code,
-            or the <strong>Launch</strong> tab for step-by-step instructions to run your app.
-          </p>
-          {validation && (validation.warnings.length > 0 || validation.errors.length > 0) && (
-            <div className="mt-4 flex flex-wrap gap-2 justify-center">
-              {validation.valid ? (
-                <Badge variant="secondary" className="gap-1">
-                  <Check className="h-3 w-3" />
-                  Validated
-                </Badge>
-              ) : validation.errors.length > 0 ? (
-                <Badge variant="destructive" className="gap-1">
-                  <AlertTriangle className="h-3 w-3" />
-                  {validation.errors.length} error{validation.errors.length > 1 ? "s" : ""}
-                </Badge>
-              ) : null}
-              {validation.warnings.length > 0 && (
-                <Badge variant="secondary" className="gap-1 bg-yellow-500/10 text-yellow-700 dark:text-yellow-400">
-                  <AlertTriangle className="h-3 w-3" />
-                  {validation.warnings.length} warning{validation.warnings.length > 1 ? "s" : ""}
-                </Badge>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return null;
 }
 
 interface CodeEditorPaneProps {
@@ -866,8 +230,8 @@ export function PreviewPanel({
       await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
       onFilesUpdate?.();
       toast({ title: "File Created", description: `Created ${path}` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to create file", variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Error", description: getErrorMessage(error) || "Failed to create file", variant: "destructive" });
     }
   }, [projectId, onFilesUpdate, toast]);
 
@@ -882,8 +246,8 @@ export function PreviewPanel({
         setEditingFileContent(null);
       }
       toast({ title: "File Deleted", description: `Deleted ${path}` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to delete file", variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Error", description: getErrorMessage(error) || "Failed to delete file", variant: "destructive" });
     }
   }, [projectId, selectedFile, onFilesUpdate, toast]);
 
@@ -900,8 +264,8 @@ export function PreviewPanel({
       setSelectedFile({ ...selectedFile, content: editingFileContent });
       setHasFileChanges(false);
       toast({ title: "File Saved", description: `Saved ${selectedFile.path}` });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message || "Failed to save file", variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Error", description: getErrorMessage(error) || "Failed to save file", variant: "destructive" });
     } finally {
       setIsFileSaving(false);
     }
@@ -1214,10 +578,10 @@ export function PreviewPanel({
         setLocalBuildStatus("error");
         eventSource.close();
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       setLocalBuildStatus("error");
-      setLocalBuildLogs((prev) => [...prev, `Error: ${error.message}`]);
-      toast({ title: "Build Failed", description: error.message, variant: "destructive" });
+      setLocalBuildLogs((prev) => [...prev, `Error: ${getErrorMessage(error)}`]);
+      toast({ title: "Build Failed", description: getErrorMessage(error), variant: "destructive" });
     }
   }, [projectId, toast]);
 
@@ -1230,8 +594,8 @@ export function PreviewPanel({
       setLocalBuildPort(null);
       setLocalBuildLogs((prev) => [...prev, "Build stopped"]);
       toast({ title: "Build Stopped" });
-    } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Error", description: getErrorMessage(error), variant: "destructive" });
     }
   }, [projectId, toast]);
 

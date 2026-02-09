@@ -5,8 +5,13 @@ import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import logger from "../lib/logger";
 import type { BudgetStatus } from "@shared/schema";
+import { BaseService } from "../lib/base-service";
 
-export class BudgetControlService {
+export class BudgetControlService extends BaseService {
+  constructor() { super("BudgetControlService"); }
+
+  destroy(): void {}
+
   async checkBudget(projectId: string): Promise<BudgetStatus> {
     const limits = await this.getLimits(projectId);
     const usage = await this.getUsage(projectId);

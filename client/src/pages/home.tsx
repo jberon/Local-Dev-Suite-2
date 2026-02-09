@@ -31,6 +31,7 @@ import { GenerationProvider, useGeneration } from "@/contexts/generation-context
 import { ExperienceLevelProvider, useExperienceLevel } from "@/contexts/experience-level-context";
 import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileToolsPanel } from "@/components/mobile-tools-panel";
+import { MobileHomeLayout } from "@/components/mobile-home-layout";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSwipeGesture } from "@/hooks/use-swipe";
 import { Badge } from "@/components/ui/badge";
@@ -105,6 +106,7 @@ import JSZip from "jszip";
 import type { Project, LLMSettings, DataModel, DualModelSettings as DualModelSettingsType, Plan, DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion, GeneratedFile } from "@shared/schema";
 import { defaultDreamTeamPersonas } from "@shared/schema";
 import type { Attachment } from "@/hooks/use-file-attachments";
+import { getErrorMessage } from "@/lib/errors";
 
 // Memoized panel components to prevent unnecessary re-renders
 const MemoizedChatPanel = memo(ChatPanel);
@@ -525,10 +527,10 @@ function HomeInner() {
         });
         handleStartBuildingFromPlan(finalTasks, projectId || undefined);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Planning Error",
-        description: error.message || "Failed to generate plan",
+        description: getErrorMessage(error) || "Failed to generate plan",
         variant: "destructive",
       });
     } finally {
@@ -857,421 +859,84 @@ function HomeInner() {
 
   if (isMobile) {
     return (
-      <div className="flex flex-col h-[100dvh] w-full" data-testid="mobile-layout">
-        <HomeHeader
-          activeProject={activeProject}
-          activeProjectId={activeProjectId}
-          projects={projects}
-          testModeActive={testModeActive}
-          testModeConnected={testModeConnected}
-          llmConnected={llmConnected}
-          isGenerating={isGenerating}
-          isPlanning={isPlanning}
-          isBuilding={isBuilding}
-          onCreateProject={() => createProject()}
-          onSelectProject={(id) => setActiveProjectId(id)}
-          onOpenShortcuts={() => shortcutsDialog.setOpen(true)}
-          isMobile
-        />
-
-        <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))" }} {...swipeHandlers}>
-          {mobileTab === "chat" && (
-            <div className="flex flex-col h-full" data-testid="mobile-chat-view">
-              {lastError && !isGenerating && (
-                <div className="p-3 border-b shrink-0">
-                  <ErrorRecovery
-                    error={lastError.message}
-                    originalPrompt={lastError.prompt}
-                    onRetry={handleRetryFromError}
-                    onCheckConnection={checkConnection}
-                    isRetrying={isGenerating}
-                  />
-                </div>
-              )}
-
-              {settings.useDualModels && (
-                <div className="px-2 py-2 shrink-0">
-                  <MemoizedDreamTeamThinkingTab
-                    thinking={orchestratorThinking}
-                    phase={orchestratorPhase}
-                    isActive={isGenerating || isPlanning}
-                    isExpanded={dreamTeamExpanded}
-                    onToggleExpand={() => setDreamTeamExpanded(prev => !prev)}
-                    compact
-                  />
-                </div>
-              )}
-
-              {!settings.useDualModels && (isGenerating || isPlanning) && (
-                <div className="px-2 py-2 shrink-0">
-                  <MemoizedAIThinkingPanel
-                    phase={orchestratorPhase}
-                    thinking={orchestratorThinking}
-                    generationPhase={generationPhase}
-                    isActive={isGenerating || isPlanning}
-                    streamingCode={streamingCode}
-                  />
-                </div>
-              )}
-
-              {orchestratorTasks.tasks.length > 0 && (
-                <div className="px-2 pb-2 shrink-0">
-                  <TaskProgressPanel
-                    tasks={orchestratorTasks.tasks}
-                    completedCount={orchestratorTasks.completedCount}
-                    totalCount={orchestratorTasks.totalCount}
-                    isVisible={true}
-                  />
-                </div>
-              )}
-
-              {planTasks.length > 0 && !isBuilding && (
-                <div className="p-3 border-b bg-muted/30 shrink-0">
-                  <PlanModeTaskList
-                    tasks={planTasks}
-                    onTasksChange={setPlanTasks}
-                    onStartBuilding={handleStartBuildingFromPlan}
-                    onEditPlan={() => {
-                      setPlanTasks([]);
-                      setPlanSummary("");
-                      setPlanArchitecture("");
-                    }}
-                    isBuilding={isBuilding}
-                    summary={planSummary}
-                    architecture={planArchitecture}
-                  />
-                </div>
-              )}
-
-              {isBuilding && planTasks.length > 0 && currentPlanTaskIndex >= 0 && (
-                <div className="p-3 border-b bg-muted/30 shrink-0">
-                  <PlanProgress
-                    tasks={planTasks}
-                    currentTaskIndex={currentPlanTaskIndex}
-                  />
-                </div>
-              )}
-
-              {agentMode === "plan" && planTasks.length === 0 && !isPlanning && (
-                <div className="p-3 border-b shrink-0">
-                  <PlanModeInfo />
-                </div>
-              )}
-
-              {agentMode === "discuss" && (
-                <div className="p-3 border-b shrink-0">
-                  <DiscussModeInfo />
-                </div>
-              )}
-
-              <div className="flex-1 overflow-hidden">
-                <MemoizedChatPanel
-                  messages={activeProject?.messages || []}
-                  isLoading={isGenerating || isPlanning}
-                  loadingPhase={generationPhase}
-                  currentActions={currentActions}
-                  onSendMessage={handleIntelligentGenerate}
-                  llmConnected={llmConnected}
-                  onCheckConnection={checkConnection}
-                  queueStatus={queueStatus}
-                  agentMode={agentMode}
-                  onAgentModeChange={setAgentMode}
-                  isModeDisabled={isGenerating || isPlanning || isBuilding}
-                  completedDiscussions={discussionHistory}
-                  dreamTeamSettings={dreamTeamSettings}
-                  onViewTeamDiscussion={() => handleMobileTabChange("team")}
-                  isBuilding={isBuilding}
-                  projectId={activeProjectId}
-                />
-              </div>
-            </div>
-          )}
-
-          {mobileTab === "preview" && (
-            <div className="flex flex-col h-full" data-testid="mobile-preview-view">
-              {!displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0) ? (
-                <div className="h-full flex flex-col items-center justify-center p-6 text-center">
-                  <Eye className="h-10 w-10 text-muted-foreground/40 mb-3" />
-                  <p className="text-sm text-muted-foreground">No preview yet</p>
-                  <p className="text-xs text-muted-foreground/70 mt-1">Start a conversation in Chat to generate your app</p>
-                </div>
-              ) : activeProject?.plan && !displayCode && !isBuilding ? (
-                <div className="h-full max-w-lg mx-auto p-4 overflow-y-auto">
-                  <PlanReviewPanel
-                    plan={activeProject.plan}
-                    onApprove={handleApprovePlan}
-                    onReject={handleRejectPlan}
-                    onBuild={handleStartBuild}
-                    isApproving={isApproving ?? false}
-                    isBuilding={isBuilding}
-                  />
-                </div>
-              ) : !displayCode && isGenerating ? (
-                <div className="flex flex-col items-center justify-center h-full">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-4" />
-                  <p className="text-sm font-medium text-foreground" data-testid="text-app-starting-mobile">Your app is starting</p>
-                  {generationPhase && (
-                    <p className="text-xs text-muted-foreground mt-2">{generationPhase}</p>
-                  )}
-                </div>
-              ) : (
-                <MemoizedPreviewPanel
-                  code={displayCode}
-                  isGenerating={isGenerating}
-                  onDownload={handleDownload}
-                  generatedFiles={activeProject?.generatedFiles}
-                  projectName={activeProject?.name || "My Project"}
-                  lastPrompt={activeProject?.lastPrompt}
-                  dataModel={activeProject?.dataModel}
-                  validation={activeProject?.validation}
-                  projectId={activeProjectId || undefined}
-                  settings={settings}
-                  onRegenerate={(prompt, dataModel) => {
-                    if (activeProject && dataModel) {
-                      handleSendMessage(prompt, dataModel);
-                    }
-                  }}
-                  onCodeUpdate={(newCode) => {
-                    setStreamingCode(newCode);
-                    queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  }}
-                  onFilesUpdate={() => {
-                    queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  }}
-                />
-              )}
-            </div>
-          )}
-
-          {mobileTab === "team" && (
-            <div className="flex flex-col h-full" data-testid="mobile-team-view">
-              <DreamTeamFullPanel
-                settings={dreamTeamSettings}
-                activeDiscussion={activeDiscussion}
-                discussionHistory={discussionHistory}
-                onUserResponse={handleDreamTeamResponse}
-                isGenerating={isDiscussionGenerating}
-              />
-            </div>
-          )}
-
-          {mobileTab === "tools" && (
-            <MobileToolsPanel
-              llmConnected={llmConnected ?? false}
-              testModeConnected={testModeConnected}
-              isGenerating={isGenerating}
-              isPlanning={isPlanning}
-              onOpenFiles={() => togglePanel('showFileExplorer')}
-              onOpenDatabase={() => togglePanel('showDatabasePanel')}
-              onOpenAIInsights={() => togglePanel('showAIInsights')}
-              onOpenSelfTesting={() => togglePanel('showSelfTesting')}
-              onOpenSmartModel={() => togglePanel('showSmartModel')}
-              onOpenImageImport={() => setPanel('showImageImport', true)}
-              onOpenSettings={() => setPanel('showHomeSettings', true)}
-              onCheckConnection={checkConnection}
-              onNavigateHome={() => setActiveProjectId(null)}
-              onNavigateAnalytics={() => navigate("/analytics")}
-            />
-          )}
-        </div>
-
-        <MobileTabBar
-          activeTab={mobileTab}
-          onTabChange={handleMobileTabChange}
-          hasCode={!!displayCode}
-          isGenerating={isGenerating}
-          hasActiveDiscussion={!!activeDiscussion}
-          previewReady={previewReady && mobileTab !== "preview"}
-        />
-
-        <Sheet open={showFileExplorer} onOpenChange={(v) => setPanel('showFileExplorer', v)}>
-          <SheetContent side="left" className="w-full max-w-full sm:max-w-sm p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2 text-sm">
-                <FolderTree className="h-4 w-4 text-muted-foreground" />
-                Files
-              </SheetTitle>
-            </SheetHeader>
-            <div className="flex-1 overflow-y-auto h-[calc(100dvh-57px)]">
-              {activeProject?.generatedFiles && activeProject.generatedFiles.length > 0 ? (
-                <MemoizedFileExplorer
-                  files={activeProject.generatedFiles}
-                  selectedFile={selectedFile}
-                  onSelectFile={setSelectedFile}
-                  isGenerating={isGenerating}
-                  className="h-full"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center h-64 p-4 text-center">
-                  <FolderTree className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                  <p className="text-sm text-muted-foreground">No files generated yet</p>
-                  <p className="text-xs text-muted-foreground/70 mt-1">Start a conversation to generate your app</p>
-                </div>
-              )}
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <SuccessCelebration show={showCelebration} onComplete={() => setShowCelebration(false)} />
-
-        <AlertDialog
-          open={!!webSearchPermissionPending}
-          onOpenChange={(open) => !open && setWebSearchPermissionPending(null)}
-        >
-          <AlertDialogContent className="max-w-[calc(100vw-2rem)]">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5 text-emerald-500" />
-                Enable Web Search?
-              </AlertDialogTitle>
-              <AlertDialogDescription className="space-y-3">
-                <p>{webSearchPermissionPending?.message}</p>
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel
-                onClick={() => {
-                  setWebSearchPermissionPending(null);
-                  toast({ title: "Continuing without web search" });
-                }}
-                data-testid="button-skip-web-search-mobile"
-              >
-                Continue Without
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  if (webSearchPermissionPending?.needsApiKey) {
-                    toast({ title: "Add API Key", description: "Open Settings to add your Serper.dev API key" });
-                  } else {
-                    const newSettings = { ...settings, webSearchEnabled: true };
-                    setSettings(newSettings);
-                    toast({ title: "Web Search Enabled" });
-                    if (webSearchPermissionPending?.pendingContent) {
-                      setTimeout(() => { handleSendMessage(webSearchPermissionPending.pendingContent); }, 500);
-                    }
-                  }
-                  setWebSearchPermissionPending(null);
-                }}
-                data-testid="button-enable-web-search-mobile"
-              >
-                Enable
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        <KeyboardShortcutsDialog
-          open={shortcutsDialog.open}
-          onOpenChange={shortcutsDialog.setOpen}
-        />
-        <CommandPalette
-          onNewProject={() => createProject()}
-          onDownload={activeProject ? handleDownload : undefined}
-          onOpenSettings={() => setPanel('showHomeSettings', true)}
-          onOpenDreamTeam={() => {}}
-          onRefreshConnection={checkConnection}
-          onToggleTheme={toggleTheme}
-          onConsultTeam={dreamTeamSettings.enabled && activeProject ? () => startDreamTeamDiscussion(activeProject.name, "General consultation") : undefined}
-          hasActiveProject={!!activeProject}
-          isGenerating={isGenerating || isPlanning}
-          isDarkMode={isDarkMode}
-        />
-
-        <Sheet open={showDatabasePanel} onOpenChange={(v) => setPanel('showDatabasePanel', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[1200px] p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2">
-                <Database className="h-5 w-5" />
-                Database Explorer
-              </SheetTitle>
-            </SheetHeader>
-            <div className="h-[calc(100dvh-60px)]">
-              <DatabasePanel />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <Sheet open={showAIInsights} onOpenChange={(v) => setPanel('showAIInsights', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[450px] p-0">
-            <div className="h-full">
-              <AIInsightsPanel
-                projectId={activeProjectId || undefined}
-                isThinking={isGenerating || isPlanning}
-                onClose={() => setPanel('showAIInsights', false)}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <Sheet open={showSelfTesting} onOpenChange={(v) => setPanel('showSelfTesting', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[500px] p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2">
-                <TestTube className="h-5 w-5" />
-                Self-Testing
-              </SheetTitle>
-            </SheetHeader>
-            <div className="h-[calc(100dvh-60px)] overflow-y-auto p-4">
-              <SelfTestingPanel
-                projectId={activeProjectId || "default"}
-                code={activeProject?.generatedCode || streamingCode || undefined}
-              />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <Sheet open={showSmartModel} onOpenChange={(v) => setPanel('showSmartModel', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[500px] p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2">
-                <Router className="h-5 w-5" />
-                Smart Model Routing
-              </SheetTitle>
-            </SheetHeader>
-            <div className="h-[calc(100dvh-60px)] overflow-y-auto p-4">
-              <SmartModelSettings />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <Sheet open={showParallelExecution} onOpenChange={(v) => setPanel('showParallelExecution', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[420px] p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2">
-                <Layers className="h-5 w-5" />
-                Parallel Execution
-              </SheetTitle>
-            </SheetHeader>
-            <div className="h-[calc(100dvh-60px)] overflow-y-auto p-4">
-              <ParallelExecutionPanel />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <Sheet open={showIntelligenceDashboard} onOpenChange={(v) => setPanel('showIntelligenceDashboard', v)}>
-          <SheetContent side="right" className="w-full max-w-full sm:max-w-[420px] p-0">
-            <SheetHeader className="px-4 py-3 border-b">
-              <SheetTitle className="flex items-center gap-2">
-                <Brain className="h-5 w-5" />
-                Intelligence Dashboard
-              </SheetTitle>
-            </SheetHeader>
-            <div className="h-[calc(100dvh-60px)] overflow-y-auto p-4">
-              <IntelligenceDashboardPanel />
-            </div>
-          </SheetContent>
-        </Sheet>
-
-        <ImageImportDialog
-          projectId={activeProjectId || "default"}
-          open={showImageImport}
-          onOpenChange={(v) => setPanel('showImageImport', v)}
-          onCodeGenerated={(prompt) => {
-            setPanel('showImageImport', false);
-            toast({ title: "Design analyzed", description: "Code generation prompt ready." });
-          }}
-        />
-      </div>
+      <MobileHomeLayout
+        activeProject={activeProject}
+        activeProjectId={activeProjectId}
+        projects={projects}
+        testModeActive={testModeActive}
+        testModeConnected={testModeConnected}
+        llmConnected={llmConnected}
+        isGenerating={isGenerating}
+        isPlanning={isPlanning}
+        isBuilding={isBuilding}
+        isApproving={isApproving}
+        createProject={() => createProject()}
+        shortcutsDialogOpen={shortcutsDialog.open}
+        setShortcutsDialogOpen={shortcutsDialog.setOpen}
+        swipeHandlers={swipeHandlers}
+        mobileTab={mobileTab}
+        handleMobileTabChange={handleMobileTabChange}
+        lastError={lastError}
+        handleRetryFromError={handleRetryFromError}
+        checkConnection={checkConnection}
+        settings={settings}
+        setSettings={setSettings}
+        orchestratorThinking={orchestratorThinking}
+        orchestratorPhase={orchestratorPhase}
+        dreamTeamExpanded={dreamTeamExpanded}
+        setDreamTeamExpanded={setDreamTeamExpanded}
+        generationPhase={generationPhase}
+        streamingCode={streamingCode}
+        setStreamingCode={setStreamingCode}
+        orchestratorTasks={orchestratorTasks}
+        planTasks={planTasks}
+        setPlanTasks={setPlanTasks}
+        handleStartBuildingFromPlan={handleStartBuildingFromPlan}
+        planSummary={planSummary}
+        setPlanSummary={setPlanSummary}
+        planArchitecture={planArchitecture}
+        setPlanArchitecture={setPlanArchitecture}
+        currentPlanTaskIndex={currentPlanTaskIndex}
+        agentMode={agentMode}
+        setAgentMode={setAgentMode}
+        currentActions={currentActions}
+        handleIntelligentGenerate={handleIntelligentGenerate}
+        handleSendMessage={handleSendMessage}
+        queueStatus={queueStatus}
+        discussionHistory={discussionHistory}
+        dreamTeamSettings={dreamTeamSettings}
+        activeDiscussion={activeDiscussion}
+        handleDreamTeamResponse={handleDreamTeamResponse}
+        isDiscussionGenerating={isDiscussionGenerating}
+        displayCode={displayCode}
+        handleApprovePlan={handleApprovePlan}
+        handleRejectPlan={handleRejectPlan}
+        handleStartBuild={handleStartBuild}
+        handleDownload={handleDownload}
+        showFileExplorer={showFileExplorer}
+        showDatabasePanel={showDatabasePanel}
+        showAIInsights={showAIInsights}
+        showSelfTesting={showSelfTesting}
+        showSmartModel={showSmartModel}
+        showParallelExecution={showParallelExecution}
+        showIntelligenceDashboard={showIntelligenceDashboard}
+        showImageImport={showImageImport}
+        showHomeSettings={showHomeSettings}
+        togglePanel={togglePanel}
+        setPanel={setPanel}
+        selectedFile={selectedFile}
+        setSelectedFile={setSelectedFile}
+        showCelebration={showCelebration}
+        setShowCelebration={setShowCelebration}
+        webSearchPermissionPending={webSearchPermissionPending}
+        setWebSearchPermissionPending={setWebSearchPermissionPending}
+        startDreamTeamDiscussion={startDreamTeamDiscussion}
+        toggleTheme={toggleTheme}
+        isDarkMode={isDarkMode}
+        navigate={navigate}
+        setActiveProjectId={setActiveProjectId}
+        previewReady={previewReady}
+      />
     );
   }
 

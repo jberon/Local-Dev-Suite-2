@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { getErrorMessage } from "../lib/errors";
 
 interface ElementMapping {
   id: string;
@@ -130,18 +131,18 @@ class VisualEditorService extends BaseService {
         patch,
         affectedLines,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       this.logError("Failed to apply visual editor patch", {
         projectId,
         elementId: patch.elementId,
-        error: err.message,
+        error: getErrorMessage(err),
       });
       return {
         success: false,
         updatedCode: sourceCode,
         patch,
         affectedLines: { start: element.lineStart, end: element.lineEnd },
-        error: err.message,
+        error: getErrorMessage(err),
       };
     }
   }

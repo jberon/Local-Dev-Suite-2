@@ -2,6 +2,7 @@ import { db } from "../db";
 import { webhookDeliveries } from "@shared/schema";
 import { eq, and, lte, lt } from "drizzle-orm";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 const BACKOFF_INTERVALS_MS = [
   60_000,
@@ -14,8 +15,17 @@ const BACKOFF_INTERVALS_MS = [
 const MAX_RETRIES_DEFAULT = 5;
 const DELIVERY_TIMEOUT_MS = 10_000;
 
-export class WebhookDeliveryService {
+export class WebhookDeliveryService extends BaseService {
   private retryTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor() { super("WebhookDeliveryService"); }
+
+  destroy(): void {
+    if (this.retryTimer) {
+      clearInterval(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
 
   async deliver(
     url: string,

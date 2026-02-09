@@ -6,10 +6,10 @@ import { generateFullStackProject } from "../../code-generator";
 import { validateGeneratedCode } from "../../generators/validator";
 import { z } from "zod";
 import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../llm";
-import { searchWeb, formatSearchResultsForContext } from "../../services/webSearch";
-import { shouldUseWebSearch, decideWebSearchAction } from "../../services/webSearchClassifier";
-import { createOrchestrator, OrchestratorEvent } from "../../services/orchestrator";
-import { createProductionOrchestrator, ProductionEvent } from "../../services/productionOrchestrator";
+import { searchWeb, formatSearchResultsForContext } from "../../services/web-search.service";
+import { shouldUseWebSearch, decideWebSearchAction } from "../../services/web-search-classifier.service";
+import { createOrchestrator, OrchestratorEvent } from "../../services/orchestrator.service";
+import { createProductionOrchestrator, ProductionEvent } from "../../services/production-orchestrator.service";
 import { generationRateLimiter } from "../../middleware/rate-limit";
 import { validateBody } from "../../lib/validation";
 import logger from "../../lib/logger";
@@ -190,7 +190,7 @@ Please provide the complete fixed code with all errors resolved.`;
       currentCode = cleanedFixed;
       currentErrors = revalidation.errors;
       
-    } catch (error: any) {
+    } catch (error: unknown) {
       continue;
     }
   }

@@ -10,6 +10,7 @@ import { RateLimiter, rateLimitMiddleware } from "../lib/rate-limiter";
 import { agentQueueJobsRateLimit, agentQueueBatchRateLimit } from "../middleware/rate-limiter";
 import { deadLetterQueue } from "../services/agent-queue/dead-letter-queue";
 import { webhookService } from "../services/agent-queue/webhook-service";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -60,7 +61,7 @@ router.get("/stream", (req, res) => {
     const resources = parallelAgentQueue.getResourceInfo();
     const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
     safeSend(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
-  } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? err.message : String(err) }); }
+  } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
 
   const onJobUpdate = (job: any) => {
     if (shouldSendJobUpdate(job.id)) {
@@ -96,7 +97,7 @@ router.get("/stream", (req, res) => {
         lastResourceData = resources;
         lastResourceBroadcast = now;
       }
-    } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? err.message : String(err) }); }
+    } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
   }, 5000);
 
   req.on("close", () => {
@@ -155,7 +156,7 @@ router.get("/knowledge/:projectId", asyncHandler(async (req, res) => {
       res.json({ insights: [] });
     }
   } catch (err) {
-    logger.warn("Failed to retrieve knowledge insights", { error: err instanceof Error ? err.message : String(err), projectId });
+    logger.warn("Failed to retrieve knowledge insights", { error: err instanceof Error ? getErrorMessage(err) : String(err), projectId });
     res.json({ insights: [] });
   }
 }));
@@ -231,8 +232,8 @@ router.post("/enqueue", writeRateLimit, agentQueueJobsRateLimit, asyncHandler(as
     logger.info("Job enqueued", { correlationId: req.correlationId, jobId: job.id, projectId: parsed.data.projectId });
     res.json(job);
   } catch (err) {
-    logger.warn("Enqueue failed", { correlationId: req.correlationId, error: err instanceof Error ? err.message : String(err) });
-    res.status(409).json({ error: err instanceof Error ? err.message : "Enqueue failed" });
+    logger.warn("Enqueue failed", { correlationId: req.correlationId, error: err instanceof Error ? getErrorMessage(err) : String(err) });
+    res.status(409).json({ error: err instanceof Error ? getErrorMessage(err) : "Enqueue failed" });
   }
 }));
 
@@ -477,7 +478,7 @@ router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
       try {
         const project = await storage.getProject(projectId);
         if (project) projectName = project.name;
-      } catch (err) { logger.warn("Failed to fetch project name for refactor", { error: err instanceof Error ? err.message : String(err), projectId }); }
+      } catch (err) { logger.warn("Failed to fetch project name for refactor", { error: err instanceof Error ? getErrorMessage(err) : String(err), projectId }); }
 
       const job = parallelAgentQueue.enqueue(
         projectId,
@@ -485,8 +486,8 @@ router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
         `[Cross-Project Refactoring${label ? `: ${label}` : ""}]\n\n${prompt}`,
       );
       results.push({ projectId, jobId: job.id, status: "queued" });
-    } catch (err: any) {
-      errors.push({ projectId, error: err.message || String(err) });
+    } catch (err: unknown) {
+      errors.push({ projectId, error: getErrorMessage(err) || String(err) });
     }
   }
 
@@ -519,7 +520,7 @@ router.post("/dead-letter/:jobId/retry", asyncHandler(async (req, res) => {
     );
     res.json(job);
   } catch (err) {
-    res.status(409).json({ error: err instanceof Error ? err.message : "Re-enqueue failed" });
+    res.status(409).json({ error: err instanceof Error ? getErrorMessage(err) : "Re-enqueue failed" });
   }
 }));
 
@@ -568,7 +569,7 @@ router.get("/health", asyncHandler(async (_req, res) => {
       overallHealthy = false;
     }
   } catch (err) {
-    checks.database = { status: "unhealthy", details: err instanceof Error ? err.message : String(err) };
+    checks.database = { status: "unhealthy", details: err instanceof Error ? getErrorMessage(err) : String(err) };
     overallHealthy = false;
   }
 
@@ -577,7 +578,7 @@ router.get("/health", asyncHandler(async (_req, res) => {
     const { provider, isCloud } = getActiveLLMClient();
     checks.llm = { status: "healthy", details: { provider, isCloud } };
   } catch (err) {
-    checks.llm = { status: "unavailable", details: err instanceof Error ? err.message : "No LLM configured" };
+    checks.llm = { status: "unavailable", details: err instanceof Error ? getErrorMessage(err) : "No LLM configured" };
   }
 
   try {
@@ -592,7 +593,7 @@ router.get("/health", asyncHandler(async (_req, res) => {
       },
     };
   } catch (err) {
-    checks.modelPool = { status: "unavailable", details: err instanceof Error ? err.message : String(err) };
+    checks.modelPool = { status: "unavailable", details: err instanceof Error ? getErrorMessage(err) : String(err) };
   }
 
   const stats = parallelAgentQueue.getQueueStats();
@@ -753,7 +754,7 @@ router.post("/dead-letter-queue/:id/retry", asyncHandler(async (req, res) => {
       );
       res.json({ retried: true, newJobId: result.id });
     } catch (err) {
-      res.status(409).json({ error: err instanceof Error ? err.message : "Re-enqueue failed" });
+      res.status(409).json({ error: err instanceof Error ? getErrorMessage(err) : "Re-enqueue failed" });
     }
   } else {
     res.status(400).json({ error: "Failed to remove from dead letter queue" });

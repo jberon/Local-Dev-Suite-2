@@ -8,7 +8,7 @@ import { refactoringAgentService, type RefactoringResult } from "../refactoring-
 import { runtimeFeedbackService } from "../runtime-feedback.service";
 import { uiuxAgentService } from "../uiux-agent.service";
 import type { OrchestratorEvent } from "./types";
-import type { DreamTeamService } from "../dreamTeam";
+import type { DreamTeamService } from "../dream-team.service";
 
 type EmitFn = (event: OrchestratorEvent) => void;
 

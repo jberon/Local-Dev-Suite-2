@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import type { LLMSettings } from "@shared/schema";
 import { logger } from "../lib/logger";
+import { getErrorMessage } from "../lib/errors";
 
 const CLASSIFIER_PROMPT = `You are a classifier that decides whether a user question requires fresh information from the internet.
 
@@ -56,11 +57,11 @@ export async function shouldUseWebSearch(
       needsWeb,
       reason: needsWeb ? "Question requires up-to-date information" : "Can be answered from general knowledge",
     };
-  } catch (error: any) {
-    logger.error("Web search classification error", { error: error.message });
+  } catch (error: unknown) {
+    logger.error("Web search classification error", { error: getErrorMessage(error) });
     return {
       needsWeb: false,
-      reason: `Classification failed: ${error.message}`,
+      reason: `Classification failed: ${getErrorMessage(error)}`,
     };
   }
 }

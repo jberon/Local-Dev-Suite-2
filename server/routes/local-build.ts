@@ -5,6 +5,7 @@ import { storage } from "../storage";
 import { logger } from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import type { GeneratedFile } from "@shared/schema";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -55,12 +56,12 @@ router.post("/:projectId/build", async (req: Request, res: Response) => {
       projectPath,
       url: `http://localhost:${port}`,
     });
-  } catch (error: any) {
-    logger.error("Local build failed", { projectId: req.params.projectId }, error);
+  } catch (error: unknown) {
+    logger.error("Local build failed", { projectId: req.params.projectId }, error instanceof Error ? error : new Error(String(error)));
     const projectId = String(req.params.projectId);
     res.status(500).json({ 
       error: "Build failed", 
-      details: error.message,
+      details: getErrorMessage(error),
       logs: localProjectBuilder.getStatus(projectId)?.logs || [],
     });
   }
@@ -204,8 +205,8 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
     sendEvent("complete", { port, projectPath, url: `http://localhost:${port}` });
     cleanup();
     res.end();
-  } catch (error: any) {
-    sendEvent("error", { message: error.message });
+  } catch (error: unknown) {
+    sendEvent("error", { message: getErrorMessage(error) });
     cleanup();
     res.end();
   }

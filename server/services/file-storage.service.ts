@@ -4,6 +4,7 @@ import { eq, and, like, desc, asc } from "drizzle-orm";
 import { createHash } from "crypto";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -76,7 +77,11 @@ function detectLanguage(path: string): string | null {
   return langMap[ext || ""] || null;
 }
 
-export class FileStorageService {
+export class FileStorageService extends BaseService {
+  constructor() { super("FileStorageService"); }
+
+  destroy(): void {}
+
   async createFile(input: FileCreateInput): Promise<string> {
     const id = uuidv4();
     const now = Date.now();

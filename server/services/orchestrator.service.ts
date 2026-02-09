@@ -1,6 +1,6 @@
 import { createLLMClient, LLM_DEFAULTS, generateCompletion } from "../llm-client";
-import { searchWeb, formatSearchResultsForContext } from "./webSearch";
-import { createDreamTeamService, type DreamTeamService } from "./dreamTeam";
+import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
+import { createDreamTeamService, type DreamTeamService } from "./dream-team.service";
 import { llmSettingsSchema, CORE_DREAM_TEAM, detectModelRole, getOptimalTemperature } from "@shared/schema";
 import { z } from "zod";
 import { logger } from "../lib/logger";
@@ -28,6 +28,7 @@ import { adaptiveTemperatureService } from "./adaptive-temperature.service";
 import { conversationMemoryService } from "./conversation-memory.service";
 import { smartRetryService } from "./smart-retry.service";
 import { promptChunkingService } from "./prompt-chunking.service";
+import { getErrorMessage } from "../lib/errors";
 
 export type { OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent, PlannerMode, LLMSettings } from "./orchestrator/types";
 
@@ -256,7 +257,7 @@ export class AIOrchestrator {
     for (const error of errors) {
       projectMemoryService.recordError(this.projectId, {
         type: error.type,
-        message: error.message,
+        message: getErrorMessage(error),
         file: error.file,
         fixSuccessful: fixed
       });
@@ -632,18 +633,18 @@ export class AIOrchestrator {
       }
 
       return { success: true, code: this.state.generatedCode, summary: plan.summary };
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Ensure runtime session is cleaned up on error
       if (this.projectId) {
         runtimeFeedbackService.stopSession(this.projectId);
       }
       
-      if (error.message === "Aborted") {
+      if (getErrorMessage(error) === "Aborted") {
         this.emit({ type: "error", message: "Generation cancelled" });
         return { success: false, code: "", summary: "" };
       }
-      this.emit({ type: "error", message: error.message });
-      return { success: false, code: this.state.generatedCode, summary: error.message };
+      this.emit({ type: "error", message: getErrorMessage(error) });
+      return { success: false, code: this.state.generatedCode, summary: getErrorMessage(error) };
     }
   }
 

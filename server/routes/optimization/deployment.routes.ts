@@ -3,6 +3,7 @@ import { asyncHandler } from "../../lib/async-handler";
 import { deploymentService } from "../../services/deployment.service";
 import { z } from "zod";
 import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
 
 export function registerDeploymentRoutes(router: Router): void {
   router.get("/deployment/platforms", asyncHandler((_req, res) => {
@@ -80,9 +81,9 @@ export function registerDeploymentRoutes(router: Router): void {
       const { projectId, platform, packageId } = result.data;
       const deployment = deploymentService.startDeployment(projectId, platform, packageId);
       res.json(deployment);
-    } catch (error: any) {
-      if (error?.message?.includes("not found") || error?.message?.includes("required") || error?.message?.includes("mismatch")) {
-        return res.status(400).json({ error: error.message });
+    } catch (error: unknown) {
+      if (getErrorMessage(error)?.includes("not found") || getErrorMessage(error)?.includes("required") || getErrorMessage(error)?.includes("mismatch")) {
+        return res.status(400).json({ error: getErrorMessage(error) });
       }
       logger.error("Failed to start deployment", { error });
       res.status(500).json({ error: "Failed to start deployment" });

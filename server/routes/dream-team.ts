@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { createLLMClient } from "../llm-client";
-import { createDreamTeamService } from "../services/dreamTeam";
+import { createDreamTeamService } from "../services/dream-team.service";
 import { CORE_DREAM_TEAM } from "@shared/schema";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -140,9 +141,9 @@ router.post("/business-case/generate", async (req, res) => {
       res.write("data: [DONE]\n\n");
     }
     res.end();
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
     }
     res.end();
   }
@@ -192,9 +193,9 @@ router.post("/specialists/analyze", async (req, res) => {
       res.write("data: [DONE]\n\n");
     }
     res.end();
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
     }
     res.end();
   }
@@ -249,9 +250,9 @@ router.post("/readme/generate", async (req, res) => {
       res.write("data: [DONE]\n\n");
     }
     res.end();
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
     }
     res.end();
   }

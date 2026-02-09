@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { bundleProject, generatePreviewHtml, generateErrorHtml, type VirtualFile, type BundleResult } from '@/lib/bundler';
+import { getErrorMessage } from "@/lib/errors";
 
 function simpleHash(str: string): number {
   let hash = 0;
@@ -73,8 +74,8 @@ export function useBundler({ files, enabled, nonce }: UseBundlerOptions): UseBun
       }
       
       setLastBundleTime(Math.round(performance.now() - startTime));
-    } catch (error: any) {
-      const errorMessage = error.message || String(error);
+    } catch (error: unknown) {
+      const errorMessage = getErrorMessage(error) || String(error);
       setErrors([errorMessage]);
       setPreviewHtml(`data:text/html;charset=utf-8,${encodeURIComponent(generateErrorHtml([errorMessage], nonce))}`);
     } finally {

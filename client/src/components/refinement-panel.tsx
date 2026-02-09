@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Wand2, Loader2, Send, Palette, Maximize, Minimize, Type } from "lucide-react";
 import type { LLMSettings } from "@shared/schema";
+import { getErrorMessage } from "@/lib/errors";
 
 interface RefinementPanelProps {
   projectId: string;
@@ -84,8 +85,8 @@ export function RefinementPanel({
       }
 
       setRefinement("");
-    } catch (error: any) {
-      onRefineError(error.message || "Refinement failed");
+    } catch (error: unknown) {
+      onRefineError(getErrorMessage(error) || "Refinement failed");
     } finally {
       setIsRefining(false);
     }

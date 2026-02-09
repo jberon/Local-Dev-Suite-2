@@ -1,5 +1,6 @@
 import { codeVerifier } from "./agent-queue/code-verifier";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 export interface QualityScore {
   compileCheck: { passed: boolean; errors?: string[] };
@@ -9,7 +10,11 @@ export interface QualityScore {
   timestamp: string;
 }
 
-export class QualityScorecardService {
+export class QualityScorecardService extends BaseService {
+  constructor() { super("QualityScorecardService"); }
+
+  destroy(): void {}
+
   async evaluate(generatedCode: string, prompt: string): Promise<QualityScore> {
     const compileCheck = this.checkCompile(generatedCode);
     const renderCheck = this.checkRender(generatedCode);
@@ -97,7 +102,7 @@ export class QualityScorecardService {
       opened.set(tag, (opened.get(tag) || 0) - 1);
     }
 
-    for (const [, count] of opened) {
+    for (const [, count] of Array.from(opened)) {
       if (count > 2) return true;
     }
 
@@ -130,7 +135,7 @@ export class QualityScorecardService {
       .split(/\s+/)
       .filter((w) => w.length > 2 && !stopWords.has(w));
 
-    const uniqueKeywords = [...new Set(keywords)];
+    const uniqueKeywords = Array.from(new Set(keywords));
     if (uniqueKeywords.length === 0) return 100;
 
     const codeLower = code.toLowerCase();

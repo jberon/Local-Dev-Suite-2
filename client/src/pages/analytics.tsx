@@ -3,7 +3,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -22,33 +21,23 @@ import {
   Zap,
   RefreshCw,
   ArrowLeft,
-  AlertTriangle,
   CheckCircle2,
-  Target,
-  Sparkles,
   Search,
-  Filter,
-  Download,
   Activity,
   Calendar,
-  FileCode,
   XCircle,
-  HelpCircle,
   Loader2,
-  ChevronRight,
   Brain,
   MessageSquare,
   FolderCode,
-  Package,
-  Code2,
-  FileText,
-  ExternalLink,
-  Briefcase,
-  Rocket,
 } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import type { AnalyticsOverview, Insight, LLMSettings, AnalyticsEvent } from "@shared/schema";
+import { DashboardTab } from "@/components/analytics/dashboard-tab";
+import { InsightsTab } from "@/components/analytics/insights-tab";
+import { ExplorerTab } from "@/components/analytics/explorer-tab";
+import { PortfolioTab } from "@/components/analytics/portfolio-tab";
 
 interface AnalyticsPageProps {
   settings: LLMSettings;
@@ -58,21 +47,6 @@ interface QueryResult {
   answer: string;
   data?: any;
   visualization?: "bar" | "line" | "pie" | "number" | "list";
-}
-
-interface ProjectInventory {
-  id: string;
-  name: string;
-  description?: string;
-  files: Array<{ path: string; language: string; lines: number; size: number }>;
-  totalFiles: number;
-  totalLines: number;
-  totalSize: number;
-  languageCounts: Record<string, number>;
-  createdAt: number;
-  updatedAt: number;
-  hasCode: boolean;
-  prompt?: string;
 }
 
 interface CodeInventory {
@@ -85,7 +59,7 @@ interface CodeInventory {
     averageLinesPerProject: number;
   };
   languageBreakdown: Record<string, { lines: number; files: number; projects: number }>;
-  projects: ProjectInventory[];
+  projects: any[];
 }
 
 export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
@@ -114,9 +88,6 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
   const { data: codeInventory, isLoading: inventoryLoading } = useQuery<CodeInventory>({
     queryKey: ["/api/analytics/code-inventory"],
   });
-
-  const [selectedProject, setSelectedProject] = useState<string | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
 
   const generateInsightsMutation = useMutation({
     mutationFn: async () => {
@@ -163,7 +134,6 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
         const result = await response.json();
         setQueryResult(result);
       } else {
-        // Fallback: process query locally if LLM unavailable
         const localResult = processQueryLocally(nlQuery, overview, events);
         setQueryResult(localResult);
       }
@@ -257,7 +227,6 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
   const filteredEvents = useMemo(() => {
     let filtered = [...events];
     
-    // Date filter
     const now = Date.now();
     const filterMs = {
       "7d": 7 * 24 * 60 * 60 * 1000,
@@ -270,7 +239,6 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
       filtered = filtered.filter(e => e.timestamp >= now - filterMs);
     }
 
-    // Status filter
     if (statusFilter === "success") {
       filtered = filtered.filter(e => e.type === "generation_completed");
     } else if (statusFilter === "failed") {
@@ -279,35 +247,6 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
 
     return filtered;
   }, [events, dateFilter, statusFilter]);
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "high": return "destructive";
-      case "medium": return "default";
-      case "low": return "secondary";
-      default: return "outline";
-    }
-  };
-
-  const getInsightIcon = (type: string) => {
-    switch (type) {
-      case "pattern": return <BarChart3 className="h-4 w-4" />;
-      case "recommendation": return <Lightbulb className="h-4 w-4" />;
-      case "trend": return <TrendingUp className="h-4 w-4" />;
-      case "warning": return <AlertTriangle className="h-4 w-4" />;
-      default: return <Sparkles className="h-4 w-4" />;
-    }
-  };
-
-  const getEventIcon = (type: string) => {
-    switch (type) {
-      case "generation_completed": return <CheckCircle2 className="h-4 w-4 text-green-500" />;
-      case "generation_failed": return <XCircle className="h-4 w-4 text-red-500" />;
-      case "generation_started": return <Activity className="h-4 w-4 text-blue-500" />;
-      case "error_occurred": return <AlertTriangle className="h-4 w-4 text-yellow-500" />;
-      default: return <FileCode className="h-4 w-4 text-muted-foreground" />;
-    }
-  };
 
   // Quick insights based on data
   const quickInsights = useMemo(() => {
@@ -607,624 +546,35 @@ export default function AnalyticsPage({ settings }: AnalyticsPageProps) {
 
           {/* Dashboard Tab */}
           <TabsContent value="dashboard" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Template Usage */}
-              <Card data-testid="card-template-usage">
-                <CardHeader>
-                  <CardTitle className="text-base">Template Usage</CardTitle>
-                  <CardDescription>Which templates are most popular</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {overview && Object.keys(overview.templateUsage).length > 0 ? (
-                    <div className="space-y-3">
-                      {Object.entries(overview.templateUsage)
-                        .sort(([, a], [, b]) => b - a)
-                        .map(([template, count]) => {
-                          const total = Object.values(overview.templateUsage).reduce((a, b) => a + b, 0);
-                          const percentage = (count / total) * 100;
-                          return (
-                            <div key={template} className="space-y-1">
-                              <div className="flex items-center justify-between text-sm">
-                                <span className="capitalize">{template.replace(/_/g, " ")}</span>
-                                <span className="text-muted-foreground">{count} ({percentage.toFixed(0)}%)</span>
-                              </div>
-                              <div className="h-2 bg-muted rounded-full overflow-hidden">
-                                <div 
-                                  className="h-full bg-primary transition-all"
-                                  style={{ width: `${percentage}%` }}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No template usage data yet</p>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* 7-Day Trend */}
-              <Card data-testid="card-recent-trends">
-                <CardHeader>
-                  <CardTitle className="text-base">7-Day Trend</CardTitle>
-                  <CardDescription>Generation activity over the past week</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {overview && (
-                    <div className="space-y-3">
-                      {overview.recentTrends.map((day) => {
-                        const maxGenerations = Math.max(...overview.recentTrends.map(d => d.generations), 1);
-                        const successRate = day.generations > 0 ? (day.successes / day.generations) * 100 : 0;
-                        return (
-                          <div key={day.date} className="flex items-center gap-4">
-                            <span className="text-sm text-muted-foreground w-20">
-                              {new Date(day.date).toLocaleDateString("en-US", { 
-                                weekday: "short", 
-                                month: "short", 
-                                day: "numeric" 
-                              })}
-                            </span>
-                            <div className="flex-1">
-                              <div className="h-6 bg-muted rounded overflow-hidden flex">
-                                <div 
-                                  className="h-full bg-green-500 transition-all"
-                                  style={{ width: `${(day.successes / maxGenerations) * 100}%` }}
-                                />
-                                <div 
-                                  className="h-full bg-red-500 transition-all"
-                                  style={{ width: `${((day.generations - day.successes) / maxGenerations) * 100}%` }}
-                                />
-                              </div>
-                            </div>
-                            <div className="w-16 text-right">
-                              <span className="text-sm font-medium">{day.generations}</span>
-                              {day.generations > 0 && (
-                                <span className="text-xs text-muted-foreground ml-1">
-                                  ({successRate.toFixed(0)}%)
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Performance Distribution */}
-              <Card data-testid="card-performance">
-                <CardHeader>
-                  <CardTitle className="text-base">Success vs Failure</CardTitle>
-                  <CardDescription>Overall generation outcomes</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {overview && overview.totalGenerations > 0 ? (
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-4">
-                        <div className="flex-1">
-                          <div className="h-8 bg-muted rounded-full overflow-hidden flex">
-                            <div 
-                              className="h-full bg-green-500 flex items-center justify-center text-xs text-white font-medium"
-                              style={{ width: `${overview.successRate}%` }}
-                            >
-                              {overview.successRate > 20 && `${overview.successRate.toFixed(0)}%`}
-                            </div>
-                            <div 
-                              className="h-full bg-red-500 flex items-center justify-center text-xs text-white font-medium"
-                              style={{ width: `${100 - overview.successRate}%` }}
-                            >
-                              {(100 - overview.successRate) > 20 && `${(100 - overview.successRate).toFixed(0)}%`}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex justify-between gap-4 text-sm flex-wrap">
-                        <div className="flex items-center gap-2">
-                          <div className="w-3 h-3 rounded-full bg-green-500" />
-                          <span>Success: {overview.successfulGenerations}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div className="w-3 h-3 rounded-full bg-red-500" />
-                          <span>Failed: {overview.failedGenerations}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No generation data yet</p>
-                  )}
-                </CardContent>
-              </Card>
-
-              {/* Generation Time Stats */}
-              <Card data-testid="card-time-stats">
-                <CardHeader>
-                  <CardTitle className="text-base">Generation Speed</CardTitle>
-                  <CardDescription>How fast are your generations</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {overview ? (
-                    <div className="space-y-4">
-                      <div className="text-center">
-                        <div className="text-4xl font-bold text-primary">
-                          {(overview.averageGenerationTime / 1000).toFixed(1)}s
-                        </div>
-                        <p className="text-sm text-muted-foreground">Average time per generation</p>
-                      </div>
-                      <div className="grid grid-cols-3 gap-4 pt-4 border-t">
-                        <div className="text-center">
-                          <div className="text-lg font-semibold text-green-500">
-                            {overview.averageGenerationTime < 10000 ? "Fast" : overview.averageGenerationTime < 30000 ? "Normal" : "Slow"}
-                          </div>
-                          <p className="text-xs text-muted-foreground">Speed Rating</p>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-lg font-semibold">{overview.totalGenerations}</div>
-                          <p className="text-xs text-muted-foreground">Total Runs</p>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-lg font-semibold">
-                            {((overview.averageGenerationTime * overview.totalGenerations) / 60000).toFixed(1)}m
-                          </div>
-                          <p className="text-xs text-muted-foreground">Total Time</p>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No timing data yet</p>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+            <DashboardTab overview={overview} />
           </TabsContent>
 
           {/* AI Insights Tab */}
           <TabsContent value="insights" className="space-y-4">
-            {generateInsightsMutation.isPending && (
-              <Card className="border-primary/20">
-                <CardContent className="py-6 flex items-center justify-center gap-3">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                  <span>Analyzing your data with AI...</span>
-                </CardContent>
-              </Card>
-            )}
-
-            {insightsLoading ? (
-              <div className="space-y-4">
-                {[...Array(3)].map((_, i) => (
-                  <Card key={i} className="animate-pulse">
-                    <CardHeader>
-                      <div className="h-5 bg-muted rounded w-1/3" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-4 bg-muted rounded w-2/3" />
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : insights.length > 0 ? (
-              <ScrollArea className="h-[600px] pr-4">
-                <div className="space-y-4">
-                  {insights.map((insight) => (
-                    <Card key={insight.id} data-testid={`insight-${insight.id}`}>
-                      <CardHeader className="pb-2">
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex items-center gap-2">
-                            {getInsightIcon(insight.type)}
-                            <CardTitle className="text-base">{insight.title}</CardTitle>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={getPriorityColor(insight.priority)}>
-                              {insight.priority}
-                            </Badge>
-                            <Badge variant="outline" className="capitalize">
-                              {insight.type}
-                            </Badge>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-sm text-muted-foreground">{insight.description}</p>
-                        {insight.actionable && (
-                          <div className="mt-3 flex items-center gap-2 text-sm text-primary">
-                            <Target className="h-4 w-4" />
-                            <span>Actionable recommendation</span>
-                          </div>
-                        )}
-                        <div className="mt-2 text-xs text-muted-foreground">
-                          Generated {new Date(insight.generatedAt).toLocaleDateString()}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </ScrollArea>
-            ) : (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <Lightbulb className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-medium mb-2">Generating Insights...</h3>
-                  <p className="text-muted-foreground mb-4">
-                    {overview && overview.totalGenerations > 0 
-                      ? "AI is analyzing your usage patterns. This requires a connection to LM Studio."
-                      : "Start generating apps to see AI-powered insights about your usage."}
-                  </p>
-                  {overview && overview.totalGenerations > 0 && (
-                    <Button
-                      onClick={() => generateInsightsMutation.mutate()}
-                      disabled={generateInsightsMutation.isPending}
-                      data-testid="button-generate-insights"
-                    >
-                      {generateInsightsMutation.isPending ? (
-                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Sparkles className="h-4 w-4 mr-2" />
-                      )}
-                      Retry Insights Generation
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
-            )}
+            <InsightsTab
+              insights={insights}
+              insightsLoading={insightsLoading}
+              overview={overview}
+              isGenerating={generateInsightsMutation.isPending}
+              onGenerateInsights={() => generateInsightsMutation.mutate()}
+            />
           </TabsContent>
 
           {/* Data Explorer Tab */}
           <TabsContent value="explorer" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <div>
-                    <CardTitle className="text-base">Event Log</CardTitle>
-                    <CardDescription>Detailed history of all events</CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                      <SelectTrigger className="w-32" data-testid="select-status-filter">
-                        <Filter className="h-4 w-4 mr-2" />
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all" data-testid="status-all">All Events</SelectItem>
-                        <SelectItem value="success" data-testid="status-success">Successful</SelectItem>
-                        <SelectItem value="failed" data-testid="status-failed">Failed</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="h-[500px]">
-                  {filteredEvents.length > 0 ? (
-                    <div className="space-y-2">
-                      {filteredEvents.slice(0, 100).map((event) => (
-                        <div 
-                          key={event.id} 
-                          className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                          data-testid={`event-${event.id}`}
-                        >
-                          {getEventIcon(event.type)}
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium capitalize">
-                              {event.type.replace(/_/g, " ")}
-                            </p>
-                            {event.data && Object.keys(event.data).length > 0 && (
-                              <p className="text-xs text-muted-foreground truncate">
-                                {JSON.stringify(event.data).slice(0, 100)}
-                              </p>
-                            )}
-                          </div>
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">
-                            {new Date(event.timestamp).toLocaleString()}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-12">
-                      <Search className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                      <p className="text-muted-foreground">No events match your filters</p>
-                    </div>
-                  )}
-                </ScrollArea>
-              </CardContent>
-            </Card>
+            <ExplorerTab
+              filteredEvents={filteredEvents}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+            />
           </TabsContent>
 
           {/* Portfolio Tab */}
           <TabsContent value="portfolio" className="space-y-6">
-            {/* Portfolio Summary Stats */}
-            {inventoryLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[...Array(4)].map((_, i) => (
-                  <Card key={i} className="animate-pulse">
-                    <CardHeader className="pb-2">
-                      <div className="h-4 bg-muted rounded w-1/2" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="h-8 bg-muted rounded w-1/3" />
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : codeInventory ? (
-              <>
-                {/* Portfolio Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <Card data-testid="stat-total-projects">
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-                      <CardTitle className="text-sm font-medium">Total Projects</CardTitle>
-                      <Briefcase className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-3xl font-bold">{codeInventory.summary.totalProjects}</div>
-                      <p className="text-xs text-muted-foreground">
-                        {codeInventory.summary.projectsWithCode} with code
-                      </p>
-                    </CardContent>
-                  </Card>
-
-                  <Card data-testid="stat-total-files">
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-                      <CardTitle className="text-sm font-medium">Total Files</CardTitle>
-                      <FileText className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-3xl font-bold">{codeInventory.summary.totalFiles}</div>
-                      <p className="text-xs text-muted-foreground">
-                        Across all projects
-                      </p>
-                    </CardContent>
-                  </Card>
-
-                  <Card data-testid="stat-total-lines">
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-                      <CardTitle className="text-sm font-medium">Lines of Code</CardTitle>
-                      <Code2 className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-3xl font-bold">{codeInventory.summary.totalLines.toLocaleString()}</div>
-                      <p className="text-xs text-muted-foreground">
-                        ~{codeInventory.summary.averageLinesPerProject} per project
-                      </p>
-                    </CardContent>
-                  </Card>
-
-                  <Card data-testid="stat-total-size">
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-                      <CardTitle className="text-sm font-medium">Total Size</CardTitle>
-                      <Package className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                      <div className="text-3xl font-bold">
-                        {(codeInventory.summary.totalSize / 1024).toFixed(1)} KB
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Raw code size
-                      </p>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* Language Breakdown & Actions */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Language Breakdown */}
-                  <Card data-testid="card-languages">
-                    <CardHeader>
-                      <CardTitle className="text-base">Language Breakdown</CardTitle>
-                      <CardDescription>Technologies used across all projects</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      {Object.keys(codeInventory.languageBreakdown).length > 0 ? (
-                        <div className="space-y-3">
-                          {Object.entries(codeInventory.languageBreakdown)
-                            .sort(([, a], [, b]) => b.lines - a.lines)
-                            .map(([language, stats], index) => {
-                              const totalLines = codeInventory.summary.totalLines;
-                              const percentage = totalLines > 0 ? (stats.lines / totalLines) * 100 : 0;
-                              const langKey = language.replace(/\s+/g, '-').toLowerCase();
-                              const colorClasses = [
-                                'bg-primary',
-                                'bg-chart-1',
-                                'bg-chart-2',
-                                'bg-chart-3',
-                                'bg-chart-4',
-                                'bg-chart-5',
-                                'bg-accent',
-                                'bg-secondary',
-                                'bg-muted-foreground',
-                              ];
-                              return (
-                                <div key={language} className="space-y-1" data-testid={`lang-row-${langKey}`}>
-                                  <div className="flex items-center justify-between gap-4 text-sm">
-                                    <span className="font-medium" data-testid={`lang-name-${langKey}`}>{language}</span>
-                                    <span className="text-muted-foreground" data-testid={`lang-stats-${langKey}`}>
-                                      {stats.lines.toLocaleString()} lines ({percentage.toFixed(0)}%)
-                                    </span>
-                                  </div>
-                                  <div className="h-2 bg-muted rounded-full overflow-hidden">
-                                    <div 
-                                      className={`h-full transition-all ${colorClasses[index % colorClasses.length]}`}
-                                      style={{ width: `${percentage}%` }}
-                                      data-testid={`lang-bar-${langKey}`}
-                                    />
-                                  </div>
-                                  <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                                    <span data-testid={`lang-files-${langKey}`}>{stats.files} files</span>
-                                    <span data-testid={`lang-projects-${langKey}`}>{stats.projects} projects</span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">No code generated yet</p>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  {/* Export & Actions */}
-                  <Card data-testid="card-export">
-                    <CardHeader>
-                      <CardTitle className="text-base flex items-center gap-2">
-                        <Rocket className="h-4 w-4" />
-                        Local Packaging
-                      </CardTitle>
-                      <CardDescription>Export and manage your projects locally</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="p-4 bg-muted/50 rounded-lg">
-                        <h4 className="font-medium mb-2">Your Product Portfolio</h4>
-                        <p className="text-sm text-muted-foreground mb-4">
-                          You have {codeInventory.summary.projectsWithCode} projects with generated code ready for local development or deployment.
-                        </p>
-                        <div className="space-y-2">
-                          <Button
-                            className="w-full"
-                            onClick={async () => {
-                              setIsExporting(true);
-                              try {
-                                const response = await fetch("/api/analytics/export-manifest");
-                                if (!response.ok) {
-                                  throw new Error(`Export failed: ${response.status}`);
-                                }
-                                const manifest = await response.json();
-                                const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" });
-                                const url = URL.createObjectURL(blob);
-                                const a = document.createElement("a");
-                                a.href = url;
-                                a.download = `localforge-portfolio-${new Date().toISOString().split('T')[0]}.json`;
-                                a.click();
-                                URL.revokeObjectURL(url);
-                                toast({ title: "Portfolio manifest exported!" });
-                              } catch (error) {
-                                toast({ title: "Export failed", description: "Could not generate portfolio manifest", variant: "destructive" });
-                              } finally {
-                                setIsExporting(false);
-                              }
-                            }}
-                            disabled={isExporting}
-                            data-testid="button-export-manifest"
-                          >
-                            {isExporting ? (
-                              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            ) : (
-                              <Download className="h-4 w-4 mr-2" />
-                            )}
-                            Export Portfolio Manifest
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="text-sm text-muted-foreground">
-                        <p className="font-medium mb-1">Tips for Product Development:</p>
-                        <ul className="list-disc list-inside space-y-1 text-xs">
-                          <li>Use templates like "Task Manager" for validated product ideas</li>
-                          <li>Iterate with refinements to polish your MVP</li>
-                          <li>Download full-stack apps for local hosting</li>
-                          <li>Track successful prompts for reusable patterns</li>
-                        </ul>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* Project List */}
-                <Card data-testid="card-project-list">
-                  <CardHeader>
-                    <CardTitle className="text-base">Project Inventory</CardTitle>
-                    <CardDescription>All your generated apps with code details</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <ScrollArea className="h-[400px]">
-                      {codeInventory.projects.filter(p => p.hasCode).length > 0 ? (
-                        <div className="space-y-3">
-                          {codeInventory.projects.filter(p => p.hasCode).map((project) => (
-                            <div
-                              key={project.id}
-                              className={`p-4 rounded-lg border hover-elevate cursor-pointer ${
-                                selectedProject === project.id ? 'ring-2 ring-primary' : ''
-                              }`}
-                              onClick={() => setSelectedProject(selectedProject === project.id ? null : project.id)}
-                              data-testid={`project-${project.id}`}
-                            >
-                              <div className="flex items-start justify-between gap-4 flex-wrap">
-                                <div className="flex-1 min-w-0">
-                                  <h4 className="font-medium truncate" data-testid={`project-name-${project.id}`}>{project.name}</h4>
-                                  {project.prompt && (
-                                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1" data-testid={`project-prompt-${project.id}`}>
-                                      {project.prompt}
-                                    </p>
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <Badge variant="secondary" data-testid={`project-files-count-${project.id}`}>{project.totalFiles} files</Badge>
-                                  <Badge variant="outline" data-testid={`project-lines-count-${project.id}`}>{project.totalLines} lines</Badge>
-                                </div>
-                              </div>
-
-                              {selectedProject === project.id && (
-                                <div className="mt-4 pt-4 border-t space-y-3" data-testid={`project-details-${project.id}`}>
-                                  {/* Languages used */}
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    {Object.entries(project.languageCounts).map(([lang, lines]) => (
-                                      <Badge key={lang} variant="outline" className="text-xs" data-testid={`project-lang-${project.id}-${lang.replace(/\s+/g, '-').toLowerCase()}`}>
-                                        {lang}: {lines} lines
-                                      </Badge>
-                                    ))}
-                                  </div>
-
-                                  {/* Files list */}
-                                  <div className="space-y-1">
-                                    {project.files.slice(0, 10).map((file, i) => (
-                                      <div key={i} className="flex items-center justify-between gap-4 text-xs" data-testid={`project-file-${project.id}-${i}`}>
-                                        <span className="font-mono truncate" data-testid={`project-file-path-${project.id}-${i}`}>{file.path}</span>
-                                        <span className="text-muted-foreground whitespace-nowrap" data-testid={`project-file-lines-${project.id}-${i}`}>
-                                          {file.lines} lines
-                                        </span>
-                                      </div>
-                                    ))}
-                                    {project.files.length > 10 && (
-                                      <p className="text-xs text-muted-foreground" data-testid={`project-more-files-${project.id}`}>
-                                        +{project.files.length - 10} more files
-                                      </p>
-                                    )}
-                                  </div>
-
-                                  {/* Actions */}
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <Link href={`/?project=${project.id}`}>
-                                      <Button size="sm" variant="outline" data-testid={`open-project-${project.id}`}>
-                                        <ExternalLink className="h-3 w-3 mr-1" />
-                                        Open Project
-                                      </Button>
-                                    </Link>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="text-center py-12">
-                          <FolderCode className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                          <h3 className="text-lg font-medium mb-2">No Projects Yet</h3>
-                          <p className="text-muted-foreground mb-4">
-                            Start building apps to see your portfolio grow
-                          </p>
-                          <Link href="/">
-                            <Button data-testid="button-start-building">
-                              <Rocket className="h-4 w-4 mr-2" />
-                              Start Building
-                            </Button>
-                          </Link>
-                        </div>
-                      )}
-                    </ScrollArea>
-                  </CardContent>
-                </Card>
-              </>
-            ) : null}
+            <PortfolioTab
+              codeInventory={codeInventory}
+              inventoryLoading={inventoryLoading}
+            />
           </TabsContent>
         </Tabs>
 

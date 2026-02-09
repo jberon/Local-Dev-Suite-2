@@ -1,4 +1,5 @@
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 export interface GenerationStatus {
   projectId: string;
@@ -10,8 +11,14 @@ export interface GenerationStatus {
   error: string | null;
 }
 
-class GenerationTrackerService {
+class GenerationTrackerService extends BaseService {
   private activeGenerations = new Map<string, GenerationStatus>();
+
+  constructor() { super("GenerationTrackerService"); }
+
+  destroy(): void {
+    this.activeGenerations.clear();
+  }
 
   start(projectId: string, prompt: string): void {
     this.activeGenerations.set(projectId, {

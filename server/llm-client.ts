@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { llmCircuitBreaker, CircuitOpenError } from "./lib/circuit-breaker";
+import { getErrorMessage } from "./lib/errors";
 
 interface LLMClientConfig {
   endpoint: string;
@@ -235,11 +236,11 @@ export async function checkCloudConnection(): Promise<{ connected: boolean; prov
       max_tokens: 1,
     });
     return { connected: true, provider: cloudSettings.provider };
-  } catch (error: any) {
+  } catch (error: unknown) {
     return { 
       connected: false, 
       provider: cloudSettings.provider, 
-      error: error.message || "Connection failed" 
+      error: getErrorMessage(error) || "Connection failed" 
     };
   }
 }
@@ -618,7 +619,7 @@ export async function checkConnection(endpoint: string): Promise<{
       queueStatus: getFullQueueStatus(),
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
+    const message = error instanceof Error ? getErrorMessage(error) : "Unknown error";
     
     // Provide more helpful error messages
     let friendlyError = message;

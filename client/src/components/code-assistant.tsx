@@ -7,6 +7,7 @@ import { Sparkles, Loader2, Lightbulb, Wrench, ArrowUp, X, MessageSquare } from 
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { LLMSettings } from "@shared/schema";
+import { getErrorMessage } from "@/lib/errors";
 
 interface AssistResponse {
   action: string;
@@ -73,8 +74,8 @@ export function CodeAssistant({
       if (data.suggestedCode) {
         setSuggestedCode(data.suggestedCode);
       }
-    } catch (error: any) {
-      const errorMessage = error?.message || "Failed to get AI assistance";
+    } catch (error: unknown) {
+      const errorMessage = getErrorMessage(error) || "Failed to get AI assistance";
       setResult(errorMessage);
       toast({
         title: "AI Assistance Failed",

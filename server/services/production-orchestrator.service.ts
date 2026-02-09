@@ -1,9 +1,10 @@
 import { createLLMClient, LLM_DEFAULTS, generateCompletion } from "../llm-client";
-import { searchWeb, formatSearchResultsForContext } from "./webSearch";
+import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { llmSettingsSchema, detectModelRole } from "@shared/schema";
 import { z } from "zod";
-import { classifyAppType, getAppTemplate, getClassificationContext, validateGeneratedContent, type AppType, type AppTemplate } from "./appClassifier";
+import { classifyAppType, getAppTemplate, getClassificationContext, validateGeneratedContent, type AppType, type AppTemplate } from "./app-classifier.service";
 import { BaseService } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 
 export type QualityProfile = "prototype" | "demo" | "production";
 
@@ -399,13 +400,13 @@ export class ProductionOrchestrator extends BaseService {
         summary: plan.summary,
         qualityScore: finalScore
       };
-    } catch (error: any) {
-      if (error.message === "Aborted") {
+    } catch (error: unknown) {
+      if (getErrorMessage(error) === "Aborted") {
         this.emit({ type: "error", message: "Generation cancelled" });
         return { success: false, files: [], summary: "", qualityScore: 0 };
       }
-      this.emit({ type: "error", message: error.message });
-      return { success: false, files: this.state.files, summary: error.message, qualityScore: 0 };
+      this.emit({ type: "error", message: getErrorMessage(error) });
+      return { success: false, files: this.state.files, summary: getErrorMessage(error), qualityScore: 0 };
     }
   }
 
@@ -690,7 +691,7 @@ export class ProductionOrchestrator extends BaseService {
 
       const file = this.state.files[fileIndex];
       
-      const fixPrompt = `Fix this error in the code: "${error.message}"
+      const fixPrompt = `Fix this error in the code: "${getErrorMessage(error)}"
 
 CODE:
 ${file.content}

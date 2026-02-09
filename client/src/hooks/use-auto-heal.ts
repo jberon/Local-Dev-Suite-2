@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { getErrorMessage } from "@/lib/errors";
 
 interface RuntimeError {
   message: string;
@@ -219,13 +220,13 @@ export function useAutoHeal({
           status: prev.status || "Stream ended",
         }));
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       isHealingRef.current = false;
-      if (err.name !== "AbortError") {
+      if (!(err instanceof Error && err.name === "AbortError")) {
         setState(prev => ({
           ...prev,
           isHealing: false,
-          status: `Auto-heal failed: ${err.message}`,
+          status: `Auto-heal failed: ${getErrorMessage(err)}`,
         }));
       } else {
         setState(prev => ({ ...prev, isHealing: false }));

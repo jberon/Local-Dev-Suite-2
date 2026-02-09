@@ -1,6 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
-import { WorkerPool } from "./worker-pool";
+import { WorkerPool } from "./worker-pool.service";
 import path from "path";
 import logger from "../lib/logger";
 

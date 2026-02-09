@@ -358,8 +358,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     const payload = verifyAccessToken(token);
     (req as any).user = payload;
     next();
-  } catch (error: any) {
-    if (error.name === "TokenExpiredError") {
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === "TokenExpiredError") {
       return res.status(401).json({ error: "Token expired", code: "TOKEN_EXPIRED" });
     }
     return res.status(401).json({ error: "Invalid token" });

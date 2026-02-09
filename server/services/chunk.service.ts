@@ -10,6 +10,7 @@ import { generationChunks, estimateTokens, CONTEXT_LIMITS } from "@shared/schema
 import { eq, and, inArray, asc, desc } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 export interface ChunkCreateInput {
   projectId: string;
@@ -45,7 +46,11 @@ const CHUNK_TYPE_PRIORITY: Record<string, number> = {
   refactor: 20,
 };
 
-export class ChunkService {
+export class ChunkService extends BaseService {
+  constructor() { super("ChunkService"); }
+
+  destroy(): void {}
+
   async createChunk(input: ChunkCreateInput): Promise<string> {
     const id = uuidv4();
     const now = Date.now();

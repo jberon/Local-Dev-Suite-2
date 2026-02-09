@@ -6,6 +6,7 @@ import { EventEmitter } from "events";
 import { logger } from "../lib/logger";
 import { serviceRegistry } from "../lib/service-registry";
 import { ManagedMap } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 
 export interface ProjectFile {
   path: string;
@@ -255,8 +256,8 @@ class LocalProjectBuilderService extends EventEmitter {
       const port = await this.startDevServer(projectId, projectName, projectPath);
 
       return { port, projectPath };
-    } catch (error: any) {
-      this.updateStatus(projectId, projectName, "error", undefined, undefined, error.message);
+    } catch (error: unknown) {
+      this.updateStatus(projectId, projectName, "error", undefined, undefined, getErrorMessage(error));
       throw error;
     }
   }

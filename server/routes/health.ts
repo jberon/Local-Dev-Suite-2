@@ -7,6 +7,8 @@ import { resilienceService } from "../services/resilience.service";
 import { contextPruningService } from "../services/context-pruning.service";
 import { heapMonitorService } from "../services/heap-monitor.service";
 import { asyncHandler } from "../lib/async-handler";
+import { getErrorMessage } from "../lib/errors";
+import { metricsCollector } from "../lib/metrics";
 
 const router = Router();
 
@@ -20,8 +22,8 @@ router.get("/", asyncHandler(async (req, res) => {
       const dbStart = Date.now();
       await db.execute(sql`SELECT 1`);
       checks.database = { status: "healthy", latencyMs: Date.now() - dbStart };
-    } catch (error: any) {
-      checks.database = { status: "unhealthy", error: error.message };
+    } catch (error: unknown) {
+      checks.database = { status: "unhealthy", error: getErrorMessage(error) };
     }
   } else {
     checks.database = { status: "degraded", error: "Using in-memory storage" };
@@ -45,8 +47,8 @@ router.get("/", asyncHandler(async (req, res) => {
         ...(result.error && { error: result.error })
       };
     }
-  } catch (error: any) {
-    checks.llm = { status: "degraded", error: error.message };
+  } catch (error: unknown) {
+    checks.llm = { status: "degraded", error: getErrorMessage(error) };
   }
   
   const overallStatus = Object.values(checks).every(c => c.status === "healthy") 
@@ -184,6 +186,10 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
 router.get("/heap", (req, res) => {
   const stats = heapMonitorService.getStats();
   res.json(stats);
+});
+
+router.get("/metrics", (req, res) => {
+  res.json(metricsCollector.getMetrics());
 });
 
 export default router;

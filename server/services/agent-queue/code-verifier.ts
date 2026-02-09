@@ -1,6 +1,6 @@
 import logger from "../../lib/logger";
 import path from "path";
-import { WorkerPool } from "../worker-pool";
+import { WorkerPool } from "../worker-pool.service";
 
 interface VerificationResult {
   passed: boolean;

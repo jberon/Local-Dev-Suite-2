@@ -3,6 +3,7 @@ import { contextBudgets, projectFiles, estimateTokens, CONTEXT_LIMITS, CONTEXT_A
 import { eq, desc } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
 
 export type TaskProfile = 
@@ -78,7 +79,11 @@ export interface ContextSelection {
   truncatedFiles: string[];
 }
 
-export class ContextBudgetService {
+export class ContextBudgetService extends BaseService {
+  constructor() { super("ContextBudgetService"); }
+
+  destroy(): void {}
+
   async calculateBudget(
     projectId: string,
     prompt: string,

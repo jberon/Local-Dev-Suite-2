@@ -23,6 +23,7 @@ import { llmRateLimiter } from "../middleware/rate-limit";
 import { enhancePromptRateLimit } from "../middleware/rate-limiter";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -97,10 +98,10 @@ router.post("/status", llmRateLimiter, async (req, res) => {
     const { endpoint } = req.body;
     const result = await checkConnection(endpoint || "http://localhost:1234/v1");
     res.json(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     res.json({ 
       connected: false, 
-      error: error.message 
+      error: getErrorMessage(error) 
     });
   }
 });

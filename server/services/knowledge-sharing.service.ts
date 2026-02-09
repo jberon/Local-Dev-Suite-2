@@ -1,4 +1,5 @@
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 import { db } from "../db";
 import { knowledgeEntries as knowledgeEntriesTable } from "@shared/schema";
 
@@ -59,7 +60,11 @@ const PATTERN_KEYWORDS: string[] = [
 
 const MAX_ENTRIES = 200;
 
-class KnowledgeSharingService {
+class KnowledgeSharingService extends BaseService {
+  constructor() { super("KnowledgeSharingService"); }
+
+  destroy(): void {}
+
   private entries: KnowledgeEntry[] = [];
 
   extractPatterns(prompt: string): string[] {

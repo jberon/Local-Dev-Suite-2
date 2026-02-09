@@ -24,12 +24,29 @@ import agentQueueRoutes from "./routes/agent-queue";
 import budgetRoutes from "./routes/budget";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
+import { requestMetrics } from "./middleware/request-metrics";
+
+// =============================================================================
+// API Route Registry — grouped by domain
+// =============================================================================
+// Project Domain:    /api/projects (CRUD, files, versions, packages, budgets, generation)
+// LLM Domain:        /api/llm, /api/discussion
+// Analytics Domain:  /api/analytics
+// Agent Domain:      /api/v1/agent-queue, /api/dream-team, /api/parallel
+// Infrastructure:    /api/health, /api/database
+// Intelligence:      /api/intelligence (merged with v2)
+// Build:             /api/local-build, /api/optimization, /api/runtime
+// Integration:       /api/git, /api/templates
+// =============================================================================
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   
+  app.use(requestMetrics);
+
+  // --- Infrastructure ---
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "healthy",
@@ -39,45 +56,24 @@ export async function registerRoutes(
     });
   });
 
+  // --- Project Domain ---
   app.use("/api/projects", apiRateLimiter, projectRoutes);
-  
   app.use("/api/projects", apiRateLimiter, fileRoutes);
-  
   app.use("/api/projects", apiRateLimiter, versionRoutes);
-  
   app.use("/api/projects", apiRateLimiter, packageRoutes);
-  
   app.use("/api/projects", apiRateLimiter, budgetRoutes);
-  
   app.use("/api/projects", apiRateLimiter, generationRoutes);
   
+  // --- LLM Domain ---
   app.use("/api/llm", apiRateLimiter, llmRoutes);
-  
-  app.use("/api/analytics", apiRateLimiter, analyticsRoutes);
-  
-  app.use("/api/dream-team", apiRateLimiter, dreamTeamRoutes);
-  
-  app.use("/api/health", healthRoutes);
-  
-  app.use("/api/database", apiRateLimiter, databaseRoutes);
-  
-  app.use("/api/optimization", apiRateLimiter, optimizationRoutes);
-  
-  app.use("/api/local-build", apiRateLimiter, localBuildRoutes);
-  
-  app.use("/api/intelligence", apiRateLimiter, intelligenceRoutes);
-  
-  app.use("/api/runtime", apiRateLimiter, runtimeRoutes);
-  
   app.use("/api/discussion", apiRateLimiter, discussionRoutes);
 
-  app.use("/api/templates", apiRateLimiter, templateRoutes);
-
+  // --- Analytics Domain ---
+  app.use("/api/analytics", apiRateLimiter, analyticsRoutes);
+  
+  // --- Agent Domain ---
+  app.use("/api/dream-team", apiRateLimiter, dreamTeamRoutes);
   app.use("/api/parallel", apiRateLimiter, parallelRoutes);
-
-  app.use("/api/intelligence-v2", apiRateLimiter, intelligenceV2Routes);
-
-  app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
   // V1 versioned path (preferred)
   app.use("/api/v1/agent-queue", correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
@@ -87,6 +83,29 @@ export async function registerRoutes(
     res.setHeader("X-API-Deprecation", "Use /api/v1/agent-queue/* instead");
     next();
   }, correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
+
+  // --- Infrastructure ---
+  app.use("/api/health", healthRoutes);
+  app.use("/api/database", apiRateLimiter, databaseRoutes);
+  
+  // --- Intelligence (v1 + v2 merged under single path) ---
+  app.use("/api/intelligence", apiRateLimiter, intelligenceRoutes);
+  app.use("/api/intelligence", apiRateLimiter, intelligenceV2Routes);
+
+  // Backward-compatible path (deprecated, use /api/intelligence/* instead)
+  app.use("/api/intelligence-v2", (req, res, next) => {
+    res.setHeader("X-API-Deprecation", "Use /api/intelligence/* instead");
+    next();
+  }, apiRateLimiter, intelligenceV2Routes);
+
+  // --- Build ---
+  app.use("/api/optimization", apiRateLimiter, optimizationRoutes);
+  app.use("/api/local-build", apiRateLimiter, localBuildRoutes);
+  app.use("/api/runtime", apiRateLimiter, runtimeRoutes);
+
+  // --- Integration ---
+  app.use("/api/templates", apiRateLimiter, templateRoutes);
+  app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
   return httpServer;
 }

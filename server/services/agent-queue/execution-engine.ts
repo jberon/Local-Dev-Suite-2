@@ -2,6 +2,7 @@ import logger from "../../lib/logger";
 import { getActiveLLMClient, LLM_DEFAULTS } from "../../llm-client";
 import type OpenAI from "openai";
 import type { AgentJob } from "@shared/agent-types";
+import { getErrorMessage } from "../../lib/errors";
 
 export interface ExecutionDelegate {
   updateJobProgress(jobId: string, phase: string, progress: number, chunk?: string): void;
@@ -23,7 +24,7 @@ export class ExecutionEngine {
       logger.info(`Agent queue using LLM provider: ${provider} (cloud: ${isCloud})`);
       return { client, model: defaultModel };
     } catch (err) {
-      logger.warn(`Failed to get LLM client: ${err instanceof Error ? err.message : String(err)}`);
+      logger.warn(`Failed to get LLM client: ${err instanceof Error ? getErrorMessage(err) : String(err)}`);
       return null;
     }
   }
@@ -93,8 +94,8 @@ export class ExecutionEngine {
 
       this.delegate.completeJob(job.id, tokensUsed);
 
-    } catch (err: any) {
-      if (err.name === "AbortError" || signal.aborted) {
+    } catch (err: unknown) {
+      if ((err instanceof Error && err.name === "AbortError") || signal.aborted) {
         throw new Error("Generation cancelled");
       }
       throw err;
@@ -153,10 +154,10 @@ export class ExecutionEngine {
         this.delegate.completeJob(job.id, tokensUsed);
       }
     } catch (err) {
-      if (signal.aborted || (err instanceof Error && err.message === "Generation cancelled")) {
+      if (signal.aborted || (err instanceof Error && getErrorMessage(err) === "Generation cancelled")) {
         throw new Error("Generation cancelled");
       }
-      this.delegate.failJob(job.id, err instanceof Error ? err.message : String(err));
+      this.delegate.failJob(job.id, err instanceof Error ? getErrorMessage(err) : String(err));
     }
   }
 }

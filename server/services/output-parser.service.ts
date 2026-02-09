@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 
 export interface CodeBlock {
   language: string;
@@ -525,8 +526,8 @@ class OutputParserService extends BaseService {
     try {
       const parsed = JSON.parse(raw);
       return { raw, parsed, isValid: true, errors: [] };
-    } catch (e: any) {
-      errors.push(e.message);
+    } catch (e: unknown) {
+      errors.push(getErrorMessage(e));
     }
 
     let fixed = raw;
@@ -555,8 +556,8 @@ class OutputParserService extends BaseService {
     try {
       const parsed = JSON.parse(fixed);
       return { raw, parsed, isValid: true, errors: [] };
-    } catch (e: any) {
-      errors.push(e.message);
+    } catch (e: unknown) {
+      errors.push(getErrorMessage(e));
     }
 
     return { raw, parsed: null, isValid: false, errors };

@@ -147,7 +147,7 @@ export function usePreviewTesting({ projectId, onTestComplete }: UsePreviewTesti
         return runTests(suite.scenarios, iframe);
       }
       return null;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Test generation failed:", err);
       return null;
     }

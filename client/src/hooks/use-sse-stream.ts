@@ -1,4 +1,5 @@
 import { useRef, useCallback, useState } from "react";
+import { getErrorMessage } from "@/lib/errors";
 
 interface SSEStreamOptions {
   onEvent: (event: { type: string; [key: string]: any }) => void;
@@ -129,16 +130,16 @@ export function useSSEStream({
           }
 
           onComplete?.();
-        } catch (error: any) {
-          if (error.name === "AbortError") {
+        } catch (error: unknown) {
+          if (error instanceof Error && error.name === "AbortError") {
             return;
           }
 
           if (
             reconnectAttemptsRef.current < maxReconnectAttempts &&
-            (error.message?.includes("network") ||
-              error.message?.includes("connection") ||
-              error.message?.includes("timeout"))
+            (getErrorMessage(error)?.includes("network") ||
+              getErrorMessage(error)?.includes("connection") ||
+              getErrorMessage(error)?.includes("timeout"))
           ) {
             reconnectAttemptsRef.current++;
             setReconnectCount(reconnectAttemptsRef.current);

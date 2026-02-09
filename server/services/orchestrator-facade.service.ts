@@ -1,7 +1,9 @@
-import { AIOrchestrator, type OrchestratorEvent, type LLMSettings } from "./orchestrator";
-import { ProductionOrchestrator, type ProductionEvent, type ProjectFile } from "./productionOrchestrator";
+import { AIOrchestrator, type OrchestratorEvent, type LLMSettings } from "./orchestrator.service";
+import { ProductionOrchestrator, type ProductionEvent, type ProjectFile } from "./production-orchestrator.service";
 import { v2OrchestratorService, type V2GenerationContext, type V2GenerationResult } from "./v2-orchestrator.service";
+import { parallelPipelineOrchestrator, type PipelineDefinition, type PipelineState, type PipelineProgress } from "./parallel-pipeline-orchestrator.service";
 import { logger } from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 export interface GenerationOptions {
   settings: LLMSettings;
@@ -18,23 +20,19 @@ export type GenerationResult =
 /**
  * OrchestratorFacade — single entry point for all generation orchestration.
  *
- * Routing logic:
+ * Routing logic (via {@link generate}):
  * - **productionMode + dualModels** → {@link ProductionOrchestrator}
- *   Multi-file, quality-gated output with planning/building/testing/review phases.
- * - **dualModels** (without productionMode) → {@link AIOrchestrator} boosted by
- *   the {@link v2OrchestratorService} "dream team" pipeline (speculative decoding,
- *   pattern library, closed-loop autofix, etc.).
- * - **default** → {@link AIOrchestrator} in standard single-model mode.
+ * - **dualModels** (without productionMode) → {@link AIOrchestrator} + v2 pipeline
+ * - **default** → {@link AIOrchestrator} in standard single-model mode
+ *
+ * Parallel pipeline (via {@link runParallel}):
+ * - Delegates to {@link parallelPipelineOrchestrator} for DAG-based step execution.
  */
-export class OrchestratorFacade {
-  /**
-   * Route a generation request to the appropriate orchestrator.
-   *
-   * @param projectId - The project to generate for.
-   * @param prompt    - The user's natural-language request.
-   * @param options   - LLM settings and optional callbacks.
-   * @returns A discriminated union describing the generation result.
-   */
+export class OrchestratorFacade extends BaseService {
+  constructor() { super("OrchestratorFacade"); }
+
+  destroy(): void {}
+
   async generate(projectId: string, prompt: string, options: GenerationOptions): Promise<GenerationResult> {
     const { settings } = options;
     const route = this.resolveRoute(settings);
@@ -73,11 +71,36 @@ export class OrchestratorFacade {
     }
   }
 
-  /**
-   * Determine which orchestrator pipeline to use based on settings.
-   *
-   * @returns `"production"` | `"v2-enhanced"` | `"standard"`
-   */
+  async runParallel(definition: PipelineDefinition): Promise<PipelineState> {
+    logger.info("[OrchestratorFacade] Running parallel pipeline", {
+      pipelineId: definition.id,
+      pipelineName: definition.name,
+      steps: definition.steps.length,
+    });
+    return parallelPipelineOrchestrator.executePipeline(definition);
+  }
+
+  getParallelPipelineState(pipelineId: string): PipelineState | undefined {
+    return parallelPipelineOrchestrator.getPipelineState(pipelineId);
+  }
+
+  getActiveParallelPipelines(): PipelineState[] {
+    return parallelPipelineOrchestrator.getActivePipelines();
+  }
+
+  cancelParallelPipeline(pipelineId: string): boolean {
+    logger.info("[OrchestratorFacade] Cancelling parallel pipeline", { pipelineId });
+    return parallelPipelineOrchestrator.cancelPipeline(pipelineId);
+  }
+
+  onParallelProgress(listener: (progress: PipelineProgress) => void): void {
+    parallelPipelineOrchestrator.on("progress", listener as (...args: unknown[]) => void);
+  }
+
+  offParallelProgress(listener: (progress: PipelineProgress) => void): void {
+    parallelPipelineOrchestrator.off("progress", listener as (...args: unknown[]) => void);
+  }
+
   private resolveRoute(settings: LLMSettings): "production" | "v2-enhanced" | "standard" {
     if (settings.productionMode && settings.useDualModels) return "production";
     if (settings.useDualModels) return "v2-enhanced";

@@ -1,10 +1,12 @@
 import { CircuitBreakerRegistry } from "../../lib/circuit-breaker";
 import logger from "../../lib/logger";
+import { BaseService } from "../../lib/base-service";
 
-export class CircuitBreakerService {
+export class CircuitBreakerService extends BaseService {
   private registry: CircuitBreakerRegistry;
 
   constructor() {
+    super("CircuitBreakerService");
     this.registry = new CircuitBreakerRegistry({
       failureThreshold: 5,
       successThreshold: 1,
@@ -41,4 +43,6 @@ export class CircuitBreakerService {
   async loadState(): Promise<void> {
     return this.registry.loadState();
   }
+
+  destroy(): void {}
 }

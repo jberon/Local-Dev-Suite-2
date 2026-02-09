@@ -195,8 +195,8 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
         }
 
         return result;
-      } catch (error: any) {
-        if (error.name === "AbortError") {
+      } catch (error: unknown) {
+        if (error instanceof Error && error.name === "AbortError") {
           return null;
         }
         onError?.(error);

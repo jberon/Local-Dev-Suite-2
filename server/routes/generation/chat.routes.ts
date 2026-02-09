@@ -8,6 +8,7 @@ import {
 import { chatRateLimit } from "../../middleware/rate-limiter";
 import { chatGenerationService, SSEWriter } from "../../services/chat-generation.service";
 import { logger } from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
 
 const refineRequestSchema = z.object({
   refinement: z.string().min(1),
@@ -54,9 +55,9 @@ export function registerChatRoutes(router: Router): void {
 
     try {
       await chatGenerationService.handleChat(projectId, content, settings, sse);
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Chat error", {}, error instanceof Error ? error : new Error(String(error)));
-      sse.write({ type: "error", error: error.message });
+      sse.write({ type: "error", error: getErrorMessage(error) });
     }
 
     res.end();
@@ -76,9 +77,9 @@ export function registerChatRoutes(router: Router): void {
 
     try {
       await chatGenerationService.handleRefine(projectId, refinement, settings, sse);
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Refinement error", {}, error instanceof Error ? error : new Error(String(error)));
-      sse.write({ type: "error", error: error.message });
+      sse.write({ type: "error", error: getErrorMessage(error) });
     }
 
     res.end();

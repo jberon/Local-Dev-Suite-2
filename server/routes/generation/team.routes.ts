@@ -10,6 +10,7 @@ import {
 } from "./index";
 import type { OrchestratorEvent, ProductionEvent } from "./index";
 import { logger } from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
 
 const dreamTeamRequestSchema = z.object({
   content: z.string().min(1, "Request is required"),
@@ -128,9 +129,9 @@ export function registerTeamRoutes(router: Router): void {
       res.write(`data: ${JSON.stringify({ type: "done", project: finalProject, success: result.success })}\n\n`);
       res.end();
       
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Dream Team error", {}, error instanceof Error ? error : new Error(String(error)));
-      res.write(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
       res.end();
     }
   }));
@@ -255,9 +256,9 @@ export function registerTeamRoutes(router: Router): void {
       })}\n\n`);
       res.end();
       
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("Production mode error", {}, error instanceof Error ? error : new Error(String(error)));
-      res.write(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
       res.end();
     }
   }));

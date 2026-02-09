@@ -89,12 +89,12 @@ class FeedbackLoopService extends BaseService {
     }
 
     const templateWeights: Record<string, number> = {};
-    for (const [key, entry] of this.templateWeightCache.entries()) {
+    for (const [key, entry] of Array.from(this.templateWeightCache.entries())) {
       templateWeights[key] = entry.weight;
     }
 
     const modelWeights: Record<string, number> = {};
-    for (const [key, entry] of this.modelWeightCache.entries()) {
+    for (const [key, entry] of Array.from(this.modelWeightCache.entries())) {
       modelWeights[key] = entry.weight;
     }
 
@@ -189,7 +189,7 @@ class FeedbackLoopService extends BaseService {
         }
       }
 
-      for (const [key, entry] of tempModelMap.entries()) {
+      for (const [key, entry] of Array.from(tempModelMap.entries())) {
         const successRate = entry.total > 0 ? entry.positive / entry.total : 0.5;
         entry.weight = Math.max(this.MIN_WEIGHT, Math.min(this.MAX_WEIGHT, this.DEFAULT_WEIGHT + (successRate - 0.5) * 2));
         if (!this.modelWeightCache.has(key)) {
@@ -197,7 +197,7 @@ class FeedbackLoopService extends BaseService {
         }
       }
 
-      for (const [key, entry] of tempTemplateMap.entries()) {
+      for (const [key, entry] of Array.from(tempTemplateMap.entries())) {
         const successRate = entry.total > 0 ? entry.positive / entry.total : 0.5;
         entry.weight = Math.max(this.MIN_WEIGHT, Math.min(this.MAX_WEIGHT, this.DEFAULT_WEIGHT + (successRate - 0.5) * 2));
         if (!this.templateWeightCache.has(key)) {
@@ -226,12 +226,12 @@ class FeedbackLoopService extends BaseService {
     cacheTtlMs: number;
   } {
     const templateWeights: Record<string, { weight: number; positive: number; negative: number; total: number }> = {};
-    for (const [key, entry] of this.templateWeightCache.entries()) {
+    for (const [key, entry] of Array.from(this.templateWeightCache.entries())) {
       templateWeights[key] = { weight: entry.weight, positive: entry.positive, negative: entry.negative, total: entry.total };
     }
 
     const modelWeights: Record<string, { weight: number; positive: number; negative: number; total: number }> = {};
-    for (const [key, entry] of this.modelWeightCache.entries()) {
+    for (const [key, entry] of Array.from(this.modelWeightCache.entries())) {
       modelWeights[key] = { weight: entry.weight, positive: entry.positive, negative: entry.negative, total: entry.total };
     }
 

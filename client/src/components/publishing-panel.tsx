@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { getErrorMessage } from "@/lib/errors";
 
 interface GeneratedFile {
   path: string;
@@ -162,8 +163,8 @@ export function PublishingPanel({ projectId, projectName, generatedFiles, isFull
       
       setDownloadProgress(100);
       toast({ title: "Downloaded!", description: `${safeName}-project.zip saved successfully` });
-    } catch (error: any) {
-      toast({ title: "Download failed", description: error.message || "Failed to create package", variant: "destructive" });
+    } catch (error: unknown) {
+      toast({ title: "Download failed", description: getErrorMessage(error) || "Failed to create package", variant: "destructive" });
     } finally {
       setIsDownloading(false);
       setTimeout(() => setDownloadProgress(0), 1000);

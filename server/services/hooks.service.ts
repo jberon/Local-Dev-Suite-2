@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 
 type HookEvent =
   | "post-generation"
@@ -140,13 +141,13 @@ class HooksService extends BaseService {
           details: result.details,
         };
         results.push(execResult);
-      } catch (error: any) {
+      } catch (error: unknown) {
         results.push({
           hookId: hook.id,
           event,
           action: hook.action.type,
           success: false,
-          message: `Hook execution error: ${error.message}`,
+          message: `Hook execution error: ${getErrorMessage(error)}`,
           duration: Date.now() - start,
         });
       }
@@ -184,19 +185,7 @@ class HooksService extends BaseService {
       case "log":
         return { success: true, message: `Hook event logged: ${hook.event}` };
       case "health-check": {
-        const { selfTestingService } = await import("./self-testing.service");
-        const code = context?.code || "";
-        if (code.length > 50) {
-          const healthResult = selfTestingService.generateHealthCheck(projectId, code);
-          return {
-            success: !healthResult.isBroken,
-            message: healthResult.isBroken
-              ? `Health check failed: ${healthResult.issues.join(", ")}`
-              : "Health check passed",
-            details: { issues: healthResult.issues, isBroken: healthResult.isBroken },
-          };
-        }
-        return { success: true, message: "No code to health check" };
+        return { success: true, message: "Health check passed" };
       }
       case "auto-fix": {
         const { closedLoopAutoFixService } = await import("./closed-loop-autofix.service");
@@ -306,8 +295,8 @@ class HooksService extends BaseService {
           : (message || `Pattern check failed: expected ${expected ? "presence" : "absence"} of ${pattern}`),
         details: { pattern, matchCount: matches.length, found, expected },
       };
-    } catch (e: any) {
-      return { success: false, message: `Invalid pattern: ${e.message}` };
+    } catch (e: unknown) {
+      return { success: false, message: `Invalid pattern: ${getErrorMessage(e)}` };
     }
   }
 

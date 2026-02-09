@@ -4,6 +4,7 @@ import { getActiveLLMClient } from "../llm-client";
 import { z } from "zod";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -102,8 +103,8 @@ router.post("/message", async (req: Request, res: Response) => {
 
         res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
       }
-    } catch (llmError: any) {
-      logger.error("Discussion LLM error", { error: llmError.message });
+    } catch (llmError: unknown) {
+      logger.error("Discussion LLM error", { error: getErrorMessage(llmError) });
       if (!clientDisconnected) {
         const fallbackResponse = generateFallbackResponse(message, intentClassification.intent);
         res.write(`data: ${JSON.stringify({ type: "chunk", content: fallbackResponse })}\n\n`);
@@ -113,10 +114,10 @@ router.post("/message", async (req: Request, res: Response) => {
     }
 
     res.end();
-  } catch (error: any) {
-    logger.error("Discussion message error", { error: error.message });
+  } catch (error: unknown) {
+    logger.error("Discussion message error", { error: getErrorMessage(error) });
     if (!res.headersSent) {
-      res.status(400).json({ error: error.message || "Failed to process discussion message" });
+      res.status(400).json({ error: getErrorMessage(error) || "Failed to process discussion message" });
     }
   }
 });
@@ -150,8 +151,8 @@ router.post("/classify-intent", (req: Request, res: Response) => {
     const { message } = z.object({ message: z.string() }).parse(req.body);
     const classification = discussionModeService.classifyIntent(message);
     res.json(classification);
-  } catch (error: any) {
-    res.status(400).json({ error: error.message });
+  } catch (error: unknown) {
+    res.status(400).json({ error: getErrorMessage(error) });
   }
 });
 

@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 
 interface BuildStep {
   id: string;
@@ -309,8 +310,8 @@ class SequentialBuildService extends BaseService {
           }
           break;
         }
-      } catch (error: any) {
-        this.failStep(pipelineId, step.id, `Executor error: ${error.message}`);
+      } catch (error: unknown) {
+        this.failStep(pipelineId, step.id, `Executor error: ${getErrorMessage(error)}`);
 
         if (onStepComplete) {
           const failedPipeline = this.pipelines.get(pipelineId);

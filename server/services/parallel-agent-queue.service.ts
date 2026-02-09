@@ -1,4 +1,5 @@
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 import { generationTracker } from "./generation-tracker.service";
 import { modelPoolManager } from "./model-pool-manager.service";
 import { knowledgeSharing } from "./knowledge-sharing.service";
@@ -23,7 +24,7 @@ import type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/age
 
 export { calculateComplexityScore, selectModelAffinity } from "./agent-queue/complexity-scorer";
 
-class ParallelAgentQueueService {
+class ParallelAgentQueueService extends BaseService {
   private eventBus = new AgentEventBus();
   private persistence = new JobPersistenceService();
   private executionEngine: ExecutionEngine;
@@ -35,6 +36,7 @@ class ParallelAgentQueueService {
   private draining = false;
 
   constructor() {
+    super("ParallelAgentQueueService");
     const delegate: ExecutionDelegate = {
       updateJobProgress: (jobId, phase, progress, chunk) => this.updateJobProgress(jobId, phase, progress, chunk),
       completeJob: (jobId, tokensUsed) => this.completeJob(jobId, tokensUsed),
@@ -766,6 +768,13 @@ class ParallelAgentQueueService {
 
     await this.saveAllJobsToDb();
     logger.info("Graceful shutdown complete - all jobs saved");
+  }
+
+  destroy(): void {
+    this.draining = true;
+    this.jobs.clear();
+    this.activeAbortControllers.forEach(c => c.abort());
+    this.activeAbortControllers.clear();
   }
 }
 

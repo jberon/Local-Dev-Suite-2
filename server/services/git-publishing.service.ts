@@ -1,4 +1,5 @@
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 export type GitProvider = "github" | "gitlab" | "bitbucket";
 
@@ -47,11 +48,16 @@ async function apiRequest(url: string, options: RequestInit = {}): Promise<Respo
   return response;
 }
 
-export class GitPublishingService {
+export class GitPublishingService extends BaseService {
   private configs: Map<string, GitConfig> = new Map();
 
   constructor() {
+    super("GitPublishingService");
     logger.info(`${SERVICE} initialized`);
+  }
+
+  destroy(): void {
+    this.configs.clear();
   }
 
   setConfig(projectId: string, config: GitConfig) {

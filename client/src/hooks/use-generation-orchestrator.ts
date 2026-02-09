@@ -16,6 +16,7 @@ import type {
   DreamTeamDiscussion,
 } from "@shared/schema";
 import type { Attachment } from "@/hooks/use-file-attachments";
+import { getErrorMessage } from "@/lib/errors";
 
 export function updateOrAddAction(prev: Action[], newAction: Omit<Action, "id"> & { id?: string }): Action[] {
   const actionId = newAction.id || crypto.randomUUID();
@@ -667,8 +668,8 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
             }
           }
         }
-      } catch (error: any) {
-        const errorMessage = error.message || "Failed to generate app";
+      } catch (error: unknown) {
+        const errorMessage = getErrorMessage(error) || "Failed to generate app";
         setLastError({ message: errorMessage, prompt: content });
         toast({
           title: "Error",
@@ -757,10 +758,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
           }
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Planning Error",
-        description: error.message || "Failed to create plan",
+        description: getErrorMessage(error) || "Failed to create plan",
         variant: "destructive",
       });
     } finally {
@@ -781,10 +782,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
         title: "Plan Approved",
         description: "Ready to start building!",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message || "Failed to approve plan",
+        description: getErrorMessage(error) || "Failed to approve plan",
         variant: "destructive",
       });
     } finally {
@@ -803,10 +804,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
         title: "Plan Rejected",
         description: "You can create a new plan with different requirements.",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message || "Failed to reject plan",
+        description: getErrorMessage(error) || "Failed to reject plan",
         variant: "destructive",
       });
     }
@@ -874,10 +875,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
           }
         }
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Build Error",
-        description: error.message || "Failed to build app",
+        description: getErrorMessage(error) || "Failed to build app",
         variant: "destructive",
       });
     } finally {
@@ -917,10 +918,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
         title: "Build Complete",
         description: `Successfully completed ${selectedTasks.length} tasks from your plan.`,
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Build Error",
-        description: error.message || "Failed to complete build",
+        description: getErrorMessage(error) || "Failed to complete build",
         variant: "destructive",
       });
     } finally {

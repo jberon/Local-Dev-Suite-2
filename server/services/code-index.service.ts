@@ -3,6 +3,7 @@ import { fileIndex, projectFiles } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -45,7 +46,11 @@ export interface IndexEntry {
   updatedAt: number;
 }
 
-class CodeIndexService {
+class CodeIndexService extends BaseService {
+  constructor() { super("CodeIndexService"); }
+
+  destroy(): void {}
+
   async indexFile(
     projectId: string,
     fileId: string,

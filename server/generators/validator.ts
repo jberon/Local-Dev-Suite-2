@@ -1,3 +1,5 @@
+import { getErrorMessage } from "../lib/errors";
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -89,8 +91,8 @@ function validateJSON(path: string, content: string): { errors: string[] } {
 
   try {
     JSON.parse(content);
-  } catch (e: any) {
-    errors.push(`${path}: Invalid JSON - ${e.message}`);
+  } catch (e: unknown) {
+    errors.push(`${path}: Invalid JSON - ${getErrorMessage(e)}`);
   }
 
   return { errors };

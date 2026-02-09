@@ -22,8 +22,8 @@ interface HeapStats {
 const MB = 1024 * 1024;
 const HISTORY_MAX = 120;
 const DEFAULT_INTERVAL_MS = 30_000;
-const WARN_HEAP_PERCENT = 85;
-const CRITICAL_HEAP_PERCENT = 95;
+const WARN_HEAP_PERCENT = 92;
+const CRITICAL_HEAP_PERCENT = 97;
 
 class HeapMonitorService extends BaseService {
   private static instance: HeapMonitorService;
@@ -91,13 +91,13 @@ class HeapMonitorService extends BaseService {
     }
 
     if (snapshot.heapUsedPercent >= CRITICAL_HEAP_PERCENT) {
-      this.logError("CRITICAL: Heap usage exceeds 95%", {
+      this.logError(`CRITICAL: Heap usage exceeds ${CRITICAL_HEAP_PERCENT}%`, {
         heapUsedMB: snapshot.heapUsedMB,
         heapTotalMB: snapshot.heapTotalMB,
         percent: snapshot.heapUsedPercent,
       });
     } else if (snapshot.heapUsedPercent >= WARN_HEAP_PERCENT) {
-      this.logWarn("High heap usage detected", {
+      this.logWarn(`High heap usage (>${WARN_HEAP_PERCENT}%)`, {
         heapUsedMB: snapshot.heapUsedMB,
         heapTotalMB: snapshot.heapTotalMB,
         percent: snapshot.heapUsedPercent,

@@ -93,7 +93,7 @@ RULES:
 
 CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 
-router.post("/status", llmRateLimiter, async (req, res) => {
+router.post("/status", async (req, res) => {
   try {
     const { endpoint } = req.body;
     const result = await checkConnection(endpoint || "http://localhost:1234/v1");

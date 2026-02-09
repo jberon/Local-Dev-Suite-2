@@ -210,4 +210,30 @@ router.post("/save", asyncHandler(async (_req, res) => {
   res.json({ saved });
 }));
 
+const reorderSchema = z.object({
+  newPriority: z.number().min(1).max(10),
+});
+
+router.post("/jobs/:id/reorder", asyncHandler(async (req, res) => {
+  const parsed = reorderSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+  const job = parallelAgentQueue.getJob(String(req.params.id));
+  if (!job) return res.status(404).json({ error: "Job not found" });
+  if (job.status !== "queued") return res.status(400).json({ error: "Only queued jobs can be reordered" });
+  parallelAgentQueue.updatePriority(String(req.params.id), parsed.data.newPriority);
+  res.json({ success: true, newPriority: parsed.data.newPriority });
+}));
+
+router.get("/performance", asyncHandler(async (_req, res) => {
+  try {
+    const { performanceModelRouting } = await import("../services/performance-model-routing.service");
+    const stats = performanceModelRouting.getAllStats();
+    res.json(stats);
+  } catch (err) {
+    res.json({ models: [], message: "Performance tracking not available" });
+  }
+}));
+
 export default router;

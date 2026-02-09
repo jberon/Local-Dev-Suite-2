@@ -255,10 +255,60 @@ export function AgentControlCenter({
     refetchInterval: 3000,
   });
 
-  useEffect(() => {
-    const evtSource = new EventSource("/api/agent-queue/stream");
+  const [sseConnected, setSseConnected] = useState(false);
+  const [audioEnabled, setAudioEnabled] = useState(() => {
+    try { return localStorage.getItem("agent-audio-enabled") === "true"; } catch { return false; }
+  });
+  const [dragOverJobId, setDragOverJobId] = useState<string | null>(null);
+  const dragSourceRef = useRef<string | null>(null);
 
-    evtSource.onmessage = (e) => {
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  const getAudioContext = useCallback(() => {
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+    if (audioCtxRef.current.state === "suspended") {
+      audioCtxRef.current.resume();
+    }
+    return audioCtxRef.current;
+  }, []);
+
+  const playCompletionSound = useCallback(() => {
+    if (!audioEnabled) return;
+    try {
+      const ctx = getAudioContext();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.12);
+      osc.frequency.setValueAtTime(1046.50, ctx.currentTime + 0.24);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.5);
+    } catch {}
+  }, [audioEnabled, getAudioContext]);
+
+  const toggleAudio = useCallback(() => {
+    getAudioContext();
+    setAudioEnabled(prev => {
+      const next = !prev;
+      try { localStorage.setItem("agent-audio-enabled", String(next)); } catch {}
+      return next;
+    });
+  }, [getAudioContext]);
+
+  useEffect(() => {
+    let evtSource: EventSource | null = null;
+    let reconnectDelay = 1000;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+
+    const handleMessage = (e: MessageEvent) => {
       try {
         const msg = JSON.parse(e.data);
         switch (msg.type) {
@@ -297,10 +347,37 @@ export function AgentControlCenter({
       } catch {}
     };
 
-    evtSource.onerror = () => {
+    const connect = () => {
+      if (closed) return;
+      evtSource = new EventSource("/api/agent-queue/stream");
+
+      evtSource.onopen = () => {
+        setSseConnected(true);
+        reconnectDelay = 1000;
+      };
+
+      evtSource.onmessage = handleMessage;
+
+      evtSource.onerror = () => {
+        setSseConnected(false);
+        evtSource?.close();
+        evtSource = null;
+        if (!closed) {
+          reconnectTimer = setTimeout(() => {
+            connect();
+          }, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+        }
+      };
     };
 
-    return () => evtSource.close();
+    connect();
+
+    return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      evtSource?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -320,23 +397,26 @@ export function AgentControlCenter({
   }, []);
 
   useEffect(() => {
-    if (!notificationsEnabled || prevJobsRef.current.length === 0) {
+    if (prevJobsRef.current.length === 0) {
       prevJobsRef.current = jobs;
       return;
     }
     for (const job of jobs) {
       const prev = prevJobsRef.current.find(j => j.id === job.id);
       if (prev && prev.status === "running" && job.status === "completed") {
-        try {
-          new Notification("Agent Completed", {
-            body: `"${job.projectName}" finished building`,
-            icon: "/favicon.ico",
-          });
-        } catch {}
+        playCompletionSound();
+        if (notificationsEnabled) {
+          try {
+            new Notification("Agent Completed", {
+              body: `"${job.projectName}" finished building`,
+              icon: "/favicon.ico",
+            });
+          } catch {}
+        }
       }
     }
     prevJobsRef.current = jobs;
-  }, [jobs, notificationsEnabled]);
+  }, [jobs, notificationsEnabled, playCompletionSound]);
 
   const statusMap = useMemo(() => {
     const map = new Map<string, GenerationStatus>();
@@ -419,6 +499,42 @@ export function AgentControlCenter({
       toast({ title: `Cleared ${data.cleared} completed jobs` });
     },
   });
+
+  const reorderMutation = useMutation({
+    mutationFn: async ({ jobId, newPriority }: { jobId: string; newPriority: number }) => {
+      await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/reorder`, { newPriority });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
+    },
+  });
+
+  const handleDragStart = useCallback((jobId: string) => {
+    dragSourceRef.current = jobId;
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent, jobId: string) => {
+    e.preventDefault();
+    if (dragSourceRef.current && dragSourceRef.current !== jobId) {
+      setDragOverJobId(jobId);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback(() => {
+    setDragOverJobId(null);
+  }, []);
+
+  const handleDrop = useCallback((targetJobId: string) => {
+    const sourceId = dragSourceRef.current;
+    setDragOverJobId(null);
+    dragSourceRef.current = null;
+    if (!sourceId || sourceId === targetJobId) return;
+    const sourceJob = jobs.find(j => j.id === sourceId);
+    const targetJob = jobs.find(j => j.id === targetJobId);
+    if (sourceJob?.status === "queued" && targetJob?.status === "queued") {
+      reorderMutation.mutate({ jobId: sourceId, newPriority: targetJob.priority });
+    }
+  }, [jobs, reorderMutation]);
 
   const batchEnqueueMutation = useMutation({
     mutationFn: async (items: Array<{ projectId: string; projectName: string; prompt: string }>) => {
@@ -710,6 +826,8 @@ export function AgentControlCenter({
     const isExpanded = expandedJob === job.id;
     const elapsed = job.startedAt ? Date.now() - job.startedAt : 0;
     const isActive = job.status === "running" || job.status === "queued" || job.status === "paused";
+    const isDraggable = job.status === "queued";
+    const isDragTarget = dragOverJobId === job.id;
 
     return (
       <Card
@@ -718,11 +836,20 @@ export function AgentControlCenter({
           job.status === "running" ? "ring-1 ring-blue-500/30" :
           job.status === "paused" ? "ring-1 ring-amber-500/30" :
           job.status === "queued" ? "ring-1 ring-amber-500/20" : ""
-        }`}
+        } ${isDragTarget ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}
         data-testid={`card-agent-job-${job.id}`}
+        draggable={isDraggable}
+        onDragStart={() => isDraggable && handleDragStart(job.id)}
+        onDragOver={(e) => isDraggable && handleDragOver(e, job.id)}
+        onDragLeave={handleDragLeave}
+        onDrop={() => isDraggable && handleDrop(job.id)}
+        onDragEnd={() => { setDragOverJobId(null); dragSourceRef.current = null; }}
       >
         <div className="p-3">
           <div className="flex items-center gap-2 mb-2">
+            {isDraggable && (
+              <GripVertical className="h-4 w-4 text-muted-foreground/40 cursor-grab shrink-0" />
+            )}
             {job.status === "running" && (
               <div className="relative">
                 <Loader2 className="h-5 w-5 text-blue-500 animate-spin" />
@@ -891,34 +1018,86 @@ export function AgentControlCenter({
   const renderModelPool = () => {
     if (!poolStats || poolStats.models.length === 0) return null;
 
+    const overallUtilization = poolStats.totalSlots > 0
+      ? Math.round((poolStats.busySlots / poolStats.totalSlots) * 100) : 0;
+
     return (
-      <Card className="mb-4 p-3" data-testid="card-model-pool">
-        <div className="flex items-center gap-2 mb-2">
-          <Layers className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium text-foreground">Model Pool</span>
-          <Badge variant="secondary" className="text-[10px]">
-            {poolStats.busySlots}/{poolStats.totalSlots} busy
-          </Badge>
-        </div>
-        <div className="space-y-2">
-          {poolStats.models.map((model, i) => (
-            <div key={i} className="flex items-center gap-2 text-xs">
-              <div className={`w-2 h-2 rounded-full shrink-0 ${model.busySlots > 0 ? "bg-blue-500 animate-pulse" : "bg-emerald-500"}`} />
-              <span className="text-foreground truncate flex-1 font-medium">{formatModelName(model.model)}</span>
-              <span className="text-muted-foreground shrink-0">{model.busySlots}/{model.totalSlots} slots</span>
-              {model.avgLatencyMs > 0 && (
-                <span className="text-muted-foreground shrink-0">{(model.avgLatencyMs / 1000).toFixed(1)}s avg</span>
-              )}
-              <span className="text-muted-foreground shrink-0">{model.completedTasks} done</span>
-            </div>
-          ))}
-        </div>
-        {poolStats.throughput.tasksPerMinute > 0 && (
-          <div className="mt-2 pt-2 border-t border-border/40 text-[10px] text-muted-foreground">
-            Throughput: {poolStats.throughput.tasksPerMinute} tasks/min
+      <div className="mb-4 space-y-3" data-testid="card-model-pool">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Layers className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium text-foreground">Model Pool</span>
+            <Badge variant="secondary" className="text-[10px]">
+              {poolStats.busySlots}/{poolStats.totalSlots} busy
+            </Badge>
           </div>
-        )}
-      </Card>
+          <div className="flex items-center gap-2">
+            {poolStats.throughput.tasksPerMinute > 0 && (
+              <Badge variant="secondary" className="text-[10px] gap-1">
+                <TrendingUp className="h-2.5 w-2.5" />
+                {poolStats.throughput.tasksPerMinute}/min
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        <Card className="p-3">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-xs text-muted-foreground">Overall Utilization</span>
+            <span className="text-xs font-medium text-foreground">{overallUtilization}%</span>
+          </div>
+          <Progress value={overallUtilization} className="h-2" />
+          <div className="flex items-center gap-4 mt-2 text-[10px] text-muted-foreground">
+            <span>{poolStats.availableSlots} available</span>
+            <span>{poolStats.busySlots} active</span>
+            {poolStats.throughput.tokensPerMinute > 0 && (
+              <span>{poolStats.throughput.tokensPerMinute.toLocaleString()} tok/min</span>
+            )}
+          </div>
+        </Card>
+
+        <div className={`grid gap-2 ${poolStats.models.length > 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
+          {poolStats.models.map((model, i) => {
+            const utilization = model.totalSlots > 0
+              ? Math.round((model.busySlots / model.totalSlots) * 100) : 0;
+            return (
+              <Card key={i} className="p-3" data-testid={`card-model-${i}`}>
+                <div className="flex items-center gap-2 mb-2">
+                  <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                    model.busySlots === model.totalSlots ? "bg-red-500" :
+                    model.busySlots > 0 ? "bg-blue-500 animate-pulse" : "bg-emerald-500"
+                  }`} />
+                  <span className="text-xs font-medium text-foreground truncate flex-1">
+                    {formatModelName(model.model)}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground">Slots</span>
+                    <span className="text-[10px] font-medium text-foreground">{model.busySlots}/{model.totalSlots}</span>
+                  </div>
+                  <Progress value={utilization} className="h-1" />
+                  <div className="flex items-center gap-3 text-[10px] text-muted-foreground flex-wrap">
+                    {model.avgLatencyMs > 0 && (
+                      <span className="flex items-center gap-0.5">
+                        <Timer className="h-2.5 w-2.5" />
+                        {(model.avgLatencyMs / 1000).toFixed(1)}s
+                      </span>
+                    )}
+                    <span className="flex items-center gap-0.5">
+                      <CheckCircle2 className="h-2.5 w-2.5" />
+                      {model.completedTasks}
+                    </span>
+                    <span className="text-[10px] truncate max-w-[80px]" title={model.endpoint}>
+                      {model.endpoint.replace(/^https?:\/\//, "").split("/")[0]}
+                    </span>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
     );
   };
 
@@ -1246,6 +1425,10 @@ export function AgentControlCenter({
               {activeCount} active
             </Badge>
           )}
+          <div className="flex items-center gap-1" data-testid="indicator-sse-status">
+            <div className={`w-2 h-2 rounded-full ${sseConnected ? "bg-emerald-500" : "bg-red-500 animate-pulse"}`} />
+            <span className="text-[10px] text-muted-foreground">{sseConnected ? "Live" : "Reconnecting..."}</span>
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {activeTab === "projects" && !compareMode && onCompareProjects && projects.length >= 2 && (
@@ -1260,6 +1443,19 @@ export function AgentControlCenter({
               {!isMobile && "Batch Launch"}
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleAudio}
+            title={audioEnabled ? "Sound on" : "Sound off"}
+            data-testid="button-toggle-audio"
+          >
+            {audioEnabled ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-muted-foreground"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            )}
+          </Button>
           <Button
             variant="ghost"
             size="icon"

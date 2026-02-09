@@ -85,4 +85,51 @@ router.get("/pipeline/state", (_req: Request, res: Response) => {
   res.json(parallelPipelineService.getExecutionState());
 });
 
+router.get("/orchestrator/status", async (_req: Request, res: Response) => {
+  try {
+    const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
+    const activePipelines = parallelPipelineOrchestrator.getActivePipelines();
+    res.json({ active: activePipelines.length, pipelines: activePipelines });
+  } catch {
+    res.json({ active: 0, pipelines: [] });
+  }
+});
+
+router.post("/orchestrator/cancel/:pipelineId", async (req: Request, res: Response) => {
+  try {
+    const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
+    parallelPipelineOrchestrator.cancelPipeline(String(req.params.pipelineId));
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ error: "Failed to cancel pipeline" });
+  }
+});
+
+router.get("/performance/stats", async (_req: Request, res: Response) => {
+  try {
+    const { performanceModelRouting } = await import("../services/performance-model-routing.service");
+    res.json(performanceModelRouting.getAllStats());
+  } catch {
+    res.json({ models: [] });
+  }
+});
+
+router.get("/performance/best-model", async (req: Request, res: Response) => {
+  try {
+    const { performanceModelRouting } = await import("../services/performance-model-routing.service");
+    const role = (req.query.role as string) || "any";
+    const prompt = (req.query.prompt as string) || "";
+    const candidates = req.query.candidates
+      ? String(req.query.candidates).split(",")
+      : [];
+    const best = performanceModelRouting.getBestModel(
+      role as "planner" | "builder" | "reviewer" | "any",
+      prompt
+    );
+    res.json({ model: best });
+  } catch {
+    res.json({ model: null });
+  }
+});
+
 export default router;

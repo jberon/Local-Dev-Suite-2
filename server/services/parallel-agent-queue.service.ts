@@ -615,6 +615,15 @@ class ParallelAgentQueueService {
     return true;
   }
 
+  updatePriority(jobId: string, newPriority: number): boolean {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "queued") return false;
+    job.priority = newPriority;
+    this.emit("job:update", job);
+    logger.info("Job priority updated", { jobId, newPriority });
+    return true;
+  }
+
   retryJob(jobId: string): boolean {
     const job = this.jobs.get(jobId);
     if (!job || job.status !== "failed") return false;

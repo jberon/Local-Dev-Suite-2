@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useLocation } from "wouter";
 import { 
   Home, 
   FolderOpen, 
@@ -22,6 +23,7 @@ import {
   Trash2,
   ExternalLink,
   GitBranch,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -83,6 +85,7 @@ export function HomeScreen({
   onOpenSettings,
   onNavigateAnalytics,
 }: HomeScreenProps) {
+  const [, navigate] = useLocation();
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<"app" | "design">("app");
   const [activeNav, setActiveNav] = useState("Home");
@@ -414,6 +417,15 @@ export function HomeScreen({
                     >
                       <FolderOpen className="h-4 w-4" />
                       <span>Projects</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      onClick={() => navigate("/agents")}
+                      data-testid="nav-agents"
+                    >
+                      <Bot className="h-4 w-4" />
+                      <span>Agents</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>

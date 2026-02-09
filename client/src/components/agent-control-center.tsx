@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Cpu,
@@ -38,6 +38,12 @@ import {
   TrendingUp,
   Radio,
   CircleDot,
+  Pause,
+  RotateCcw,
+  Bell,
+  BellOff,
+  GripVertical,
+  BarChart3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -90,7 +96,7 @@ interface AgentJob {
   projectId: string;
   projectName: string;
   prompt: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  status: "queued" | "running" | "paused" | "completed" | "failed" | "cancelled";
   priority: number;
   queuedAt: number;
   startedAt: number | null;
@@ -103,6 +109,10 @@ interface AgentJob {
   phase: string;
   estimatedTimeMs: number | null;
   progress: number;
+  complexityScore?: number;
+  preferredModel?: string | null;
+  retryCount?: number;
+  maxRetries?: number;
 }
 
 interface AgentEvent {
@@ -208,9 +218,12 @@ export function AgentControlCenter({
   const [batchPrompt, setBatchPrompt] = useState("");
   const [batchSearchFilter, setBatchSearchFilter] = useState("");
   const activityEndRef = useRef<HTMLDivElement>(null);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const prevJobsRef = useRef<AgentJob[]>([]);
 
   const { data: projects = [] } = useQuery<ProjectSummary[]>({
     queryKey: ["/api/projects"],
+    refetchInterval: 5000,
   });
 
   const { data: generationStatuses } = useQuery<{
@@ -218,33 +231,112 @@ export function AgentControlCenter({
     statuses: GenerationStatus[];
   }>({
     queryKey: ["/api/projects/status/generations"],
-    refetchInterval: 2000,
+    refetchInterval: 5000,
   });
 
   const { data: resources } = useQuery<ResourceInfo>({
     queryKey: ["/api/agent-queue/resources"],
-    refetchInterval: 3000,
   });
 
   const { data: queueStats } = useQuery<QueueStats>({
     queryKey: ["/api/agent-queue/stats"],
-    refetchInterval: 2000,
   });
 
   const { data: jobs = [] } = useQuery<AgentJob[]>({
     queryKey: ["/api/agent-queue/jobs"],
-    refetchInterval: 1500,
   });
 
   const { data: events = [] } = useQuery<AgentEvent[]>({
     queryKey: ["/api/agent-queue/events"],
-    refetchInterval: 2000,
   });
 
   const { data: poolStats } = useQuery<PoolStats>({
     queryKey: ["/api/parallel/pool/stats"],
     refetchInterval: 3000,
   });
+
+  useEffect(() => {
+    const evtSource = new EventSource("/api/agent-queue/stream");
+
+    evtSource.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        switch (msg.type) {
+          case "job:update":
+            queryClient.setQueryData<AgentJob[]>(["/api/agent-queue/jobs"], (old) => {
+              if (!old) return [msg.data];
+              const idx = old.findIndex(j => j.id === msg.data.id);
+              if (idx >= 0) {
+                const next = [...old];
+                next[idx] = msg.data;
+                return next;
+              }
+              return [msg.data, ...old];
+            });
+            break;
+          case "resource:update":
+            queryClient.setQueryData(["/api/agent-queue/resources"], msg.data);
+            break;
+          case "event:new":
+            queryClient.setQueryData<AgentEvent[]>(["/api/agent-queue/events"], (old) => {
+              if (!old) return [msg.data];
+              if (old.find(ev => ev.id === msg.data.id)) return old;
+              return [...old, msg.data];
+            });
+            break;
+          case "stats:update":
+            queryClient.setQueryData(["/api/agent-queue/stats"], msg.data);
+            break;
+          case "initial:state":
+            if (msg.data.jobs) queryClient.setQueryData(["/api/agent-queue/jobs"], msg.data.jobs);
+            if (msg.data.stats) queryClient.setQueryData(["/api/agent-queue/stats"], msg.data.stats);
+            if (msg.data.resources) queryClient.setQueryData(["/api/agent-queue/resources"], msg.data.resources);
+            if (msg.data.events) queryClient.setQueryData(["/api/agent-queue/events"], msg.data.events);
+            break;
+        }
+      } catch {}
+    };
+
+    evtSource.onerror = () => {
+    };
+
+    return () => evtSource.close();
+  }, []);
+
+  useEffect(() => {
+    if ("Notification" in window && Notification.permission === "granted") {
+      setNotificationsEnabled(true);
+    }
+  }, []);
+
+  const toggleNotifications = useCallback(async () => {
+    if (!("Notification" in window)) return;
+    if (Notification.permission === "granted") {
+      setNotificationsEnabled(prev => !prev);
+    } else if (Notification.permission !== "denied") {
+      const result = await Notification.requestPermission();
+      if (result === "granted") setNotificationsEnabled(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsEnabled || prevJobsRef.current.length === 0) {
+      prevJobsRef.current = jobs;
+      return;
+    }
+    for (const job of jobs) {
+      const prev = prevJobsRef.current.find(j => j.id === job.id);
+      if (prev && prev.status === "running" && job.status === "completed") {
+        try {
+          new Notification("Agent Completed", {
+            body: `"${job.projectName}" finished building`,
+            icon: "/favicon.ico",
+          });
+        } catch {}
+      }
+    }
+    prevJobsRef.current = jobs;
+  }, [jobs, notificationsEnabled]);
 
   const statusMap = useMemo(() => {
     const map = new Map<string, GenerationStatus>();
@@ -262,6 +354,36 @@ export function AgentControlCenter({
       queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects/status/generations"] });
       toast({ title: "Agent stopped" });
+    },
+  });
+
+  const pauseMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/pause`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
+      toast({ title: "Agent paused" });
+    },
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/resume`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
+      toast({ title: "Agent resumed" });
+    },
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/retry`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
+      toast({ title: "Retrying agent..." });
     },
   });
 
@@ -390,7 +512,7 @@ export function AgentControlCenter({
     return name;
   };
 
-  const activeJobs = jobs.filter(j => j.status === "running" || j.status === "queued");
+  const activeJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "paused");
   const completedJobs = jobs.filter(j => j.status === "completed" || j.status === "failed" || j.status === "cancelled");
 
   const filteredProjects = useMemo(() => {
@@ -518,6 +640,43 @@ export function AgentControlCenter({
     );
   };
 
+  const renderCompletionChart = () => {
+    const completedWithTime = jobs
+      .filter(j => j.status === "completed" && j.startedAt && j.completedAt)
+      .sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0))
+      .slice(-20)
+      .map(j => (j.completedAt! - j.startedAt!) / 1000);
+
+    if (completedWithTime.length < 2) return null;
+
+    const max = Math.max(...completedWithTime);
+    const min = Math.min(...completedWithTime);
+    const range = max - min || 1;
+    const w = 120;
+    const h = 30;
+    const points = completedWithTime.map((v, i) => {
+      const x = (i / (completedWithTime.length - 1)) * w;
+      const y = h - ((v - min) / range) * (h - 4) - 2;
+      return `${x},${y}`;
+    }).join(" ");
+
+    return (
+      <div className="flex items-center gap-2" data-testid="chart-completion-times">
+        <BarChart3 className="h-3 w-3 text-muted-foreground" />
+        <svg width={w} height={h} className="shrink-0">
+          <polyline
+            points={points}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            className="text-primary/60"
+          />
+        </svg>
+        <span className="text-[10px] text-muted-foreground">{completedWithTime[completedWithTime.length - 1].toFixed(0)}s last</span>
+      </div>
+    );
+  };
+
   const renderStatsRow = () => {
     if (!queueStats) return null;
     return (
@@ -542,6 +701,7 @@ export function AgentControlCenter({
             {queueStats.failedJobs} failed
           </span>
         )}
+        {renderCompletionChart()}
       </div>
     );
   };
@@ -549,13 +709,14 @@ export function AgentControlCenter({
   const renderAgentCard = (job: AgentJob) => {
     const isExpanded = expandedJob === job.id;
     const elapsed = job.startedAt ? Date.now() - job.startedAt : 0;
-    const isActive = job.status === "running" || job.status === "queued";
+    const isActive = job.status === "running" || job.status === "queued" || job.status === "paused";
 
     return (
       <Card
         key={job.id}
         className={`overflow-visible transition-all ${
           job.status === "running" ? "ring-1 ring-blue-500/30" :
+          job.status === "paused" ? "ring-1 ring-amber-500/30" :
           job.status === "queued" ? "ring-1 ring-amber-500/20" : ""
         }`}
         data-testid={`card-agent-job-${job.id}`}
@@ -571,6 +732,7 @@ export function AgentControlCenter({
             {job.status === "queued" && <Clock className="h-5 w-5 text-amber-500" />}
             {job.status === "completed" && <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
             {job.status === "failed" && <XCircle className="h-5 w-5 text-red-500" />}
+            {job.status === "paused" && <Pause className="h-5 w-5 text-amber-500" />}
             {job.status === "cancelled" && <Square className="h-5 w-5 text-muted-foreground" />}
 
             <button
@@ -588,11 +750,45 @@ export function AgentControlCenter({
               </Badge>
             )}
 
+            {job.status === "running" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0 text-amber-500"
+                onClick={(e) => { e.stopPropagation(); pauseMutation.mutate(job.id); }}
+                data-testid={`button-pause-agent-${job.id}`}
+              >
+                <Pause className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {job.status === "paused" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0 text-emerald-500"
+                onClick={(e) => { e.stopPropagation(); resumeMutation.mutate(job.id); }}
+                data-testid={`button-resume-agent-${job.id}`}
+              >
+                <Play className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            {job.status === "failed" && job.retryCount !== undefined && job.maxRetries !== undefined && job.retryCount < job.maxRetries && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0 text-blue-500"
+                onClick={(e) => { e.stopPropagation(); retryMutation.mutate(job.id); }}
+                data-testid={`button-retry-agent-${job.id}`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
             {isActive && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 shrink-0 text-red-500 hover:text-red-600"
+                className="shrink-0 text-red-500"
                 onClick={(e) => { e.stopPropagation(); cancelMutation.mutate(job.id); }}
                 data-testid={`button-stop-agent-${job.id}`}
               >
@@ -603,7 +799,7 @@ export function AgentControlCenter({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 shrink-0"
+              className="shrink-0"
               onClick={() => setExpandedJob(isExpanded ? null : job.id)}
               data-testid={`button-expand-agent-${job.id}`}
             >
@@ -632,6 +828,16 @@ export function AgentControlCenter({
             <div className="flex items-center gap-2 text-xs text-amber-500">
               <Radio className="h-3 w-3" />
               <span>Waiting for model slot... (priority: {job.priority.toFixed(1)})</span>
+            </div>
+          )}
+
+          {job.status === "paused" && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-amber-500 font-medium">Paused</span>
+                <span className="text-muted-foreground">{job.progress}%</span>
+              </div>
+              <Progress value={job.progress} className="h-1.5" />
             </div>
           )}
 
@@ -668,6 +874,12 @@ export function AgentControlCenter({
                 <span>Job: {job.id}</span>
                 {job.slotId && <span>Slot: {job.slotId.split("::").pop()}</span>}
                 <span>Queued: {new Date(job.queuedAt).toLocaleTimeString()}</span>
+                {job.complexityScore !== undefined && (
+                  <span>Complexity: {job.complexityScore}/10</span>
+                )}
+                {job.retryCount !== undefined && job.retryCount > 0 && (
+                  <span>Retries: {job.retryCount}/{job.maxRetries || 3}</span>
+                )}
               </div>
             </div>
           )}
@@ -1048,6 +1260,15 @@ export function AgentControlCenter({
               {!isMobile && "Batch Launch"}
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleNotifications}
+            title={notificationsEnabled ? "Notifications on" : "Notifications off"}
+            data-testid="button-toggle-notifications"
+          >
+            {notificationsEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4 text-muted-foreground" />}
+          </Button>
           <Button variant="default" size="sm" className="gap-1.5" onClick={onCreateProject} data-testid="button-new-project">
             <Plus className="h-3.5 w-3.5" />
             New Project

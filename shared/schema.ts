@@ -1518,6 +1518,32 @@ export const CONTEXT_ALLOCATION = {
   outputBuffer: 0.10,  // 10% reserved for output
 };
 
+export const agentJobs = pgTable("agent_jobs", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  projectName: text("project_name").notNull(),
+  prompt: text("prompt").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("queued"),
+  priority: bigint("priority", { mode: "number" }).notNull().default(5),
+  queuedAt: bigint("queued_at", { mode: "number" }).notNull(),
+  startedAt: bigint("started_at", { mode: "number" }),
+  completedAt: bigint("completed_at", { mode: "number" }),
+  slotId: text("slot_id"),
+  model: text("model"),
+  error: text("error"),
+  tokensUsed: bigint("tokens_used", { mode: "number" }).notNull().default(0),
+  phase: text("phase").notNull().default("Waiting"),
+  progress: bigint("progress", { mode: "number" }).notNull().default(0),
+  complexityScore: bigint("complexity_score", { mode: "number" }).notNull().default(0),
+  retryCount: bigint("retry_count", { mode: "number" }).notNull().default(0),
+  maxRetries: bigint("max_retries", { mode: "number" }).notNull().default(3),
+  preferredModel: text("preferred_model"),
+});
+
+export const insertAgentJobSchema = createInsertSchema(agentJobs).omit({ id: true });
+export type InsertAgentJob = z.infer<typeof insertAgentJobSchema>;
+export type AgentJobRecord = typeof agentJobs.$inferSelect;
+
 export const users = {} as any;
 export type InsertUser = { username: string; password: string };
 export type User = { id: string; username: string; password: string };

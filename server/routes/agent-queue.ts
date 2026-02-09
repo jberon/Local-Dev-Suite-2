@@ -1,12 +1,69 @@
 import { Router } from "express";
 import { asyncHandler } from "../lib/async-handler";
-import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
+import { parallelAgentQueue, circuitBreaker } from "../services/parallel-agent-queue.service";
 import { z } from "zod";
 
 const router = Router();
 
+router.get("/stream", (req, res) => {
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.write("data: {\"type\":\"connected\"}\n\n");
+
+  try {
+    const jobs = parallelAgentQueue.getAllJobs();
+    const stats = parallelAgentQueue.getQueueStats();
+    const resources = parallelAgentQueue.getResourceInfo();
+    const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
+    res.write(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
+  } catch {}
+
+  const onJobUpdate = (job: any) => {
+    res.write(`data: ${JSON.stringify({ type: "job:update", data: job })}\n\n`);
+  };
+  const onResourceUpdate = (resources: any) => {
+    res.write(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+  };
+  const onNewEvent = (event: any) => {
+    res.write(`data: ${JSON.stringify({ type: "event:new", data: event })}\n\n`);
+  };
+  const onStatsUpdate = (stats: any) => {
+    res.write(`data: ${JSON.stringify({ type: "stats:update", data: stats })}\n\n`);
+  };
+
+  parallelAgentQueue.on("job:update", onJobUpdate);
+  parallelAgentQueue.on("resource:update", onResourceUpdate);
+  parallelAgentQueue.on("event:new", onNewEvent);
+  parallelAgentQueue.on("stats:update", onStatsUpdate);
+
+  const heartbeat = setInterval(() => {
+    res.write(": heartbeat\n\n");
+  }, 15000);
+
+  const resourceInterval = setInterval(() => {
+    try {
+      const resources = parallelAgentQueue.getResourceInfo();
+      res.write(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+    } catch {}
+  }, 5000);
+
+  req.on("close", () => {
+    parallelAgentQueue.off("job:update", onJobUpdate);
+    parallelAgentQueue.off("resource:update", onResourceUpdate);
+    parallelAgentQueue.off("event:new", onNewEvent);
+    parallelAgentQueue.off("stats:update", onStatsUpdate);
+    clearInterval(heartbeat);
+    clearInterval(resourceInterval);
+  });
+});
+
 router.get("/jobs", asyncHandler(async (_req, res) => {
-  const limit = parseInt(String(_req.query.limit) || "30", 10);
+  const limitStr = _req.query.limit ? String(_req.query.limit) : "30";
+  const limit = parseInt(limitStr, 10) || 30;
   res.json(parallelAgentQueue.getRecentJobs(limit));
 }));
 
@@ -71,6 +128,24 @@ router.post("/enqueue/batch", asyncHandler(async (req, res) => {
   });
 }));
 
+router.post("/jobs/:id/pause", asyncHandler(async (req, res) => {
+  const success = parallelAgentQueue.pauseJob(String(req.params.id));
+  if (!success) return res.status(404).json({ error: "Job not found or not running" });
+  res.json({ success: true });
+}));
+
+router.post("/jobs/:id/resume", asyncHandler(async (req, res) => {
+  const success = parallelAgentQueue.resumeJob(String(req.params.id));
+  if (!success) return res.status(404).json({ error: "Job not found or not paused" });
+  res.json({ success: true });
+}));
+
+router.post("/jobs/:id/retry", asyncHandler(async (req, res) => {
+  const success = parallelAgentQueue.retryJob(String(req.params.id));
+  if (!success) return res.status(404).json({ error: "Job not found, not failed, or max retries reached" });
+  res.json({ success: true });
+}));
+
 router.post("/jobs/:id/cancel", asyncHandler(async (req, res) => {
   const success = parallelAgentQueue.cancel(String(req.params.id));
   if (!success) return res.status(404).json({ error: "Job not found or already completed" });
@@ -114,6 +189,25 @@ router.post("/config", asyncHandler(async (req, res) => {
 router.post("/clear-completed", asyncHandler(async (_req, res) => {
   const count = parallelAgentQueue.clearCompleted();
   res.json({ cleared: count });
+}));
+
+router.get("/circuit-breaker", asyncHandler(async (_req, res) => {
+  res.json({ breakers: circuitBreaker.getStatus() });
+}));
+
+router.post("/circuit-breaker/:modelId/reset", asyncHandler(async (req, res) => {
+  circuitBreaker.reset(String(req.params.modelId));
+  res.json({ success: true });
+}));
+
+router.post("/restore", asyncHandler(async (_req, res) => {
+  const restored = await parallelAgentQueue.restoreJobsFromDb();
+  res.json({ restored });
+}));
+
+router.post("/save", asyncHandler(async (_req, res) => {
+  const saved = await parallelAgentQueue.saveAllJobsToDb();
+  res.json({ saved });
 }));
 
 export default router;

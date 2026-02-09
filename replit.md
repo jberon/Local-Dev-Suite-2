@@ -44,10 +44,16 @@ LocalForge features a chat-based interface with streaming responses, project man
 ### Multi-Agent Parallel Execution System
 - **Agent Control Center:** Mission-control dashboard replacing Projects Overview with 3 tabs (Agents/Projects/Activity), real-time resource gauges, live agent cards, and unified event feed. Component: `client/src/components/agent-control-center.tsx`.
 - **ParallelAgentQueueService:** Backend service (`server/services/parallel-agent-queue.service.ts`) managing concurrent generation across projects with hardware-aware agent limits (based on RAM: 128GB=8, 64GB=6, 48GB=4, 32GB=3, 16GB=2), priority queuing, model slot acquisition via ModelPoolManager, per-agent progress/phase tracking, estimated completion times, and event logging.
-- **Agent Queue API:** 12+ REST endpoints (`/api/agent-queue/*`) for enqueue, batch enqueue (with partial failure reporting), cancel, stats, resources, events, and configuration.
+- **Real-Time SSE:** `/api/agent-queue/stream` endpoint pushes `job:update`, `resource:update`, `event:new`, and `stats:update` messages to the frontend via Server-Sent Events, replacing polling for instant live updates.
+- **Queue Intelligence:** Complexity scoring algorithm (word count + technical keywords + features = score 1-10), auto-prioritization (simpler prompts = higher priority), estimated wait times factoring complexity and queue position, and model affinity routing (planner/reviewer/builder selection based on prompt content).
+- **Richer Agent Lifecycle:** Pause/resume for running agents, retry with exponential backoff (1s, 2s, 4s up to 30s) for failed jobs, "paused" status, retryCount/maxRetries tracking, and UI controls for pause/resume/retry on agent cards.
+- **Cross-Agent Knowledge Sharing:** `KnowledgeSharingService` (`server/services/knowledge-sharing.service.ts`) extracts 80+ pattern keywords, categorizes into 9 categories, stores max 200 entries with relevance scoring, and injects knowledge summaries into new agents working on similar projects.
+- **Agent Queue API:** 18+ REST endpoints (`/api/agent-queue/*`) for enqueue, batch enqueue, cancel, pause, resume, retry, stats, resources, events, configuration, circuit-breaker, save, and restore.
 - **Batch Launch Wizard:** Dialog UI for selecting multiple projects and launching agents simultaneously with a shared prompt. Surfaces partial failures (skipped projects) in toast notifications.
 - **Resource Dashboard:** Real-time cards showing agent slots, memory, CPU, and model slot utilization with progress bars.
 - **Model Pool Visualization:** Shows per-model slot usage, average latency, and completed tasks.
+- **Dashboard Enhancements:** Completion time sparkline chart (SVG polyline), browser notifications on agent completion with permission handling, complexity scores and retry counts in expanded job details.
+- **Operational Resilience:** Job queue persisted to PostgreSQL (`agent_jobs` table) surviving server restarts, circuit breaker for unresponsive models (5 failures = open, 60s reset), graceful shutdown saving in-progress work, and auto-restore of interrupted jobs on startup.
 - **Activity Feed:** Unified event stream with typed icons for queued/started/completed/failed/cancelled/knowledge-shared events.
 - **Concurrent Generation Tracking:** `GenerationTrackerService` tracks active generations per project in-memory.
 - **Sidebar Generation Indicators:** Project sidebar polls generation status and shows animated spinners for active projects.

@@ -6,6 +6,7 @@ import { securityHeaders } from "./middleware/security";
 import logger from "./lib/logger";
 import { setupGracefulShutdown } from "./lib/graceful-shutdown";
 import { heapMonitorService } from "./services/heap-monitor.service";
+import { parallelAgentQueue } from "./services/parallel-agent-queue.service";
 
 const app = express();
 const httpServer = createServer(app);
@@ -108,5 +109,10 @@ app.use((req, res, next) => {
 
   httpServer.listen(port, host, () => {
     log(`serving on ${host}:${port}`);
+    parallelAgentQueue.restoreJobsFromDb().then(count => {
+      if (count > 0) logger.info(`Restored ${count} agent jobs from previous session`);
+    }).catch(err => {
+      logger.error(`Failed to restore agent jobs: ${err instanceof Error ? err.message : String(err)}`);
+    });
   });
 })();

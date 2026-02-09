@@ -1,6 +1,11 @@
+import { EventEmitter } from "events";
 import logger from "../lib/logger";
 import { generationTracker, GenerationStatus } from "./generation-tracker.service";
 import { modelPoolManager } from "./model-pool-manager.service";
+import { knowledgeSharing } from "./knowledge-sharing.service";
+import { db } from "../db";
+import { agentJobs as agentJobsTable } from "@shared/schema";
+import { eq, inArray } from "drizzle-orm";
 import * as os from "os";
 
 export interface AgentJob {
@@ -8,7 +13,7 @@ export interface AgentJob {
   projectId: string;
   projectName: string;
   prompt: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  status: "queued" | "running" | "paused" | "completed" | "failed" | "cancelled";
   priority: number;
   queuedAt: number;
   startedAt: number | null;
@@ -21,6 +26,10 @@ export interface AgentJob {
   phase: string;
   estimatedTimeMs: number | null;
   progress: number;
+  complexityScore: number;
+  preferredModel: string | null;
+  retryCount: number;
+  maxRetries: number;
 }
 
 export interface AgentEvent {
@@ -61,12 +70,29 @@ export interface QueueStats {
 }
 
 class ParallelAgentQueueService {
+  private emitter = new EventEmitter();
   private jobs = new Map<string, AgentJob>();
   private events: AgentEvent[] = [];
   private maxEvents = 500;
   private completionTimes: number[] = [];
   private maxConcurrentOverride: number | null = null;
   private lastCpuUsage: { idle: number; total: number } | null = null;
+
+  constructor() {
+    this.emitter.setMaxListeners(50);
+  }
+
+  on(event: string, listener: (...args: any[]) => void): void {
+    this.emitter.on(event, listener);
+  }
+
+  off(event: string, listener: (...args: any[]) => void): void {
+    this.emitter.off(event, listener);
+  }
+
+  private emit(event: string, ...args: any[]): void {
+    this.emitter.emit(event, ...args);
+  }
 
   getMaxConcurrentAgents(): number {
     if (this.maxConcurrentOverride !== null) {
@@ -93,6 +119,16 @@ class ParallelAgentQueueService {
       throw new Error(`Project ${projectId} already has an active job`);
     }
 
+    const complexityScore = this.calculateComplexityScore(prompt);
+
+    if (priority === 5) {
+      priority = Math.max(1, Math.min(10, 10 - complexityScore + 1));
+    }
+
+    const preferredModel = this.selectModelAffinity(prompt) || null;
+
+    const queuePosition = this.getQueuedJobs().length;
+
     const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const job: AgentJob = {
       id,
@@ -110,14 +146,24 @@ class ParallelAgentQueueService {
       tokensUsed: 0,
       streamChunks: [],
       phase: "Queued",
-      estimatedTimeMs: this.estimateTime(),
+      estimatedTimeMs: this.estimateWaitTime(complexityScore, queuePosition),
       progress: 0,
+      complexityScore,
+      preferredModel,
+      retryCount: 0,
+      maxRetries: 3,
     };
 
     this.jobs.set(id, job);
     this.addEvent(projectId, projectName, "queued", `Project "${projectName}" added to build queue`);
 
     logger.info(`Agent job enqueued`, { jobId: id, projectId, projectName, priority });
+
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+
+    this.persistJobToDb(job).catch(() => {});
 
     this.processQueue();
     return job;
@@ -158,6 +204,10 @@ class ParallelAgentQueueService {
       job.slotId = null;
     }
 
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+
     this.processQueue();
     return true;
   }
@@ -181,6 +231,8 @@ class ParallelAgentQueueService {
       }
     }
     generationTracker.updatePhase(job.projectId, phase);
+
+    this.emit("job:update", job);
   }
 
   completeJob(jobId: string, tokensUsed: number = 0): void {
@@ -202,12 +254,20 @@ class ParallelAgentQueueService {
       { tokensUsed, durationMs: duration }
     );
 
+    knowledgeSharing.recordFromCompletion(job.projectId, job.projectName, job.prompt);
+
     generationTracker.complete(job.projectId);
 
     if (job.slotId) {
       modelPoolManager.releaseSlot(job.slotId, tokensUsed, job.projectName);
       job.slotId = null;
     }
+
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+
+    this.persistJobToDb(job).catch(() => {});
 
     this.processQueue();
   }
@@ -232,6 +292,12 @@ class ParallelAgentQueueService {
       job.slotId = null;
     }
 
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+
+    this.persistJobToDb(job).catch(() => {});
+
     this.processQueue();
   }
 
@@ -252,6 +318,10 @@ class ParallelAgentQueueService {
     );
 
     generationTracker.updatePhase(job.projectId, "Building...");
+
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
   }
 
   private processQueue(): void {
@@ -274,13 +344,20 @@ class ParallelAgentQueueService {
 
   private async tryStartJob(job: AgentJob): Promise<void> {
     try {
-      const checkout = await modelPoolManager.checkout("builder", undefined, 60000);
+      const role: "planner" | "builder" | "reviewer" | "any" = job.preferredModel === "planner" ? "planner" : job.preferredModel === "reviewer" ? "reviewer" : "builder";
+      const checkout = await modelPoolManager.checkout(role, undefined, 60000);
       if (!checkout) {
         logger.warn(`No model slot available for job ${job.id}, will retry`);
         return;
       }
 
       this.markJobRunning(job.id, checkout.slotId, checkout.model);
+
+      const summary = knowledgeSharing.getSummaryForPrompt(job.prompt);
+      if (summary) {
+        this.addEvent(job.projectId, job.projectName, "knowledge_shared", summary);
+      }
+
       generationTracker.start(job.projectId, job.prompt);
       generationTracker.updatePhase(job.projectId, "Building...");
 
@@ -323,6 +400,55 @@ class ParallelAgentQueueService {
     return Math.round(avg);
   }
 
+  estimateWaitTime(complexityScore: number, queuePosition: number): number | null {
+    if (this.completionTimes.length === 0) return null;
+    const avg = this.completionTimes.reduce((a, b) => a + b, 0) / this.completionTimes.length;
+    const maxConcurrent = this.getMaxConcurrentAgents();
+    const complexityFactor = avg * (complexityScore / 5);
+    const queueFactor = (queuePosition * avg) / maxConcurrent;
+    return Math.round(complexityFactor + queueFactor);
+  }
+
+  private calculateComplexityScore(prompt: string): number {
+    const lowerPrompt = prompt.toLowerCase();
+    const words = prompt.split(/\s+/).filter(w => w.length > 0);
+    const wordCount = words.length;
+
+    const wordScore = Math.min(3, wordCount / 50);
+
+    const technicalKeywords = [
+      "database", "auth", "api", "real-time", "websocket",
+      "deploy", "test", "integration", "multi-page", "full-stack"
+    ];
+    let keywordScore = 0;
+    for (const keyword of technicalKeywords) {
+      if (lowerPrompt.includes(keyword)) {
+        keywordScore++;
+      }
+    }
+    keywordScore = Math.min(4, keywordScore);
+
+    const commaCount = (prompt.match(/,/g) || []).length;
+    const andCount = (lowerPrompt.match(/\band\b/g) || []).length;
+    const numberedListCount = (prompt.match(/\d+[\.\)]/g) || []).length;
+    const featureCount = commaCount + andCount + numberedListCount;
+    const featureScore = Math.min(3, featureCount / 3);
+
+    const rawScore = wordScore + keywordScore + featureScore;
+    return Math.max(1, Math.min(10, Math.round(rawScore)));
+  }
+
+  private selectModelAffinity(prompt: string): string | undefined {
+    const lowerPrompt = prompt.toLowerCase();
+    if (lowerPrompt.includes("plan") || lowerPrompt.includes("architect") || lowerPrompt.includes("design")) {
+      return "planner";
+    }
+    if (lowerPrompt.includes("test") || lowerPrompt.includes("validate") || lowerPrompt.includes("review")) {
+      return "reviewer";
+    }
+    return undefined;
+  }
+
   private addEvent(projectId: string, projectName: string, type: AgentEvent["type"], message: string, metadata?: Record<string, unknown>): void {
     const event: AgentEvent = {
       id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -337,6 +463,8 @@ class ParallelAgentQueueService {
     if (this.events.length > this.maxEvents) {
       this.events = this.events.slice(-this.maxEvents);
     }
+
+    this.emit("event:new", event);
   }
 
   addKnowledgeEvent(projectId: string, projectName: string, message: string): void {
@@ -452,6 +580,70 @@ class ParallelAgentQueueService {
     return 0;
   }
 
+  pauseJob(jobId: string): boolean {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "running") return false;
+    job.status = "paused";
+    job.phase = "Paused";
+
+    if (job.slotId) {
+      modelPoolManager.releaseSlot(job.slotId, job.tokensUsed, `paused:${job.projectName}`);
+      job.slotId = null;
+    }
+
+    this.addEvent(job.projectId, job.projectName, "progress", `"${job.projectName}" paused`);
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+    return true;
+  }
+
+  resumeJob(jobId: string): boolean {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "paused") return false;
+    job.status = "queued";
+    job.phase = "Resuming...";
+    job.startedAt = null;
+    job.model = null;
+
+    this.addEvent(job.projectId, job.projectName, "progress", `"${job.projectName}" resumed - re-queued`);
+    this.emit("job:update", job);
+    this.emit("stats:update", this.getQueueStats());
+    this.emit("resource:update", this.getResourceInfo());
+
+    this.processQueue();
+    return true;
+  }
+
+  retryJob(jobId: string): boolean {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "failed") return false;
+    if (job.retryCount >= job.maxRetries) return false;
+
+    job.retryCount++;
+    job.status = "queued";
+    job.error = null;
+    job.progress = 0;
+    job.phase = `Retry ${job.retryCount}/${job.maxRetries}`;
+    job.startedAt = null;
+    job.completedAt = null;
+    job.slotId = null;
+    job.model = null;
+
+    const backoffMs = Math.min(30000, 1000 * Math.pow(2, job.retryCount - 1));
+    this.addEvent(job.projectId, job.projectName, "queued",
+      `"${job.projectName}" retry ${job.retryCount}/${job.maxRetries} (backoff: ${backoffMs}ms)`);
+    this.emit("job:update", job);
+
+    setTimeout(() => {
+      if (job.status === "queued") {
+        this.processQueue();
+      }
+    }, backoffMs);
+
+    return true;
+  }
+
   clearCompleted(): number {
     let count = 0;
     for (const [id, job] of Array.from(this.jobs.entries())) {
@@ -460,8 +652,204 @@ class ParallelAgentQueueService {
         count++;
       }
     }
+
+    if (count > 0) {
+      this.emit("stats:update", this.getQueueStats());
+      this.emit("resource:update", this.getResourceInfo());
+    }
+
     return count;
+  }
+
+  async persistJobToDb(job: AgentJob): Promise<void> {
+    try {
+      await db.insert(agentJobsTable).values({
+        id: job.id,
+        projectId: job.projectId,
+        projectName: job.projectName,
+        prompt: job.prompt,
+        status: job.status,
+        priority: job.priority,
+        queuedAt: job.queuedAt,
+        startedAt: job.startedAt,
+        completedAt: job.completedAt,
+        slotId: job.slotId,
+        model: job.model,
+        error: job.error,
+        tokensUsed: job.tokensUsed,
+        phase: job.phase,
+        progress: job.progress,
+        complexityScore: job.complexityScore,
+        retryCount: job.retryCount,
+        maxRetries: job.maxRetries,
+        preferredModel: job.preferredModel,
+      }).onConflictDoUpdate({
+        target: agentJobsTable.id,
+        set: {
+          status: job.status,
+          priority: job.priority,
+          startedAt: job.startedAt,
+          completedAt: job.completedAt,
+          slotId: job.slotId,
+          model: job.model,
+          error: job.error,
+          tokensUsed: job.tokensUsed,
+          phase: job.phase,
+          progress: job.progress,
+          retryCount: job.retryCount,
+        },
+      });
+    } catch (err) {
+      logger.error(`Failed to persist job ${job.id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async restoreJobsFromDb(): Promise<number> {
+    try {
+      const rows = await db.select().from(agentJobsTable)
+        .where(inArray(agentJobsTable.status, ["queued", "running", "paused"]));
+
+      let restored = 0;
+      for (const row of rows) {
+        if (this.jobs.has(row.id)) continue;
+
+        const job: AgentJob = {
+          id: row.id,
+          projectId: row.projectId,
+          projectName: row.projectName,
+          prompt: row.prompt,
+          status: row.status === "running" ? "queued" : row.status as AgentJob["status"],
+          priority: row.priority,
+          queuedAt: row.queuedAt,
+          startedAt: null,
+          completedAt: null,
+          slotId: null,
+          model: null,
+          error: null,
+          tokensUsed: 0,
+          streamChunks: [],
+          phase: "Restored from save",
+          estimatedTimeMs: null,
+          progress: 0,
+          complexityScore: row.complexityScore,
+          preferredModel: row.preferredModel,
+          retryCount: row.retryCount,
+          maxRetries: row.maxRetries,
+        };
+
+        this.jobs.set(job.id, job);
+        this.addEvent(job.projectId, job.projectName, "queued",
+          `"${job.projectName}" restored from previous session`);
+        restored++;
+      }
+
+      if (restored > 0) {
+        logger.info(`Restored ${restored} jobs from database`);
+        this.emit("stats:update", this.getQueueStats());
+        this.emit("resource:update", this.getResourceInfo());
+        this.processQueue();
+      }
+
+      return restored;
+    } catch (err) {
+      logger.error(`Failed to restore jobs from database: ${err instanceof Error ? err.message : String(err)}`);
+      return 0;
+    }
+  }
+
+  async saveAllJobsToDb(): Promise<number> {
+    let saved = 0;
+    for (const job of Array.from(this.jobs.values())) {
+      await this.persistJobToDb(job);
+      saved++;
+    }
+    logger.info(`Saved ${saved} jobs to database`);
+    return saved;
+  }
+
+  async gracefulShutdown(): Promise<void> {
+    logger.info("Graceful shutdown initiated - saving agent state");
+
+    for (const job of Array.from(this.jobs.values())) {
+      if (job.status === "running") {
+        job.status = "queued";
+        job.phase = "Interrupted - will resume";
+        job.startedAt = null;
+        job.slotId = null;
+        job.model = null;
+        job.progress = 0;
+      }
+    }
+
+    await this.saveAllJobsToDb();
+    logger.info("Graceful shutdown complete - all jobs saved");
+  }
+}
+
+interface CircuitBreakerState {
+  failures: number;
+  lastFailure: number;
+  isOpen: boolean;
+  halfOpenAt: number;
+}
+
+export class CircuitBreakerService {
+  private breakers = new Map<string, CircuitBreakerState>();
+  private failureThreshold = 5;
+  private resetTimeoutMs = 60000;
+  private halfOpenMaxAttempts = 2;
+
+  isOpen(modelId: string): boolean {
+    const state = this.breakers.get(modelId);
+    if (!state) return false;
+
+    if (state.isOpen && Date.now() >= state.halfOpenAt) {
+      state.isOpen = false;
+      return false;
+    }
+
+    return state.isOpen;
+  }
+
+  recordSuccess(modelId: string): void {
+    const state = this.breakers.get(modelId);
+    if (state) {
+      state.failures = 0;
+      state.isOpen = false;
+    }
+  }
+
+  recordFailure(modelId: string): void {
+    let state = this.breakers.get(modelId);
+    if (!state) {
+      state = { failures: 0, lastFailure: 0, isOpen: false, halfOpenAt: 0 };
+      this.breakers.set(modelId, state);
+    }
+
+    state.failures++;
+    state.lastFailure = Date.now();
+
+    if (state.failures >= this.failureThreshold) {
+      state.isOpen = true;
+      state.halfOpenAt = Date.now() + this.resetTimeoutMs;
+      logger.warn(`Circuit breaker OPEN for model ${modelId} after ${state.failures} failures. Reset at ${new Date(state.halfOpenAt).toISOString()}`);
+    }
+  }
+
+  getStatus(): Array<{ modelId: string; failures: number; isOpen: boolean; halfOpenAt: number }> {
+    return Array.from(this.breakers.entries()).map(([modelId, state]) => ({
+      modelId,
+      failures: state.failures,
+      isOpen: state.isOpen,
+      halfOpenAt: state.halfOpenAt,
+    }));
+  }
+
+  reset(modelId: string): void {
+    this.breakers.delete(modelId);
+    logger.info(`Circuit breaker reset for model ${modelId}`);
   }
 }
 
 export const parallelAgentQueue = new ParallelAgentQueueService();
+export const circuitBreaker = new CircuitBreakerService();

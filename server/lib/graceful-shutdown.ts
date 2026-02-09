@@ -1,6 +1,7 @@
 import logger from "./logger";
 import { serviceRegistry } from "./service-registry";
 import { llmConnectionPool } from "./llm-connection-pool";
+import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
 
 let isShuttingDown = false;
 let unhandledRejectionCount = 0;
@@ -30,6 +31,13 @@ export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
     isShuttingDown = true;
 
     logger.info(`[shutdown] ${signal} received, initiating graceful shutdown`);
+
+    logger.info("[shutdown] Saving agent queue state to database");
+    try {
+      await parallelAgentQueue.gracefulShutdown();
+    } catch (e) {
+      logger.error("[shutdown] Failed to save agent queue state", { error: e });
+    }
 
     const serviceNames = serviceRegistry.getRegisteredNames();
     logger.info(`[shutdown] Destroying ${serviceNames.length} registered services`);

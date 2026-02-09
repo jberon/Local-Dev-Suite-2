@@ -16,7 +16,7 @@ import { liveSyntaxValidatorService } from "./live-syntax-validator.service";
 import { codeStyleEnforcerService } from "./code-style-enforcer.service";
 import { errorLearningService } from "./error-learning.service";
 import { contextBudgetService } from "./context-budget.service";
-import { closedLoopAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./closed-loop-autofix.service";
+import { unifiedAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./unified-autofix.service";
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
@@ -311,7 +311,7 @@ class V2OrchestratorService extends BaseService {
       }
 
       if (this.config.closedLoopAutoFix) {
-        const enhancement = closedLoopAutoFixService.enhancePreGeneration(
+        const enhancement = unifiedAutoFixService.enhancePreGeneration(
           optimizedContext,
           selectedModel,
           context.taskType,
@@ -725,7 +725,7 @@ class V2OrchestratorService extends BaseService {
       };
     }
 
-    const result = closedLoopAutoFixService.validateAndFix(code, filePath, modelUsed, fixConfig);
+    const result = unifiedAutoFixService.validateAndFix(code, filePath, modelUsed, fixConfig);
 
     if (this.config.performanceProfiling) {
       const opId = performanceProfilerService.startOperation("autofix_postgen", "validation", {
@@ -750,16 +750,16 @@ class V2OrchestratorService extends BaseService {
     }));
   }
 
-  getClosedLoopFixHistory(limit?: number): ReturnType<typeof closedLoopAutoFixService.getFixHistory> {
-    return closedLoopAutoFixService.getFixHistory(limit);
+  getClosedLoopFixHistory(limit?: number): ReturnType<typeof unifiedAutoFixService.getFixHistory> {
+    return unifiedAutoFixService.getFixHistory(limit);
   }
 
   getClosedLoopStatistics(): FixStatistics {
-    return closedLoopAutoFixService.getStatistics();
+    return unifiedAutoFixService.getStatistics();
   }
 
   configureClosedLoop(config: Partial<FixConfig>): void {
-    closedLoopAutoFixService.configure(config);
+    unifiedAutoFixService.configure(config);
   }
 
   destroy(): void {
@@ -779,7 +779,7 @@ class V2OrchestratorService extends BaseService {
       m4OptimizedContextEnabled: this.config.m4OptimizedContext,
       closedLoopAutoFixEnabled: this.config.closedLoopAutoFix,
       errorLearningStats: this.config.errorLearning ? errorLearningService.getStats() : null,
-      closedLoopStats: this.config.closedLoopAutoFix ? closedLoopAutoFixService.getStatistics() : null,
+      closedLoopStats: this.config.closedLoopAutoFix ? unifiedAutoFixService.getStatistics() : null,
     };
   }
 }

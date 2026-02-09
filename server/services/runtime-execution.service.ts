@@ -1,5 +1,5 @@
 import { runtimeFeedbackService, type RuntimeError, type RuntimeLog } from "./runtime-feedback.service";
-import { autoFixLoopService } from "./auto-fix-loop.service";
+import { unifiedAutoFixService } from "./unified-autofix.service";
 import { uiuxAgentService } from "./uiux-agent.service";
 import { projectMemoryService } from "./project-memory.service";
 import { dependencyGraphService } from "./dependency-graph.service";
@@ -141,7 +141,7 @@ class RuntimeExecutionService extends BaseService {
       return { noErrors: true as const, fixed: 0 };
     }
 
-    const session = await autoFixLoopService.startAutoFixSession(projectId, {
+    const session = await unifiedAutoFixService.startAutoFixSession(projectId, {
       maxIterations: maxIterations || 5
     });
 

@@ -3,7 +3,7 @@ import { logger } from "../../lib/logger";
 import { taskDecompositionService, type DecomposedTask } from "../task-decomposition.service";
 import { projectMemoryService, type DecisionCategory } from "../project-memory.service";
 import { codeRunnerService } from "../code-runner.service";
-import { autoFixLoopService, type AutoFixSession } from "../auto-fix-loop.service";
+import { unifiedAutoFixService, type AutoFixSession } from "../unified-autofix.service";
 import { refactoringAgentService, type RefactoringResult } from "../refactoring-agent.service";
 import { runtimeFeedbackService } from "../runtime-feedback.service";
 import { uiuxAgentService } from "../uiux-agent.service";
@@ -95,11 +95,11 @@ export async function runEnhancedAutoFix(
   try {
     runtimeFeedbackService.startSession(projectId);
     
-    const session = await autoFixLoopService.startAutoFixSession(projectId, {
+    const session = await unifiedAutoFixService.startAutoFixSession(projectId, {
       maxIterations: maxFixAttempts
     });
 
-    const result = await autoFixLoopService.runFixLoop(
+    const result = await unifiedAutoFixService.runFixLoop(
       session.id,
       async () => {
         return await codeRunnerService.runTypeCheck();

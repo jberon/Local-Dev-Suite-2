@@ -1,4 +1,4 @@
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 
 interface FileNode {
   path: string;
@@ -35,11 +35,11 @@ const EXPORT_PATTERNS = [
 
 class DependencyGraphService extends BaseService {
   private static instance: DependencyGraphService;
-  private graphs: Map<string, DependencyGraph> = new Map();
-  private readonly MAX_GRAPHS = 50;
+  private graphs!: ManagedMap<string, DependencyGraph>;
 
   private constructor() {
     super("DependencyGraphService");
+    this.graphs = this.createManagedMap<string, DependencyGraph>({ maxSize: 100, strategy: "lru" });
   }
 
   static getInstance(): DependencyGraphService {
@@ -65,7 +65,7 @@ class DependencyGraphService extends BaseService {
       });
     }
 
-    for (const [path, node] of nodes) {
+    for (const [path, node] of Array.from(nodes.entries())) {
       for (const imp of node.imports) {
         const target = nodes.get(imp);
         if (target) {
@@ -82,10 +82,6 @@ class DependencyGraphService extends BaseService {
 
     const graph: DependencyGraph = { nodes, entryPoints };
 
-    if (this.graphs.size >= this.MAX_GRAPHS) {
-      const oldest = this.graphs.keys().next().value;
-      if (oldest) this.graphs.delete(oldest);
-    }
     this.graphs.set(projectId, graph);
 
     this.log("Dependency graph built", {

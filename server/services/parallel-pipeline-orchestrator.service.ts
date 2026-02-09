@@ -1,5 +1,5 @@
 import { EventEmitter } from "events";
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { modelPoolManager, type SlotCheckout } from "./model-pool-manager.service";
 
@@ -60,12 +60,14 @@ const DEFAULT_STEP_TIMEOUT_MS = 300000;
 
 class ParallelPipelineOrchestratorService extends BaseService {
   private static instance: ParallelPipelineOrchestratorService;
-  private pipelines: Map<string, PipelineState> = new Map();
-  private definitions: Map<string, PipelineDefinition> = new Map();
+  private pipelines!: ManagedMap<string, PipelineState>;
+  private definitions!: ManagedMap<string, PipelineDefinition>;
   private emitter = new EventEmitter();
 
   private constructor() {
     super("ParallelPipelineOrchestrator");
+    this.pipelines = this.createManagedMap<string, PipelineState>({ maxSize: 100, strategy: "fifo" });
+    this.definitions = this.createManagedMap<string, PipelineDefinition>({ maxSize: 100, strategy: "lru" });
     this.emitter.setMaxListeners(50);
   }
 

@@ -1,5 +1,5 @@
 import logger from "../lib/logger";
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 
 export interface GenerationStatus {
   projectId: string;
@@ -12,9 +12,12 @@ export interface GenerationStatus {
 }
 
 class GenerationTrackerService extends BaseService {
-  private activeGenerations = new Map<string, GenerationStatus>();
+  private activeGenerations!: ManagedMap<string, GenerationStatus>;
 
-  constructor() { super("GenerationTrackerService"); }
+  constructor() {
+    super("GenerationTrackerService");
+    this.activeGenerations = this.createManagedMap<string, GenerationStatus>({ maxSize: 100, strategy: "fifo" });
+  }
 
   destroy(): void {
     this.activeGenerations.clear();

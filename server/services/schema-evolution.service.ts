@@ -2,7 +2,7 @@ import { db as dbInstance } from "../db";
 import { schemaMigrations, projectFiles } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
-import logger from "../lib/logger";
+import { BaseService } from "../lib/base-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -47,7 +47,13 @@ export interface SchemaSnapshot {
   createdAt: number;
 }
 
-class SchemaEvolutionService {
+class SchemaEvolutionService extends BaseService {
+  constructor() {
+    super("SchemaEvolutionService");
+  }
+
+  destroy(): void {}
+
   async createMigration(
     projectId: string,
     name: string,
@@ -74,7 +80,7 @@ class SchemaEvolutionService {
       createdAt: now,
     });
 
-    logger.info("Migration created", { projectId, version, name });
+    this.log("Migration created", { projectId, version, name });
     return id;
   }
 
@@ -136,7 +142,7 @@ class SchemaEvolutionService {
         appliedAt: Date.now(),
       }).where(eq(schemaMigrations.id, migrationId));
 
-      logger.info("Migration applied", { migrationId, version: migration.version });
+      this.log("Migration applied", { migrationId, version: migration.version });
       return { success: true };
     } catch (error) {
       await getDb().update(schemaMigrations).set({
@@ -166,7 +172,7 @@ class SchemaEvolutionService {
         rolledBackAt: Date.now(),
       }).where(eq(schemaMigrations.id, migrationId));
 
-      logger.info("Migration rolled back", { migrationId, version: migration.version });
+      this.log("Migration rolled back", { migrationId, version: migration.version });
       return { success: true };
     } catch (error) {
       return { 

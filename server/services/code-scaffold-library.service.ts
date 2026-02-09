@@ -1,4 +1,4 @@
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 
 type AppCategory =
   | "dashboard"
@@ -55,10 +55,11 @@ const CATEGORY_KEYWORDS: Record<AppCategory, string[]> = {
 
 class CodeScaffoldLibraryService extends BaseService {
   private static instance: CodeScaffoldLibraryService;
-  private scaffolds: Map<string, Scaffold> = new Map();
+  private scaffolds!: ManagedMap<string, Scaffold>;
 
   private constructor() {
     super("CodeScaffoldLibraryService");
+    this.scaffolds = this.createManagedMap<string, Scaffold>({ maxSize: 200, strategy: "lru" });
     this.initializeScaffolds();
   }
 

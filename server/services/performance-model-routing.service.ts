@@ -1,4 +1,4 @@
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { db } from "../db";
 import { performanceOutcomes as perfTable } from "@shared/schema";
@@ -31,10 +31,11 @@ const MAX_ENTRIES_PER_MODEL = 100;
 
 class PerformanceModelRoutingService extends BaseService {
   private static instance: PerformanceModelRoutingService;
-  private outcomes: Map<string, ModelOutcome[]> = new Map();
+  private outcomes!: ManagedMap<string, ModelOutcome[]>;
 
   private constructor() {
     super("PerformanceModelRouting");
+    this.outcomes = this.createManagedMap<string, ModelOutcome[]>({ maxSize: 200, strategy: "lru" });
   }
 
   static getInstance(): PerformanceModelRoutingService {

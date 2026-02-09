@@ -19,6 +19,7 @@ import {
   type StaticFixResult,
   type StaticFixSession,
 } from "./closed-loop-autofix.service";
+import type { RunResult, ParsedError } from "./code-runner.service";
 
 export type {
   AutoFixSession,
@@ -106,6 +107,75 @@ class UnifiedAutoFixService extends BaseService {
 
   getStats(): UnifiedStats {
     return { runtime: { activeSessions: 0 }, static: closedLoopAutoFixService.getStatistics() };
+  }
+
+  validateAndFix(
+    code: string,
+    filePath?: string,
+    modelUsed?: string,
+    config?: Partial<FixConfig>
+  ): StaticFixResult {
+    return closedLoopAutoFixService.validateAndFix(code, filePath, modelUsed, config);
+  }
+
+  enhancePreGeneration(
+    prompt: string,
+    modelName?: string,
+    taskType: string = "build",
+    fileTypes: string[] = []
+  ): ReturnType<typeof closedLoopAutoFixService.enhancePreGeneration> {
+    return closedLoopAutoFixService.enhancePreGeneration(prompt, modelName, taskType, fileTypes);
+  }
+
+  getFixHistory(limit?: number): ReturnType<typeof closedLoopAutoFixService.getFixHistory> {
+    return closedLoopAutoFixService.getFixHistory(limit);
+  }
+
+  configure(config: Partial<FixConfig>): void {
+    closedLoopAutoFixService.configure(config);
+  }
+
+  buildFixPrompt(
+    code: string,
+    errors: Array<{ line: number; message: string; severity: string }>,
+    strategy: StaticFixStrategy,
+    modelUsed?: string
+  ): string {
+    return closedLoopAutoFixService.buildFixPrompt(code, errors, strategy, modelUsed);
+  }
+
+  getConfig(): FixConfig {
+    return closedLoopAutoFixService.getConfig();
+  }
+
+  getStatistics(): FixStatistics {
+    return closedLoopAutoFixService.getStatistics();
+  }
+
+  async startAutoFixSession(
+    projectId: string,
+    options: { maxIterations?: number } = {}
+  ): Promise<AutoFixSession> {
+    return autoFixLoopService.startAutoFixSession(projectId, options);
+  }
+
+  async runFixLoop(
+    sessionId: string,
+    validateFn: () => Promise<RunResult>,
+    applyFixFn: (fix: string, error: ParsedError) => Promise<boolean>
+  ): Promise<AutoFixSession> {
+    return autoFixLoopService.runFixLoop(sessionId, validateFn, applyFixFn);
+  }
+
+  async runEnhancedAutoFix(
+    projectId: string,
+    options: {
+      maxIterations?: number;
+      modelName?: string;
+      onProgress?: (status: string, iteration: number) => void;
+    } = {}
+  ): Promise<AutoFixSession> {
+    return autoFixLoopService.runEnhancedAutoFix(projectId, options);
   }
 
   destroy(): void {

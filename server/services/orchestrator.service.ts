@@ -10,7 +10,7 @@ import { extendedThinkingService } from "./extended-thinking.service";
 import { buildEnhancedPlanningPrompt, buildEnhancedBuildingPrompt, buildEnhancedReviewPrompt, type EnhancedPromptContext } from "../prompts/enhanced-prompts";
 import { type DecomposedTask } from "./task-decomposition.service";
 import { projectMemoryService } from "./project-memory.service";
-import { autoFixLoopService, type AutoFixSession } from "./auto-fix-loop.service";
+import { unifiedAutoFixService, type AutoFixSession } from "./unified-autofix.service";
 import { type RefactoringResult } from "./refactoring-agent.service";
 import { runtimeFeedbackService } from "./runtime-feedback.service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
@@ -236,7 +236,7 @@ export class AIOrchestrator {
 
     const modelName = this.settings.model || "unknown";
     
-    return autoFixLoopService.runEnhancedAutoFix(this.projectId, {
+    return unifiedAutoFixService.runEnhancedAutoFix(this.projectId, {
       maxIterations: 5,
       modelName,
       onProgress: (status, iteration) => {

@@ -65,6 +65,15 @@ LocalForge is an AI-powered web application builder that generates working React
 - **Graceful Shutdown**: Consolidated duplicate SIGTERM/SIGINT handlers into single `server/lib/graceful-shutdown.ts` with `beforeShutdown` hook
 - **In-Memory State Audit**: Documented 55+ state variables across 50+ services in `docs/in-memory-state-audit.md`
 
+### Reliability & Memory Safety (Feb 2026)
+- **ManagedMap Conversion**: Converted raw `Map` instances to bounded `ManagedMap` (LRU/FIFO eviction) in 8 high-risk services: code-scaffold-library, dependency-graph, feedback-loop, performance-model-routing, generation-tracker, parallel-pipeline, parallel-pipeline-orchestrator. Prevents unbounded in-memory growth.
+- **Autofix Consolidation**: All 6 callers of `closedLoopAutoFixService` and `autoFixLoopService` now route through `unified-autofix.service.ts` facade. Sub-services are only imported by the unified facade and test files.
+- **BaseService Migration**: `SchemaEvolutionService` migrated to extend `BaseService` with lifecycle hooks and structured logging. Per-request services (GenerationService, DreamTeamService) intentionally left as-is.
+- **Silent Catch Blocks**: Fixed 17 empty catch blocks with structured logging via `getErrorMessage()`.
+- **SSE Type Safety**: Replaced 3 `"[DONE]" as any` casts in dream-team.ts routes with typed `{ type: "done" }` objects.
+- **Test-Mode Polling Dedup**: Consolidated duplicate test-mode polling — `useLLMConnection` hook is now single source of truth, reducing API calls from 4/min to 2/min per page.
+- **logDebug Fix**: Replaced 3 `this.logDebug()` calls (non-existent on BaseService) with `this.log()` in parallel-pipeline, kv-cache, semantic-context services.
+
 ### Testing
 - **Unit Tests**: 202 tests across 31 files — all passing (100% pass rate)
 - **Test Files**: chat-generation, production-orchestrator, smart-context, code-runner, orchestrator, parallel-agent-queue, v2-orchestrator, model-router, budget-control, quality-scorecard, rate-limiter, feedback-loop, webhook-delivery, unified-autofix, context-management, orchestrator-facade, feedback-repository, budgets-repository, error-types, and more

@@ -26,7 +26,7 @@ import { initializerService } from "./initializer.service";
 import { sequentialBuildService } from "./sequential-build.service";
 import { twoPassContextService } from "./two-pass-context.service";
 import { hooksService } from "./hooks.service";
-import { closedLoopAutoFixService } from "./closed-loop-autofix.service";
+import { unifiedAutoFixService } from "./unified-autofix.service";
 import { modelRouterService } from "./model-router.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
@@ -556,7 +556,7 @@ async function performPreRefinementHealthCheck(
         message: "Current code has issues - attempting auto-heal before refinement...",
       });
 
-      const fixResult = closedLoopAutoFixService.validateAndFix(
+      const fixResult = unifiedAutoFixService.validateAndFix(
         project.generatedCode,
         "App.tsx",
         builderConfig.model
@@ -762,7 +762,7 @@ async function processRefineResult(
         content: `I couldn't safely update the app - the generated code had issues that couldn't be fixed automatically. Your original code is preserved.\n\n**Issues found:** ${validation.errors.join(", ")}`,
       });
 
-      const selfHealResult = closedLoopAutoFixService.validateAndFix(
+      const selfHealResult = unifiedAutoFixService.validateAndFix(
         processedCode,
         "App.tsx",
         builderConfig.model

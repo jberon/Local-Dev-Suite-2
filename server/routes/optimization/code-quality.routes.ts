@@ -6,7 +6,7 @@ import { liveSyntaxValidatorService } from "../../services/live-syntax-validator
 import { codeStyleEnforcerService } from "../../services/code-style-enforcer.service";
 import { errorLearningService } from "../../services/error-learning.service";
 import { contextBudgetService } from "../../services/context-budget.service";
-import { closedLoopAutoFixService } from "../../services/closed-loop-autofix.service";
+import { unifiedAutoFixService } from "../../services/unified-autofix.service";
 
 const router = Router();
 
@@ -133,7 +133,7 @@ router.post("/autofix/validate-and-fix", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { code, filePath, modelUsed, config } = parsed.data;
-  const result = closedLoopAutoFixService.validateAndFix(code, filePath, modelUsed, config);
+  const result = unifiedAutoFixService.validateAndFix(code, filePath, modelUsed, config);
   res.json(result);
 }));
 
@@ -150,7 +150,7 @@ router.post("/autofix/enhance-prompt", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { prompt, modelName, taskType, fileTypes } = parsed.data;
-  const enhancement = closedLoopAutoFixService.enhancePreGeneration(
+  const enhancement = unifiedAutoFixService.enhancePreGeneration(
     prompt,
     modelName,
     taskType || "build",
@@ -172,7 +172,7 @@ router.post("/autofix/build-fix-prompt", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { code, errors, strategy, modelUsed } = parsed.data;
-  const fixPrompt = closedLoopAutoFixService.buildFixPrompt(
+  const fixPrompt = unifiedAutoFixService.buildFixPrompt(
     code,
     errors,
     strategy || "syntax-targeted",
@@ -182,18 +182,18 @@ router.post("/autofix/build-fix-prompt", asyncHandler(async (req, res) => {
 }));
 
 router.get("/autofix/statistics", asyncHandler(async (_req, res) => {
-  const stats = closedLoopAutoFixService.getStatistics();
+  const stats = unifiedAutoFixService.getStatistics();
   res.json(stats);
 }));
 
 router.get("/autofix/history", asyncHandler(async (req, res) => {
   const limit = parseInt(req.query.limit as string) || 50;
-  const history = closedLoopAutoFixService.getFixHistory(limit);
+  const history = unifiedAutoFixService.getFixHistory(limit);
   res.json({ history, count: history.length });
 }));
 
 router.get("/autofix/config", asyncHandler(async (_req, res) => {
-  const config = closedLoopAutoFixService.getConfig();
+  const config = unifiedAutoFixService.getConfig();
   res.json(config);
 }));
 
@@ -205,8 +205,8 @@ router.post("/autofix/config", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const config = parsed.data;
-  closedLoopAutoFixService.configure(config);
-  res.json({ success: true, config: closedLoopAutoFixService.getConfig() });
+  unifiedAutoFixService.configure(config);
+  res.json({ success: true, config: unifiedAutoFixService.getConfig() });
 }));
 
 router.get("/error-learning/model-report/:modelName", asyncHandler(async (req, res) => {
@@ -229,7 +229,7 @@ router.post("/autofix/validate-and-fix-multiple", asyncHandler(async (req, res) 
   const { files, modelUsed, config } = parsed.data;
   const results = files.map((file: { path: string; content: string }) => ({
     path: file.path,
-    result: closedLoopAutoFixService.validateAndFix(file.content, file.path, modelUsed, config),
+    result: unifiedAutoFixService.validateAndFix(file.content, file.path, modelUsed, config),
   }));
   const summary = {
     totalFiles: results.length,

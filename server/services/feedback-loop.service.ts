@@ -64,14 +64,16 @@ class FeedbackLoopService extends BaseService {
   private feedback: ManagedMap<string, FeedbackEntry[]>;
   private refinements: PromptRefinement[] = [];
   private issuePatterns: ManagedMap<string, number>;
-  private templateWeightCache: Map<string, WeightEntry> = new Map();
-  private modelWeightCache: Map<string, WeightEntry> = new Map();
+  private templateWeightCache!: ManagedMap<string, WeightEntry>;
+  private modelWeightCache!: ManagedMap<string, WeightEntry>;
   private lastDbSync: number = 0;
 
   private constructor() {
     super("FeedbackLoopService");
     this.feedback = this.createManagedMap<string, FeedbackEntry[]>({ maxSize: 500, strategy: "lru" });
     this.issuePatterns = this.createManagedMap<string, number>({ maxSize: 500, strategy: "lru" });
+    this.templateWeightCache = this.createManagedMap<string, WeightEntry>({ maxSize: 500, strategy: "lru" });
+    this.modelWeightCache = this.createManagedMap<string, WeightEntry>({ maxSize: 500, strategy: "lru" });
     this.initializeDefaultRefinements();
     this.syncFromDb();
   }
@@ -132,7 +134,7 @@ class FeedbackLoopService extends BaseService {
     });
   }
 
-  private updateWeight(cache: Map<string, WeightEntry>, key: string, isPositive: boolean): void {
+  private updateWeight(cache: ManagedMap<string, WeightEntry>, key: string, isPositive: boolean): void {
     const existing = cache.get(key) || { positive: 0, negative: 0, total: 0, weight: this.DEFAULT_WEIGHT };
     existing.total++;
     if (isPositive) {

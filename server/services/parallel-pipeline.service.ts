@@ -1,4 +1,4 @@
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { modelPoolManager, type SlotCheckout, type PoolStats } from "./model-pool-manager.service";
 import { pipelineService, type PipelineProgress } from "./pipeline.service";
 import { chunkService } from "./chunk.service";
@@ -81,16 +81,18 @@ type LookaheadPlanner = (chunk: ChunkRow, checkout: SlotCheckout) => Promise<{
 class ParallelPipelineService extends BaseService {
   private static instance: ParallelPipelineService;
   private config: ParallelExecutionConfig = { ...DEFAULT_PARALLEL_CONFIG };
-  private activeStreams: Map<string, WorkStream> = new Map();
+  private activeStreams!: ManagedMap<string, WorkStream>;
   private completedStreams: WorkStream[] = [];
   private currentPipelineId: string | null = null;
-  private lookaheadCache: Map<string, { analysis: string; suggestions: string[]; contextHints: string[] }> = new Map();
+  private lookaheadCache!: ManagedMap<string, { analysis: string; suggestions: string[]; contextHints: string[] }>;
   private wallClockStart: number = 0;
   private totalCpuMs: number = 0;
   private stateListeners: Array<(state: ParallelExecutionState) => void> = [];
 
   private constructor() {
     super("ParallelPipeline");
+    this.activeStreams = this.createManagedMap<string, WorkStream>({ maxSize: 50, strategy: "fifo" });
+    this.lookaheadCache = this.createManagedMap<string, { analysis: string; suggestions: string[]; contextHints: string[] }>({ maxSize: 200, strategy: "lru" });
   }
 
   static getInstance(): ParallelPipelineService {

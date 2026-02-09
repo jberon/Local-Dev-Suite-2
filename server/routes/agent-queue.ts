@@ -1,10 +1,19 @@
 import { Router } from "express";
 import { asyncHandler } from "../lib/async-handler";
 import { parallelAgentQueue, circuitBreaker, calculateComplexityScore } from "../services/parallel-agent-queue.service";
+import { sql } from "drizzle-orm";
 import { knowledgeSharing } from "../services/knowledge-sharing.service";
 import { z } from "zod";
+import logger from "../lib/logger";
+import { idempotencyService } from "../services/agent-queue/idempotency";
+import { RateLimiter, rateLimitMiddleware } from "../lib/rate-limiter";
+import { deadLetterQueue } from "../services/agent-queue/dead-letter-queue";
+import { webhookService } from "../services/agent-queue/webhook-service";
 
 const router = Router();
+
+const writeRateLimiter = new RateLimiter(30, 5);
+const writeRateLimit = rateLimitMiddleware(writeRateLimiter);
 
 router.get("/stream", (req, res) => {
   res.writeHead(200, {
@@ -50,7 +59,7 @@ router.get("/stream", (req, res) => {
     const resources = parallelAgentQueue.getResourceInfo();
     const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
     safeSend(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
-  } catch {}
+  } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? err.message : String(err) }); }
 
   const onJobUpdate = (job: any) => {
     if (shouldSendJobUpdate(job.id)) {
@@ -86,7 +95,7 @@ router.get("/stream", (req, res) => {
         lastResourceData = resources;
         lastResourceBroadcast = now;
       }
-    } catch {}
+    } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? err.message : String(err) }); }
   }, 5000);
 
   req.on("close", () => {
@@ -110,8 +119,33 @@ router.get("/models", asyncHandler(async (_req, res) => {
   res.json({ models, resources });
 }));
 
+router.get("/knowledge/insights", asyncHandler(async (_req, res) => {
+  const allEntries = knowledgeSharing.getAllEntries();
+
+  const categories = new Map<string, number>();
+  const projects = new Map<string, number>();
+  for (const entry of allEntries) {
+    categories.set(entry.category, (categories.get(entry.category) || 0) + 1);
+    projects.set(entry.projectName, (projects.get(entry.projectName) || 0) + 1);
+  }
+
+  res.json({
+    totalEntries: allEntries.length,
+    byCategory: Object.fromEntries(categories),
+    byProject: Object.fromEntries(projects),
+    recentEntries: allEntries.slice(-10).reverse().map(e => ({
+      id: e.id,
+      projectName: e.projectName,
+      category: e.category,
+      patterns: e.patterns.slice(0, 3),
+      useCount: e.useCount,
+      createdAt: e.createdAt,
+    })),
+  });
+}));
+
 router.get("/knowledge/:projectId", asyncHandler(async (req, res) => {
-  const { projectId } = req.params;
+  const projectId = String(req.params.projectId);
   try {
     if (knowledgeSharing) {
       const knowledge = knowledgeSharing.findRelevant(projectId);
@@ -119,15 +153,22 @@ router.get("/knowledge/:projectId", asyncHandler(async (req, res) => {
     } else {
       res.json({ insights: [] });
     }
-  } catch {
+  } catch (err) {
+    logger.warn("Failed to retrieve knowledge insights", { error: err instanceof Error ? err.message : String(err), projectId });
     res.json({ insights: [] });
   }
 }));
 
-router.get("/jobs", asyncHandler(async (_req, res) => {
-  const limitStr = _req.query.limit ? String(_req.query.limit) : "30";
-  const limit = parseInt(limitStr, 10) || 30;
-  res.json(parallelAgentQueue.getRecentJobs(limit));
+const jobsQuerySchema = z.object({
+  limit: z.coerce.number().min(1).max(100).optional().default(30),
+});
+
+router.get("/jobs", asyncHandler(async (req, res) => {
+  const parsed = jobsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid query params", details: parsed.error.errors });
+  }
+  res.json(parallelAgentQueue.getRecentJobs(parsed.data.limit));
 }));
 
 router.get("/jobs/running", asyncHandler(async (_req, res) => {
@@ -150,13 +191,26 @@ const enqueueSchema = z.object({
   prompt: z.string().min(1),
   priority: z.number().min(1).max(10).optional(),
   preferredModel: z.string().optional(),
+  idempotencyKey: z.string().optional(),
+  successCriteria: z.array(z.string()).optional(),
 });
 
-router.post("/enqueue", asyncHandler(async (req, res) => {
+router.post("/enqueue", writeRateLimit, asyncHandler(async (req, res) => {
   const parsed = enqueueSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
+
+  if (parsed.data.idempotencyKey) {
+    const existingJobId = idempotencyService.check(parsed.data.idempotencyKey);
+    if (existingJobId) {
+      const existingJob = parallelAgentQueue.getJob(existingJobId);
+      if (existingJob) {
+        return res.status(200).json(existingJob);
+      }
+    }
+  }
+
   try {
     const job = parallelAgentQueue.enqueue(
       parsed.data.projectId,
@@ -164,8 +218,19 @@ router.post("/enqueue", asyncHandler(async (req, res) => {
       parsed.data.prompt,
       parsed.data.priority
     );
+
+    if (parsed.data.successCriteria) {
+      (job as any).successCriteria = parsed.data.successCriteria;
+    }
+
+    if (parsed.data.idempotencyKey) {
+      idempotencyService.record(parsed.data.idempotencyKey, job.id);
+    }
+
+    logger.info("Job enqueued", { correlationId: req.correlationId, jobId: job.id, projectId: parsed.data.projectId });
     res.json(job);
   } catch (err) {
+    logger.warn("Enqueue failed", { correlationId: req.correlationId, error: err instanceof Error ? err.message : String(err) });
     res.status(409).json({ error: err instanceof Error ? err.message : "Enqueue failed" });
   }
 }));
@@ -178,12 +243,13 @@ const batchEnqueueSchema = z.object({
   })).min(1).max(10),
 });
 
-router.post("/enqueue/batch", asyncHandler(async (req, res) => {
+router.post("/enqueue/batch", writeRateLimit, asyncHandler(async (req, res) => {
   const parsed = batchEnqueueSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const result = parallelAgentQueue.enqueueBatch(parsed.data.items);
+  logger.info("Batch enqueue completed", { correlationId: req.correlationId, enqueued: result.jobs.length, skipped: result.skipped.length });
   res.json({
     enqueued: result.jobs.length,
     skipped: result.skipped.length,
@@ -211,8 +277,10 @@ router.post("/jobs/:id/retry", asyncHandler(async (req, res) => {
 }));
 
 router.post("/jobs/:id/cancel", asyncHandler(async (req, res) => {
-  const success = parallelAgentQueue.cancel(String(req.params.id));
+  const jobId = String(req.params.id);
+  const success = parallelAgentQueue.cancel(jobId);
   if (!success) return res.status(404).json({ error: "Job not found or already completed" });
+  logger.info("Job cancelled", { correlationId: req.correlationId, jobId });
   res.json({ success: true });
 }));
 
@@ -230,11 +298,18 @@ router.get("/stats", asyncHandler(async (_req, res) => {
   res.json(parallelAgentQueue.getQueueStats());
 }));
 
+const eventsQuerySchema = z.object({
+  since: z.coerce.number().optional(),
+  projectId: z.string().optional(),
+  limit: z.coerce.number().min(1).max(1000).optional().default(100),
+});
+
 router.get("/events", asyncHandler(async (req, res) => {
-  const since = req.query.since ? parseInt(String(req.query.since), 10) : undefined;
-  const projectId = req.query.projectId ? String(req.query.projectId) : undefined;
-  const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-  res.json(parallelAgentQueue.getEvents(since, projectId, limit));
+  const parsed = eventsQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid query params", details: parsed.error.errors });
+  }
+  res.json(parallelAgentQueue.getEvents(parsed.data.since, parsed.data.projectId, parsed.data.limit));
 }));
 
 const configSchema = z.object({
@@ -290,6 +365,36 @@ router.post("/jobs/:id/reorder", asyncHandler(async (req, res) => {
   res.json({ success: true, newPriority: parsed.data.newPriority });
 }));
 
+router.get("/history/search", asyncHandler(async (req, res) => {
+  const queryStr = String(req.query.q || "");
+  const status = String(req.query.status || "all");
+  const limit = Math.min(parseInt(String(req.query.limit || "50"), 10), 100);
+
+  let allJobs = parallelAgentQueue.getAllJobs();
+
+  if (queryStr) {
+    const q = queryStr.toLowerCase();
+    allJobs = allJobs.filter(j =>
+      j.projectName.toLowerCase().includes(q) ||
+      j.prompt.toLowerCase().includes(q) ||
+      (j.model && j.model.toLowerCase().includes(q))
+    );
+  }
+
+  if (status !== "all") {
+    allJobs = allJobs.filter(j => j.status === status);
+  }
+
+  allJobs.sort((a, b) => b.queuedAt - a.queuedAt);
+
+  res.json({
+    results: allJobs.slice(0, limit),
+    total: allJobs.length,
+    query: queryStr,
+    statusFilter: status,
+  });
+}));
+
 router.get("/history/:projectId", asyncHandler(async (req, res) => {
   const { projectId } = req.params;
   const allJobs = parallelAgentQueue.getAllJobs();
@@ -299,9 +404,16 @@ router.get("/history/:projectId", asyncHandler(async (req, res) => {
   res.json(projectJobs);
 }));
 
-router.post("/rerun/:jobId", asyncHandler(async (req, res) => {
+const rerunSchema = z.object({
+  promptOverride: z.string().min(1).optional(),
+});
+
+router.post("/rerun/:jobId", writeRateLimit, asyncHandler(async (req, res) => {
+  const parsed = rerunSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
   const { jobId } = req.params;
-  const { promptOverride } = req.body || {};
   const originalJob = parallelAgentQueue.getAllJobs().find(j => j.id === jobId);
   if (!originalJob) {
     return res.status(404).json({ error: "Job not found" });
@@ -309,7 +421,7 @@ router.post("/rerun/:jobId", asyncHandler(async (req, res) => {
   const result = parallelAgentQueue.enqueue(
     originalJob.projectId,
     originalJob.projectName,
-    promptOverride || originalJob.prompt,
+    parsed.data.promptOverride || originalJob.prompt,
   );
   res.json(result);
 }));
@@ -324,134 +436,35 @@ router.get("/performance", asyncHandler(async (_req, res) => {
   }
 }));
 
+const estimateSchema = z.object({
+  prompts: z.array(z.string()).optional().default([]),
+  projectCount: z.number().min(1).max(100).optional().default(1),
+});
+
 router.post("/estimate", asyncHandler(async (req, res) => {
-  const { prompts, projectCount } = req.body;
-
-  const complexityScores = (prompts || []).map((p: string) => calculateComplexityScore(p));
-  const avgComplexity = complexityScores.length > 0
-    ? complexityScores.reduce((a: number, b: number) => a + b, 0) / complexityScores.length
-    : 5;
-
-  const resources = parallelAgentQueue.getResourceInfo();
-  const stats = parallelAgentQueue.getQueueStats();
-
-  const maxConcurrent = resources.maxConcurrentAgents;
-  const batches = Math.ceil((projectCount || 1) / Math.max(1, maxConcurrent));
-  const baseTimePerJobMs = avgComplexity * 30000;
-  const estimatedTotalTimeMs = batches * baseTimePerJobMs;
-
-  const memoryPerAgentGB = 2;
-  const estimatedMemoryGB = Math.min(projectCount || 1, maxConcurrent) * memoryPerAgentGB;
-
-  res.json({
-    complexity: {
-      average: Math.round(avgComplexity * 10) / 10,
-      scores: complexityScores,
-      level: avgComplexity <= 3 ? "Low" : avgComplexity <= 6 ? "Medium" : "High",
-    },
-    time: {
-      estimatedMs: estimatedTotalTimeMs,
-      estimatedMinutes: Math.round(estimatedTotalTimeMs / 60000),
-      batches,
-      maxConcurrent,
-    },
-    resources: {
-      estimatedMemoryGB: Math.round(estimatedMemoryGB * 10) / 10,
-      availableMemoryGB: Math.round(resources.freeMemoryGB * 10) / 10,
-      modelSlotsNeeded: Math.min(projectCount || 1, maxConcurrent),
-      modelSlotsAvailable: resources.modelSlots.available,
-      willQueue: (projectCount || 1) > maxConcurrent,
-    },
-    queue: {
-      currentlyQueued: stats.queuedJobs,
-      currentlyRunning: stats.runningJobs,
-      estimatedWaitMs: stats.queuedJobs * baseTimePerJobMs,
-    },
-  });
+  const parsed = estimateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+  res.json(parallelAgentQueue.getEstimate(parsed.data.prompts, parsed.data.projectCount));
 }));
 
 router.get("/metrics", asyncHandler(async (_req, res) => {
-  const allJobs = parallelAgentQueue.getAllJobs();
-  const completedJobs = allJobs.filter(j => j.status === "completed");
-  const failedJobs = allJobs.filter(j => j.status === "failed");
-
-  const totalJobs = allJobs.length;
-  const totalCompleted = completedJobs.length;
-  const totalFailed = failedJobs.length;
-  const successRate = totalJobs > 0 ? Math.round((totalCompleted / totalJobs) * 100) : 0;
-
-  const completionTimes = completedJobs
-    .filter(j => j.startedAt && j.completedAt)
-    .map(j => (j.completedAt! - j.startedAt!));
-  const avgCompletionTimeMs = completionTimes.length > 0
-    ? completionTimes.reduce((a, b) => a + b, 0) / completionTimes.length
-    : 0;
-
-  const totalTokens = allJobs.reduce((sum, j) => sum + (j.tokensUsed || 0), 0);
-
-  const totalFiles = completedJobs.reduce((sum, j) => sum + (j.generatedFiles?.length || 0), 0);
-
-  const modelUsage: Record<string, { total: number; completed: number; failed: number; avgTimeMs: number }> = {};
-  allJobs.forEach(j => {
-    const model = j.model || "unknown";
-    if (!modelUsage[model]) modelUsage[model] = { total: 0, completed: 0, failed: 0, avgTimeMs: 0 };
-    modelUsage[model].total++;
-    if (j.status === "completed") modelUsage[model].completed++;
-    if (j.status === "failed") modelUsage[model].failed++;
-  });
-  Object.keys(modelUsage).forEach(model => {
-    const modelJobs = completedJobs.filter(j => (j.model || "unknown") === model && j.startedAt && j.completedAt);
-    modelUsage[model].avgTimeMs = modelJobs.length > 0
-      ? modelJobs.reduce((sum, j) => sum + (j.completedAt! - j.startedAt!), 0) / modelJobs.length
-      : 0;
-  });
-
-  const complexityBuckets = { low: 0, medium: 0, high: 0 };
-  allJobs.forEach(j => {
-    if (j.complexityScore <= 3) complexityBuckets.low++;
-    else if (j.complexityScore <= 6) complexityBuckets.medium++;
-    else complexityBuckets.high++;
-  });
-
-  const dayAgo = Date.now() - 86400000;
-  const recentJobs = allJobs.filter(j => j.queuedAt > dayAgo);
-
-  const hourlyThroughput: Array<{ hour: number; count: number }> = [];
-  for (let i = 23; i >= 0; i--) {
-    const hourStart = Date.now() - (i + 1) * 3600000;
-    const hourEnd = Date.now() - i * 3600000;
-    const count = completedJobs.filter(j => j.completedAt && j.completedAt >= hourStart && j.completedAt < hourEnd).length;
-    hourlyThroughput.push({ hour: 23 - i, count });
-  }
-
-  res.json({
-    summary: {
-      totalJobs,
-      totalCompleted,
-      totalFailed,
-      successRate,
-      avgCompletionTimeMs: Math.round(avgCompletionTimeMs),
-      totalTokens,
-      totalFiles,
-    },
-    modelUsage,
-    complexityDistribution: complexityBuckets,
-    recent: {
-      last24h: recentJobs.length,
-      hourlyThroughput,
-    },
-  });
+  res.json(parallelAgentQueue.getMetrics());
 }));
 
-router.post("/refactor", asyncHandler(async (req, res) => {
-  const { projectIds, prompt, label } = req.body;
+const refactorSchema = z.object({
+  projectIds: z.array(z.string().min(1)).min(1).max(20),
+  prompt: z.string().min(1),
+  label: z.string().optional(),
+});
 
-  if (!projectIds || !Array.isArray(projectIds) || projectIds.length === 0) {
-    return res.status(400).json({ error: "At least one project ID required" });
+router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
+  const parsed = refactorSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
-  if (!prompt || typeof prompt !== "string") {
-    return res.status(400).json({ error: "Prompt is required" });
-  }
+  const { projectIds, prompt, label } = parsed.data;
 
   const { storage } = await import("../storage");
   const results: Array<{ projectId: string; jobId: string; status: string }> = [];
@@ -463,7 +476,7 @@ router.post("/refactor", asyncHandler(async (req, res) => {
       try {
         const project = await storage.getProject(projectId);
         if (project) projectName = project.name;
-      } catch {}
+      } catch (err) { logger.warn("Failed to fetch project name for refactor", { error: err instanceof Error ? err.message : String(err), projectId }); }
 
       const job = parallelAgentQueue.enqueue(
         projectId,
@@ -476,6 +489,7 @@ router.post("/refactor", asyncHandler(async (req, res) => {
     }
   }
 
+  logger.info("Refactor batch completed", { correlationId: req.correlationId, total: projectIds.length, queued: results.length, failed: errors.length });
   res.json({
     total: projectIds.length,
     queued: results.length,
@@ -485,13 +499,109 @@ router.post("/refactor", asyncHandler(async (req, res) => {
   });
 }));
 
+router.get("/dead-letter", asyncHandler(async (_req, res) => {
+  res.json(deadLetterQueue.getAll());
+}));
+
+router.post("/dead-letter/:jobId/retry", asyncHandler(async (req, res) => {
+  const { jobId } = req.params;
+  const entry = deadLetterQueue.getEntry(jobId);
+  if (!entry) {
+    return res.status(404).json({ error: "Job not found in dead letter queue" });
+  }
+  deadLetterQueue.remove(jobId);
+  try {
+    const job = parallelAgentQueue.enqueue(
+      entry.job.projectId,
+      entry.job.projectName,
+      entry.job.prompt,
+    );
+    res.json(job);
+  } catch (err) {
+    res.status(409).json({ error: err instanceof Error ? err.message : "Re-enqueue failed" });
+  }
+}));
+
+router.delete("/dead-letter/:jobId", asyncHandler(async (req, res) => {
+  const removed = deadLetterQueue.remove(String(req.params.jobId));
+  if (!removed) return res.status(404).json({ error: "Job not found in dead letter queue" });
+  res.json({ success: true });
+}));
+
+const webhookSchema = z.object({
+  url: z.string().url(),
+  events: z.array(z.enum(["completed", "failed", "cancelled"])).min(1),
+  projectId: z.string().optional(),
+});
+
+router.get("/webhooks", asyncHandler(async (_req, res) => {
+  res.json(webhookService.getAll());
+}));
+
+router.post("/webhooks", asyncHandler(async (req, res) => {
+  const parsed = webhookSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+  const registration = webhookService.register(parsed.data.url, parsed.data.events, parsed.data.projectId);
+  res.json(registration);
+}));
+
+router.delete("/webhooks/:id", asyncHandler(async (req, res) => {
+  const removed = webhookService.unregister(String(req.params.id));
+  if (!removed) return res.status(404).json({ error: "Webhook not found" });
+  res.json({ success: true });
+}));
+
 router.get("/health", asyncHandler(async (_req, res) => {
+  const checks: Record<string, { status: string; details?: any }> = {};
+  let overallHealthy = true;
+
+  try {
+    const { db } = await import("../db");
+    if (db) {
+      await db.execute(sql`SELECT 1`);
+      checks.database = { status: "healthy" };
+    } else {
+      checks.database = { status: "degraded", details: "Database not initialized" };
+      overallHealthy = false;
+    }
+  } catch (err) {
+    checks.database = { status: "unhealthy", details: err instanceof Error ? err.message : String(err) };
+    overallHealthy = false;
+  }
+
+  try {
+    const { getActiveLLMClient } = await import("../llm-client");
+    const { provider, isCloud } = getActiveLLMClient();
+    checks.llm = { status: "healthy", details: { provider, isCloud } };
+  } catch (err) {
+    checks.llm = { status: "unavailable", details: err instanceof Error ? err.message : "No LLM configured" };
+  }
+
+  try {
+    const { modelPoolManager } = await import("../services/model-pool-manager.service");
+    const poolStats = modelPoolManager.getStats();
+    checks.modelPool = {
+      status: poolStats.totalSlots > 0 ? "healthy" : "idle",
+      details: {
+        totalSlots: poolStats.totalSlots,
+        busySlots: poolStats.busySlots,
+        availableSlots: poolStats.availableSlots,
+      },
+    };
+  } catch (err) {
+    checks.modelPool = { status: "unavailable", details: err instanceof Error ? err.message : String(err) };
+  }
+
   const stats = parallelAgentQueue.getQueueStats();
   const resources = parallelAgentQueue.getResourceInfo();
-  res.json({
-    status: "healthy",
+
+  res.status(overallHealthy ? 200 : 503).json({
+    status: overallHealthy ? "healthy" : "degraded",
     uptime: process.uptime(),
     timestamp: Date.now(),
+    checks,
     queue: {
       running: stats.runningJobs,
       queued: stats.queuedJobs,
@@ -504,6 +614,127 @@ router.get("/health", asyncHandler(async (_req, res) => {
       modelSlotsAvailable: resources.modelSlots.available,
     },
   });
+}));
+
+router.post("/feedback", asyncHandler(async (req, res) => {
+  const schema = z.object({
+    jobId: z.string().min(1),
+    projectId: z.string().min(1),
+    rating: z.enum(["positive", "negative"]),
+    comment: z.string().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  const { feedbackService } = await import("../services/agent-queue/feedback-service");
+  const entry = feedbackService.submit(parsed.data.jobId, parsed.data.projectId, parsed.data.rating, parsed.data.comment);
+  res.json(entry);
+}));
+
+router.get("/feedback/:jobId", asyncHandler(async (req, res) => {
+  const { feedbackService } = await import("../services/agent-queue/feedback-service");
+  const entry = feedbackService.getForJob(String(req.params.jobId));
+  res.json(entry || null);
+}));
+
+router.get("/feedback/stats", asyncHandler(async (_req, res) => {
+  const { feedbackService } = await import("../services/agent-queue/feedback-service");
+  res.json(feedbackService.getStats());
+}));
+
+router.get("/costs", asyncHandler(async (_req, res) => {
+  const { costTracker } = await import("../services/agent-queue/cost-tracker");
+  res.json(costTracker.getSummary());
+}));
+
+router.get("/costs/:jobId", asyncHandler(async (req, res) => {
+  const { costTracker } = await import("../services/agent-queue/cost-tracker");
+  const entry = costTracker.getForJob(String(req.params.jobId));
+  res.json(entry || null);
+}));
+
+router.get("/specializations", asyncHandler(async (_req, res) => {
+  const { AGENT_SPECIALIZATIONS } = await import("../services/agent-queue/agent-specialization");
+  res.json(Object.values(AGENT_SPECIALIZATIONS));
+}));
+
+router.post("/suggest-templates", asyncHandler(async (req, res) => {
+  const schema = z.object({ prompt: z.string().min(1) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+
+  const { detectRole, AGENT_SPECIALIZATIONS } = await import("../services/agent-queue/agent-specialization");
+  const role = detectRole(parsed.data.prompt);
+  const spec = AGENT_SPECIALIZATIONS[role];
+
+  const templates = [
+    { id: "builder", name: "Code Builder", description: "Generate production-ready code", match: role === "builder" },
+    { id: "tester", name: "Test Generator", description: "Create test suites", match: role === "tester" },
+    { id: "refactorer", name: "Code Refactorer", description: "Improve existing code", match: role === "refactorer" },
+    { id: "reviewer", name: "Code Reviewer", description: "Review for issues", match: role === "reviewer" },
+  ];
+
+  res.json({
+    detectedRole: role,
+    suggestedSpecialization: spec,
+    templates: templates.sort((a, b) => (b.match ? 1 : 0) - (a.match ? 1 : 0)),
+  });
+}));
+
+router.get("/privacy-stats", asyncHandler(async (_req, res) => {
+  const { costTracker } = await import("../services/agent-queue/cost-tracker");
+  const costSummary = costTracker.getSummary();
+
+  const allJobs = parallelAgentQueue.getAllJobs();
+  const localModels = allJobs.filter(j => j.model && (j.model.includes("local") || j.model.includes("lmstudio")));
+  const cloudModels = allJobs.filter(j => j.model && !j.model.includes("local") && !j.model.includes("lmstudio"));
+
+  res.json({
+    summary: {
+      totalJobs: allJobs.length,
+      localJobs: localModels.length,
+      cloudJobs: cloudModels.length,
+      localPercentage: allJobs.length > 0 ? Math.round((localModels.length / allJobs.length) * 100) : 0,
+    },
+    cost: {
+      totalUsd: costSummary.totalCostUsd,
+      savedByLocal: costSummary.localJobs > 0
+        ? Math.round(costSummary.localJobs * 0.01 * 100) / 100
+        : 0,
+    },
+    privacy: {
+      dataStaysLocal: localModels.length > 0,
+      cloudProvidersUsed: [...new Set(cloudModels.map(j => j.model || "unknown"))],
+    },
+  });
+}));
+
+router.get("/dead-letter-queue", asyncHandler(async (_req, res) => {
+  res.json({
+    entries: deadLetterQueue.getAll(),
+    count: deadLetterQueue.size(),
+  });
+}));
+
+router.post("/dead-letter-queue/:id/retry", asyncHandler(async (req, res) => {
+  const entry = deadLetterQueue.getEntry(String(req.params.id));
+  if (!entry) return res.status(404).json({ error: "Entry not found" });
+
+  const removed = deadLetterQueue.remove(String(req.params.id));
+  if (removed) {
+    try {
+      const result = parallelAgentQueue.enqueue(
+        entry.job.projectId,
+        entry.job.projectName,
+        entry.job.prompt,
+        entry.job.priority,
+      );
+      res.json({ retried: true, newJobId: result.id });
+    } catch (err) {
+      res.status(409).json({ error: err instanceof Error ? err.message : "Re-enqueue failed" });
+    }
+  } else {
+    res.status(400).json({ error: "Failed to remove from dead letter queue" });
+  }
 }));
 
 export default router;

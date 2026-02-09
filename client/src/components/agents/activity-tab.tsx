@@ -53,6 +53,7 @@ export function ActivityTab({ events, onSelectProject, formatTimeAgo }: Activity
   const activityEndRef = useRef<HTMLDivElement>(null);
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set());
   const [projectFilter, setProjectFilter] = useState("");
+  const [groupBy, setGroupBy] = useState<"time" | "project" | "job">("time");
 
   const toggleType = (type: string) => {
     setActiveTypes(prev => {
@@ -71,7 +72,44 @@ export function ActivityTab({ events, onSelectProject, formatTimeAgo }: Activity
     });
   }, [events, activeTypes, projectFilter]);
 
+  const groupedEvents = useMemo(() => {
+    if (groupBy === "time") return null;
+    const groups = new Map<string, typeof filteredEvents>();
+    for (const event of filteredEvents) {
+      const key = groupBy === "project"
+        ? (event.projectName || "Unknown")
+        : ((event.metadata?.jobId as string) || event.projectId || "Unknown");
+      const group = groups.get(key) || [];
+      group.push(event);
+      groups.set(key, group);
+    }
+    return groups;
+  }, [filteredEvents, groupBy]);
+
   const hasActiveFilters = activeTypes.size > 0 || projectFilter.length > 0;
+
+  const renderEvent = (event: AgentEvent) => (
+    <div
+      key={event.id}
+      className="flex items-start gap-2 py-2 px-3 rounded-md hover-elevate"
+      data-testid={`event-${event.id}`}
+    >
+      <div className="mt-0.5 shrink-0">{getEventIcon(event.type)}</div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-foreground">{event.message}</p>
+        <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground">
+          <span>{formatTimeAgo(event.timestamp)}</span>
+          <button
+            className="hover:underline"
+            onClick={() => onSelectProject(event.projectId)}
+            data-testid={`button-project-${event.id}`}
+          >
+            {event.projectName}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -114,6 +152,22 @@ export function ActivityTab({ events, onSelectProject, formatTimeAgo }: Activity
         </div>
       )}
 
+      <div className="flex items-center gap-1 mb-2" data-testid="activity-group-controls">
+        <span className="text-xs text-muted-foreground mr-1">Group by:</span>
+        {(["time", "project", "job"] as const).map(mode => (
+          <Button
+            key={mode}
+            variant={groupBy === mode ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setGroupBy(mode)}
+            data-testid={`button-group-${mode}`}
+            className="text-xs"
+          >
+            {mode === "time" ? "Time" : mode === "project" ? "Project" : "Job"}
+          </Button>
+        ))}
+      </div>
+
       {events.length === 0 ? (
         <Card className="p-8 text-center" data-testid="card-no-activity">
           <Radio className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
@@ -126,27 +180,21 @@ export function ActivityTab({ events, onSelectProject, formatTimeAgo }: Activity
           <p className="text-sm text-muted-foreground mb-1">No events match your filters</p>
           <p className="text-xs text-muted-foreground/70">Try adjusting or clearing your filters</p>
         </Card>
-      ) : (
+      ) : groupBy === "time" ? (
         <div className="space-y-0.5" data-testid="activity-feed">
-          {filteredEvents.slice().reverse().slice(0, 100).map(event => (
-            <div
-              key={event.id}
-              className="flex items-start gap-2 py-2 px-3 rounded-md hover-elevate"
-              data-testid={`event-${event.id}`}
-            >
-              <div className="mt-0.5 shrink-0">{getEventIcon(event.type)}</div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs text-foreground">{event.message}</p>
-                <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground">
-                  <span>{formatTimeAgo(event.timestamp)}</span>
-                  <button
-                    className="hover:underline"
-                    onClick={() => onSelectProject(event.projectId)}
-                    data-testid={`button-project-${event.id}`}
-                  >
-                    {event.projectName}
-                  </button>
-                </div>
+          {filteredEvents.slice().reverse().slice(0, 100).map(event => renderEvent(event))}
+          <div ref={activityEndRef} />
+        </div>
+      ) : (
+        <div className="space-y-4" data-testid="activity-feed">
+          {groupedEvents && Array.from(groupedEvents.entries()).map(([groupName, groupEvents]) => (
+            <div key={groupName}>
+              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                <h4 className="text-sm font-medium text-foreground">{groupName}</h4>
+                <Badge variant="secondary" className="text-xs">{groupEvents.length}</Badge>
+              </div>
+              <div className="space-y-1 ml-2 border-l border-border/40 pl-3">
+                {groupEvents.map(event => renderEvent(event))}
               </div>
             </div>
           ))}

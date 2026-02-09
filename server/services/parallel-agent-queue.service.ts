@@ -12,6 +12,11 @@ import { QUEUE_CONFIG } from "./agent-queue/queue-config";
 import { CircuitBreakerService } from "./agent-queue/circuit-breaker";
 import { calculateComplexityScore, selectModelAffinity } from "./agent-queue/complexity-scorer";
 import type { AgentQueueEvents } from "./agent-queue/typed-emitter";
+import { deadLetterQueue } from "./agent-queue/dead-letter-queue";
+import { webhookService } from "./agent-queue/webhook-service";
+import { codeVerifier } from "./agent-queue/code-verifier";
+import { costTracker } from "./agent-queue/cost-tracker";
+import { changeSummaryService } from "./agent-queue/change-summary";
 
 export type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
 import type { AgentJob, AgentEvent, ResourceInfo, QueueStats } from "@shared/agent-types";
@@ -172,6 +177,8 @@ class ParallelAgentQueueService {
 
     this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
+    webhookService.fire("cancelled", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+
     this.processQueue();
     return true;
   }
@@ -222,6 +229,17 @@ class ParallelAgentQueueService {
 
     generationTracker.complete(job.projectId);
 
+    if (job.generatedFiles && job.generatedFiles.length > 0) {
+      const verification = codeVerifier.verify(job.generatedFiles);
+      (job as any).verification = verification;
+      const summary = changeSummaryService.generateSummary(job.id, job.generatedFiles, job.prompt);
+      (job as any).changeSummary = summary;
+    }
+
+    if (tokensUsed > 0 && job.model) {
+      costTracker.record(job.id, job.model, "auto", tokensUsed);
+    }
+
     if (job.slotId) {
       modelPoolManager.releaseSlot(job.slotId, tokensUsed, job.projectName);
       job.slotId = null;
@@ -232,6 +250,8 @@ class ParallelAgentQueueService {
     this.emit("resource:update", this.getResourceInfo());
 
     this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+
+    webhookService.fire("completed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
   }
@@ -256,11 +276,17 @@ class ParallelAgentQueueService {
       job.slotId = null;
     }
 
+    if (job.retryCount >= job.maxRetries) {
+      deadLetterQueue.add(job, error);
+    }
+
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
     this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+
+    webhookService.fire("failed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
 
     this.processQueue();
   }
@@ -601,6 +627,127 @@ class ParallelAgentQueueService {
 
   async saveAllJobsToDb(): Promise<number> {
     return this.persistence.saveAllJobsToDb(this.jobs.values());
+  }
+
+  getMetrics(): {
+    summary: { totalJobs: number; totalCompleted: number; totalFailed: number; successRate: number; avgCompletionTimeMs: number; totalTokens: number; totalFiles: number };
+    modelUsage: Record<string, { total: number; completed: number; failed: number; avgTimeMs: number }>;
+    complexityDistribution: { low: number; medium: number; high: number };
+    recent: { last24h: number; hourlyThroughput: Array<{ hour: number; count: number }> };
+  } {
+    const allJobs = this.getAllJobs();
+    const completedJobs = allJobs.filter(j => j.status === "completed");
+    const failedJobs = allJobs.filter(j => j.status === "failed");
+
+    const totalJobs = allJobs.length;
+    const totalCompleted = completedJobs.length;
+    const totalFailed = failedJobs.length;
+    const successRate = totalJobs > 0 ? Math.round((totalCompleted / totalJobs) * 100) : 0;
+
+    const completionTimes = completedJobs
+      .filter(j => j.startedAt && j.completedAt)
+      .map(j => (j.completedAt! - j.startedAt!));
+    const avgCompletionTimeMs = completionTimes.length > 0
+      ? Math.round(completionTimes.reduce((a, b) => a + b, 0) / completionTimes.length)
+      : 0;
+
+    const totalTokens = allJobs.reduce((sum, j) => sum + (j.tokensUsed || 0), 0);
+    const totalFiles = completedJobs.reduce((sum, j) => sum + (j.generatedFiles?.length || 0), 0);
+
+    const modelUsage: Record<string, { total: number; completed: number; failed: number; avgTimeMs: number }> = {};
+    allJobs.forEach(j => {
+      const model = j.model || "unknown";
+      if (!modelUsage[model]) modelUsage[model] = { total: 0, completed: 0, failed: 0, avgTimeMs: 0 };
+      modelUsage[model].total++;
+      if (j.status === "completed") modelUsage[model].completed++;
+      if (j.status === "failed") modelUsage[model].failed++;
+    });
+    Object.keys(modelUsage).forEach(model => {
+      const modelJobs = completedJobs.filter(j => (j.model || "unknown") === model && j.startedAt && j.completedAt);
+      modelUsage[model].avgTimeMs = modelJobs.length > 0
+        ? Math.round(modelJobs.reduce((sum, j) => sum + (j.completedAt! - j.startedAt!), 0) / modelJobs.length)
+        : 0;
+    });
+
+    const complexityBuckets = { low: 0, medium: 0, high: 0 };
+    allJobs.forEach(j => {
+      if (j.complexityScore <= 3) complexityBuckets.low++;
+      else if (j.complexityScore <= 6) complexityBuckets.medium++;
+      else complexityBuckets.high++;
+    });
+
+    const dayAgo = Date.now() - 86400000;
+    const recentJobs = allJobs.filter(j => j.queuedAt > dayAgo);
+
+    const hourlyThroughput: Array<{ hour: number; count: number }> = [];
+    for (let i = 23; i >= 0; i--) {
+      const hourStart = Date.now() - (i + 1) * 3600000;
+      const hourEnd = Date.now() - i * 3600000;
+      const count = completedJobs.filter(j => j.completedAt && j.completedAt >= hourStart && j.completedAt < hourEnd).length;
+      hourlyThroughput.push({ hour: 23 - i, count });
+    }
+
+    return {
+      summary: { totalJobs, totalCompleted, totalFailed, successRate, avgCompletionTimeMs, totalTokens, totalFiles },
+      modelUsage,
+      complexityDistribution: complexityBuckets,
+      recent: { last24h: recentJobs.length, hourlyThroughput },
+    };
+  }
+
+  getEstimate(prompts: string[], projectCount: number): {
+    complexity: { average: number; scores: number[]; level: string };
+    time: { estimatedMs: number; estimatedMinutes: number; batches: number; maxConcurrent: number };
+    resources: { estimatedMemoryGB: number; availableMemoryGB: number; modelSlotsNeeded: number; modelSlotsAvailable: number; willQueue: boolean };
+    queue: { currentlyQueued: number; currentlyRunning: number; estimatedWaitMs: number };
+  } {
+    const complexityScores = prompts.map((p: string) => calculateComplexityScore(p));
+    const avgComplexity = complexityScores.length > 0
+      ? complexityScores.reduce((a: number, b: number) => a + b, 0) / complexityScores.length
+      : 5;
+
+    const resources = this.getResourceInfo();
+    const stats = this.getQueueStats();
+
+    const maxConcurrent = resources.maxConcurrentAgents;
+    const batches = Math.ceil(projectCount / Math.max(1, maxConcurrent));
+
+    const historicalAvg = this.completionTimes.length > 0
+      ? this.completionTimes.reduce((a, b) => a + b, 0) / this.completionTimes.length
+      : null;
+    const baseTimePerJobMs = historicalAvg
+      ? historicalAvg * (avgComplexity / 5)
+      : avgComplexity * 30000;
+    const estimatedTotalTimeMs = batches * baseTimePerJobMs;
+
+    const memoryPerAgentGB = 2;
+    const estimatedMemoryGB = Math.min(projectCount, maxConcurrent) * memoryPerAgentGB;
+
+    return {
+      complexity: {
+        average: Math.round(avgComplexity * 10) / 10,
+        scores: complexityScores,
+        level: avgComplexity <= 3 ? "Low" : avgComplexity <= 6 ? "Medium" : "High",
+      },
+      time: {
+        estimatedMs: Math.round(estimatedTotalTimeMs),
+        estimatedMinutes: Math.round(estimatedTotalTimeMs / 60000),
+        batches,
+        maxConcurrent,
+      },
+      resources: {
+        estimatedMemoryGB: Math.round(estimatedMemoryGB * 10) / 10,
+        availableMemoryGB: Math.round(resources.freeMemoryGB * 10) / 10,
+        modelSlotsNeeded: Math.min(projectCount, maxConcurrent),
+        modelSlotsAvailable: resources.modelSlots.available,
+        willQueue: projectCount > maxConcurrent,
+      },
+      queue: {
+        currentlyQueued: stats.queuedJobs,
+        currentlyRunning: stats.runningJobs,
+        estimatedWaitMs: Math.round(stats.queuedJobs * baseTimePerJobMs),
+      },
+    };
   }
 
   async gracefulShutdown(): Promise<void> {

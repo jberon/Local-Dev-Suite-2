@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const messageAttachmentSchema = z.object({
@@ -1543,6 +1543,38 @@ export const agentJobs = pgTable("agent_jobs", {
 export const insertAgentJobSchema = createInsertSchema(agentJobs).omit({ id: true });
 export type InsertAgentJob = z.infer<typeof insertAgentJobSchema>;
 export type AgentJobRecord = typeof agentJobs.$inferSelect;
+
+export const knowledgeEntries = pgTable("knowledge_entries", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  projectName: text("project_name").notNull(),
+  prompt: text("prompt").notNull(),
+  patterns: text("patterns").array().notNull().default([]),
+  solution: text("solution").notNull(),
+  category: varchar("category", { length: 50 }).notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  useCount: bigint("use_count", { mode: "number" }).notNull().default(0),
+  relevanceScore: bigint("relevance_score", { mode: "number" }).notNull().default(0),
+});
+
+export const circuitBreakerState = pgTable("circuit_breaker_state", {
+  modelId: varchar("model_id", { length: 255 }).primaryKey(),
+  failures: bigint("failures", { mode: "number" }).notNull().default(0),
+  lastFailure: bigint("last_failure", { mode: "number" }).notNull().default(0),
+  state: varchar("state", { length: 20 }).notNull().default("closed"),
+});
+
+export const performanceOutcomes = pgTable("performance_outcomes", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  model: varchar("model", { length: 255 }).notNull(),
+  role: varchar("role", { length: 20 }).notNull(),
+  success: boolean("success").notNull(),
+  completionTimeMs: bigint("completion_time_ms", { mode: "number" }).notNull(),
+  tokensUsed: bigint("tokens_used", { mode: "number" }).notNull(),
+  errorMessage: text("error_message"),
+  promptCategory: varchar("prompt_category", { length: 50 }),
+  timestamp: bigint("timestamp", { mode: "number" }).notNull(),
+});
 
 export const users = {} as any;
 export type InsertUser = { username: string; password: string };

@@ -27,6 +27,20 @@ export interface AgentJob {
   maxRetries: number;
   generatedFiles?: Array<{ path: string; content: string }>;
   outputSummary?: string;
+  verification?: {
+    passed: boolean;
+    fileCount: number;
+    errors: Array<{ file: string; line?: number; message: string }>;
+    warnings: Array<{ file: string; message: string }>;
+  };
+  changeSummary?: {
+    totalFiles: number;
+    totalLines: number;
+    fileBreakdown: Array<{ path: string; lines: number; type: string }>;
+    featuresSummary: string;
+    techStack: string[];
+  };
+  successCriteria?: string[];
 }
 
 export type AgentEventType = "queued" | "started" | "progress" | "completed" | "failed" | "cancelled" | "knowledge_shared" | "resource_warning";

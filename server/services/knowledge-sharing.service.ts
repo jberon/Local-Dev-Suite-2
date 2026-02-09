@@ -1,4 +1,6 @@
 import logger from "../lib/logger";
+import { db } from "../db";
+import { knowledgeEntries as knowledgeEntriesTable } from "@shared/schema";
 
 export interface KnowledgeEntry {
   id: string;
@@ -154,12 +156,72 @@ class KnowledgeSharingService {
       this.entries = this.entries.slice(-MAX_ENTRIES);
     }
 
+    this.saveEntry(entry).catch(err =>
+      logger.warn("Background save failed for knowledge entry", { error: err instanceof Error ? err.message : String(err) })
+    );
+
     logger.info("Knowledge recorded from completion", {
       projectId,
       projectName,
       category,
       patternCount: patterns.length,
     });
+  }
+
+  private async saveEntry(entry: KnowledgeEntry): Promise<void> {
+    try {
+      if (!db) return;
+      await db.insert(knowledgeEntriesTable).values({
+        id: entry.id,
+        projectId: entry.projectId,
+        projectName: entry.projectName,
+        prompt: entry.prompt,
+        patterns: entry.patterns,
+        solution: entry.solution,
+        category: entry.category,
+        createdAt: entry.createdAt,
+        useCount: entry.useCount,
+        relevanceScore: entry.relevanceScore,
+      }).onConflictDoUpdate({
+        target: knowledgeEntriesTable.id,
+        set: { useCount: entry.useCount, relevanceScore: entry.relevanceScore },
+      });
+    } catch (err) {
+      logger.warn("Failed to persist knowledge entry", { id: entry.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async loadFromDb(): Promise<void> {
+    try {
+      if (!db) return;
+      const rows = await db.select().from(knowledgeEntriesTable);
+      for (const row of rows) {
+        if (!this.entries.find(e => e.id === row.id)) {
+          this.entries.push({
+            id: row.id,
+            projectId: row.projectId,
+            projectName: row.projectName,
+            prompt: row.prompt,
+            patterns: row.patterns || [],
+            solution: row.solution,
+            category: row.category,
+            createdAt: row.createdAt,
+            useCount: row.useCount,
+            relevanceScore: row.relevanceScore,
+          });
+        }
+      }
+      if (this.entries.length > MAX_ENTRIES) {
+        this.entries = this.entries.slice(-MAX_ENTRIES);
+      }
+      logger.info("Knowledge entries loaded from database", { count: rows.length });
+    } catch (err) {
+      logger.warn("Failed to load knowledge entries from database", { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async initialize(): Promise<void> {
+    await this.loadFromDb();
   }
 
   getSummaryForPrompt(prompt: string): string | null {
@@ -170,6 +232,10 @@ class KnowledgeSharingService {
     const allPatterns = Array.from(new Set(relevant.flatMap(e => e.patterns))).slice(0, 5).join(", ");
 
     return `Based on similar projects: ${projectNames} - relevant patterns: ${allPatterns}`;
+  }
+
+  getAllEntries(): KnowledgeEntry[] {
+    return [...this.entries];
   }
 
   getStats(): { totalEntries: number; categories: Record<string, number>; mostUsedPatterns: string[] } {

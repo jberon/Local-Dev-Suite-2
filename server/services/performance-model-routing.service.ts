@@ -1,5 +1,7 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { db } from "../db";
+import { performanceOutcomes as perfTable } from "@shared/schema";
 
 export interface ModelOutcome {
   model: string;
@@ -56,6 +58,10 @@ class PerformanceModelRoutingService extends BaseService {
     }
 
     this.outcomes.set(outcome.model, entries);
+
+    this.saveOutcome(outcome).catch(err =>
+      this.log("Background save failed for performance outcome", { error: err instanceof Error ? err.message : String(err) })
+    );
 
     this.log("Outcome recorded", {
       model: outcome.model,
@@ -265,6 +271,54 @@ class PerformanceModelRoutingService extends BaseService {
   clearAllHistory(): void {
     this.outcomes.clear();
     this.log("All performance history cleared");
+  }
+
+  async saveOutcome(outcome: ModelOutcome): Promise<void> {
+    try {
+      if (!db) return;
+      const id = `po_${outcome.timestamp}_${Math.random().toString(36).slice(2, 8)}`;
+      await db.insert(perfTable).values({
+        id,
+        model: outcome.model,
+        role: outcome.role,
+        success: outcome.success,
+        completionTimeMs: outcome.completionTimeMs,
+        tokensUsed: outcome.tokensUsed,
+        errorMessage: outcome.errorMessage || null,
+        promptCategory: outcome.promptCategory || null,
+        timestamp: outcome.timestamp,
+      }).onConflictDoNothing();
+    } catch (err) {
+      this.log("Failed to persist performance outcome", { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async loadFromDb(): Promise<void> {
+    try {
+      if (!db) return;
+      const rows = await db.select().from(perfTable);
+      for (const row of rows) {
+        const outcome: ModelOutcome = {
+          model: row.model,
+          role: row.role as ModelOutcome["role"],
+          success: row.success,
+          completionTimeMs: row.completionTimeMs,
+          tokensUsed: row.tokensUsed,
+          errorMessage: row.errorMessage || undefined,
+          promptCategory: row.promptCategory || undefined,
+          timestamp: row.timestamp,
+        };
+        const entries = this.outcomes.get(row.model) || [];
+        entries.push(outcome);
+        if (entries.length > MAX_ENTRIES_PER_MODEL) {
+          entries.splice(0, entries.length - MAX_ENTRIES_PER_MODEL);
+        }
+        this.outcomes.set(row.model, entries);
+      }
+      this.log("Performance outcomes loaded from database", { count: rows.length });
+    } catch (err) {
+      this.log("Failed to load performance outcomes", { error: err instanceof Error ? err.message : String(err) });
+    }
   }
 }
 

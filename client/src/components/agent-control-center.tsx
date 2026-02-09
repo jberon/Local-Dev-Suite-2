@@ -40,7 +40,24 @@ import { MetricsDashboard } from "./agents/metrics-dashboard";
 import { BatchLaunchWizard } from "./agents/batch-launch-wizard";
 import { CompareView } from "./agents/compare-view";
 import { RefactorDialog } from "./agents/refactor-dialog";
+import { OnboardingBanner } from "./agents/onboarding-banner";
 import type { AgentJob, AgentEvent, ResourceInfo, QueueStats, GenerationStatus, ProjectSummary, PoolStats } from "@shared/agent-types";
+
+function SkeletonPulse({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse bg-muted rounded ${className}`} />;
+}
+
+export const friendlyStatus = (status: string): string => {
+  const map: Record<string, string> = {
+    queued: "Waiting in line",
+    running: "Building",
+    paused: "Paused",
+    completed: "Done",
+    failed: "Error",
+    cancelled: "Stopped",
+  };
+  return map[status] || status;
+};
 
 type TabView = "agents" | "projects" | "activity" | "metrics";
 
@@ -107,15 +124,19 @@ export function AgentControlCenter({
   });
   const [dragOverJobId, setDragOverJobId] = useState<string | null>(null);
   const [refactorDialogOpen, setRefactorDialogOpen] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(() => {
+    try { return localStorage.getItem("agent-onboarding-dismissed") !== "true"; } catch { return true; }
+  });
   const dragSourceRef = useRef<string | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
   const { data: projects = [] } = useQuery<ProjectSummary[]>({ queryKey: ["/api/projects"], refetchInterval: 5000 });
   const { data: generationStatuses } = useQuery<{ activeCount: number; statuses: GenerationStatus[] }>({ queryKey: ["/api/projects/status/generations"], refetchInterval: 5000 });
-  const { data: resources } = useQuery<ResourceInfo>({ queryKey: ["/api/agent-queue/resources"] });
-  const { data: queueStats } = useQuery<QueueStats>({ queryKey: ["/api/agent-queue/stats"] });
-  const { data: jobs = [] } = useQuery<AgentJob[]>({ queryKey: ["/api/agent-queue/jobs"] });
-  const { data: events = [] } = useQuery<AgentEvent[]>({ queryKey: ["/api/agent-queue/events"] });
+  const { data: resources, isLoading: resourcesLoading } = useQuery<ResourceInfo>({ queryKey: ["/api/agent-queue/resources"], staleTime: Infinity });
+  const { data: queueStats, isLoading: statsLoading } = useQuery<QueueStats>({ queryKey: ["/api/agent-queue/stats"], staleTime: Infinity });
+  const { data: jobs = [], isLoading: jobsLoading } = useQuery<AgentJob[]>({ queryKey: ["/api/agent-queue/jobs"], staleTime: Infinity });
+  const { data: events = [] } = useQuery<AgentEvent[]>({ queryKey: ["/api/agent-queue/events"], staleTime: Infinity });
   const { data: poolStats } = useQuery<PoolStats>({ queryKey: ["/api/parallel/pool/stats"], refetchInterval: 3000 });
 
   const getAudioContext = useCallback(() => {
@@ -224,6 +245,11 @@ export function AgentControlCenter({
   const clearCompletedMutation = useMutation({ mutationFn: async () => { const res = await apiRequest("POST", "/api/agent-queue/clear-completed"); return res.json(); }, onSuccess: (data: { cleared: number }) => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); toast({ title: `Cleared ${data.cleared} completed jobs` }); } });
   const reorderMutation = useMutation({ mutationFn: async ({ jobId, newPriority }: { jobId: string; newPriority: number }) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/reorder`, { newPriority }); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); } });
 
+  const dismissOnboarding = useCallback(() => {
+    setShowOnboarding(false);
+    try { localStorage.setItem("agent-onboarding-dismissed", "true"); } catch {}
+  }, []);
+
   const handleDragStart = useCallback((jobId: string) => { dragSourceRef.current = jobId; }, []);
   const handleDragOver = useCallback((e: React.DragEvent, jobId: string) => { e.preventDefault(); if (dragSourceRef.current && dragSourceRef.current !== jobId) setDragOverJobId(jobId); }, []);
   const handleDragLeave = useCallback(() => { setDragOverJobId(null); }, []);
@@ -315,7 +341,7 @@ export function AgentControlCenter({
               <Activity className="h-3 w-3 animate-pulse" />{activeCount} active
             </Badge>
           )}
-          <div className="flex items-center gap-1" data-testid="indicator-sse-status">
+          <div className="flex items-center gap-1" data-testid="indicator-sse-status" aria-live="polite" aria-label={sseConnected ? "Connected to live updates" : "Reconnecting to live updates"}>
             <div className={`w-2 h-2 rounded-full ${sseConnected ? "bg-emerald-500" : "bg-red-500 animate-pulse"}`} />
             <span className="text-[10px] text-muted-foreground">{sseConnected ? "Live" : "Reconnecting..."}</span>
           </div>
@@ -384,10 +410,14 @@ export function AgentControlCenter({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 mb-4 border-b border-border/40">
+      <div className="flex items-center gap-1 mb-4 border-b border-border/40" role="tablist" aria-label="Control center navigation">
         {tabs.map(tab => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls={`tabpanel-${tab.id}`}
+            id={`tab-${tab.id}`}
             className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${activeTab === tab.id ? "text-foreground border-primary" : "text-muted-foreground border-transparent hover:text-foreground"}`}
             onClick={() => setActiveTab(tab.id)}
             data-testid={`tab-${tab.id}`}
@@ -398,50 +428,72 @@ export function AgentControlCenter({
         ))}
       </div>
 
+      {showOnboarding && projects.length === 0 && (
+        <OnboardingBanner onDismiss={dismissOnboarding} onCreateProject={onCreateProject} />
+      )}
+
       {activeTab === "agents" && (
-        <AgentsTab
-          activeJobs={activeJobs} completedJobs={completedJobs} allJobs={jobs}
-          resources={resources} queueStats={queueStats} poolStats={poolStats}
-          expandedJob={expandedJob} dragOverJobId={dragOverJobId}
-          onExpandToggle={setExpandedJob} onSelectProject={onSelectProject} onCreateProject={onCreateProject}
-          onPause={(id) => pauseMutation.mutate(id)} onResume={(id) => resumeMutation.mutate(id)}
-          onRetry={(id) => retryMutation.mutate(id)} onCancel={(id) => cancelMutation.mutate(id)}
-          onClearCompleted={() => clearCompletedMutation.mutate()}
-          onDragStart={handleDragStart} onDragOver={handleDragOver} onDragLeave={handleDragLeave}
-          onDrop={handleDrop} onDragEnd={handleDragEnd} onReorder={handleReorder}
-          formatDuration={formatDuration} formatModelName={formatModelName}
-        />
+        <div role="tabpanel" id="tabpanel-agents" aria-labelledby="tab-agents">
+          {(resourcesLoading || jobsLoading) ? (
+            <div className="space-y-3" data-testid="skeleton-loading">
+              <div className="grid grid-cols-4 gap-3">
+                {Array.from({length: 4}).map((_, i) => <SkeletonPulse key={i} className="h-20" />)}
+              </div>
+              <SkeletonPulse className="h-48" />
+            </div>
+          ) : (
+            <AgentsTab
+              activeJobs={activeJobs} completedJobs={completedJobs} allJobs={jobs}
+              resources={resources} queueStats={queueStats} poolStats={poolStats}
+              expandedJob={expandedJob} dragOverJobId={dragOverJobId}
+              onExpandToggle={setExpandedJob} onSelectProject={onSelectProject} onCreateProject={onCreateProject}
+              onPause={(id) => pauseMutation.mutate(id)} onResume={(id) => resumeMutation.mutate(id)}
+              onRetry={(id) => retryMutation.mutate(id)} onCancel={(id) => cancelMutation.mutate(id)}
+              onClearCompleted={() => setClearConfirmOpen(true)}
+              onDragStart={handleDragStart} onDragOver={handleDragOver} onDragLeave={handleDragLeave}
+              onDrop={handleDrop} onDragEnd={handleDragEnd} onReorder={handleReorder}
+              formatDuration={formatDuration} formatModelName={formatModelName}
+            />
+          )}
+        </div>
       )}
-      {activeTab === "projects" && !showCompareView && (
-        <ProjectsTab
-          filteredProjects={filteredProjects} statusMap={statusMap}
-          search={search} filterStatus={filterStatus} sortField={sortField} sortOrder={sortOrder}
-          viewMode={viewMode} compareMode={compareMode} compareSelection={compareSelection} isMobile={isMobile}
-          onSearchChange={setSearch} onFilterStatusChange={setFilterStatus}
-          onSortChange={(f, o) => { setSortField(f); setSortOrder(o); }}
-          onViewModeChange={setViewMode}
-          onCompareModeCancel={() => { setCompareMode(false); setCompareSelection([]); }}
-          onCompareToggle={handleCompareToggle}
-          onCompare={handleOpenCompareView}
-          onSelectProject={onSelectProject}
-          onDuplicate={(id) => duplicateMutation.mutate(id)}
-          onDeleteConfirm={setDeleteConfirm}
-          formatTimeAgo={formatTimeAgo}
-        />
-      )}
-      {activeTab === "projects" && showCompareView && (
-        <CompareView
-          projects={projects}
-          initialLeftId={compareSelection[0]}
-          initialRightId={compareSelection[1]}
-          onClose={handleCloseCompareView}
-        />
+      {activeTab === "projects" && (
+        <div role="tabpanel" id="tabpanel-projects" aria-labelledby="tab-projects">
+          {!showCompareView ? (
+            <ProjectsTab
+              filteredProjects={filteredProjects} statusMap={statusMap}
+              search={search} filterStatus={filterStatus} sortField={sortField} sortOrder={sortOrder}
+              viewMode={viewMode} compareMode={compareMode} compareSelection={compareSelection} isMobile={isMobile}
+              onSearchChange={setSearch} onFilterStatusChange={setFilterStatus}
+              onSortChange={(f, o) => { setSortField(f); setSortOrder(o); }}
+              onViewModeChange={setViewMode}
+              onCompareModeCancel={() => { setCompareMode(false); setCompareSelection([]); }}
+              onCompareToggle={handleCompareToggle}
+              onCompare={handleOpenCompareView}
+              onSelectProject={onSelectProject}
+              onDuplicate={(id) => duplicateMutation.mutate(id)}
+              onDeleteConfirm={setDeleteConfirm}
+              formatTimeAgo={formatTimeAgo}
+            />
+          ) : (
+            <CompareView
+              projects={projects}
+              initialLeftId={compareSelection[0]}
+              initialRightId={compareSelection[1]}
+              onClose={handleCloseCompareView}
+            />
+          )}
+        </div>
       )}
       {activeTab === "activity" && (
-        <ActivityTab events={events} onSelectProject={onSelectProject} formatTimeAgo={formatTimeAgo} />
+        <div role="tabpanel" id="tabpanel-activity" aria-labelledby="tab-activity">
+          <ActivityTab events={events} onSelectProject={onSelectProject} formatTimeAgo={formatTimeAgo} />
+        </div>
       )}
       {activeTab === "metrics" && (
-        <MetricsDashboard />
+        <div role="tabpanel" id="tabpanel-metrics" aria-labelledby="tab-metrics">
+          <MetricsDashboard />
+        </div>
       )}
 
       <AlertDialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
@@ -473,6 +525,19 @@ export function AgentControlCenter({
         onOpenChange={setRefactorDialogOpen}
         projects={projects}
       />
+
+      <AlertDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear completed jobs?</AlertDialogTitle>
+            <AlertDialogDescription>This will remove all completed, failed, and stopped jobs from the list. This action cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => clearCompletedMutation.mutate()} data-testid="button-confirm-clear">Clear All</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -8,6 +9,7 @@ import {
   FileCode,
   TrendingUp,
   Layers,
+  Lightbulb,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +60,29 @@ function formatModelName(model: string): string {
   const name = parts[parts.length - 1];
   if (name.length > 30) return name.slice(0, 27) + "...";
   return name;
+}
+
+function generateInsights(metrics: MetricsData): string[] {
+  const insights: string[] = [];
+  if (metrics.summary.successRate >= 90) {
+    insights.push("High success rate — your prompts are working well with the current models.");
+  } else if (metrics.summary.successRate < 50 && metrics.summary.totalJobs > 5) {
+    insights.push("Low success rate detected. Consider simplifying prompts or switching models.");
+  }
+  if (metrics.summary.avgCompletionTimeMs > 120000) {
+    insights.push("Average build time exceeds 2 minutes. Consider using lighter models for simple tasks.");
+  }
+  const modelCount = Object.keys(metrics.modelUsage).length;
+  if (modelCount === 1 && metrics.summary.totalJobs > 10) {
+    insights.push("Only one model used — try different models to find the best fit for each task type.");
+  }
+  if (metrics.complexityDistribution.high > metrics.complexityDistribution.low) {
+    insights.push("Most tasks are high complexity. Breaking prompts into smaller steps may improve results.");
+  }
+  if (metrics.summary.totalJobs === 0) {
+    insights.push("No agent runs yet. Launch an agent from the Agents tab to see metrics here.");
+  }
+  return insights;
 }
 
 function SummaryCards({ summary }: { summary: MetricsData["summary"] }) {
@@ -246,6 +271,29 @@ function HourlyThroughputChart({ throughput }: { throughput: MetricsData["recent
   );
 }
 
+function InsightsPanel({ metrics }: { metrics: MetricsData }) {
+  const insights = useMemo(() => generateInsights(metrics), [metrics]);
+
+  if (insights.length === 0) return null;
+
+  return (
+    <Card className="p-4 mt-4" data-testid="metrics-insights">
+      <div className="flex items-center gap-2 mb-2">
+        <Lightbulb className="h-4 w-4 text-muted-foreground" />
+        <h3 className="font-medium text-sm text-foreground">Insights</h3>
+      </div>
+      <ul className="space-y-1.5">
+        {insights.map((insight, i) => (
+          <li key={i} className="text-sm text-muted-foreground flex items-start gap-2" data-testid={`text-insight-${i}`}>
+            <span className="text-muted-foreground mt-1 shrink-0">{'•'}</span>
+            <span>{insight}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function MetricsLoading() {
   return (
     <div className="space-y-4" data-testid="metrics-loading">
@@ -314,6 +362,8 @@ export function MetricsDashboard() {
       </div>
 
       <HourlyThroughputChart throughput={metrics.recent.hourlyThroughput} />
+
+      <InsightsPanel metrics={metrics} />
     </div>
   );
 }

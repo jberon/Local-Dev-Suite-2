@@ -22,6 +22,7 @@ import intelligenceV2Routes from "./routes/intelligence-v2";
 import gitPublishingRoutes from "./routes/git-publishing";
 import agentQueueRoutes from "./routes/agent-queue";
 import { apiRateLimiter } from "./middleware/rate-limit";
+import { correlationIdMiddleware } from "./lib/correlation-id";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -75,7 +76,7 @@ export async function registerRoutes(
 
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
-  app.use("/api/agent-queue", apiRateLimiter, agentQueueRoutes);
+  app.use("/api/agent-queue", correlationIdMiddleware, apiRateLimiter, agentQueueRoutes);
 
   return httpServer;
 }

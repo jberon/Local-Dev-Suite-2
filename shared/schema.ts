@@ -1576,6 +1576,51 @@ export const performanceOutcomes = pgTable("performance_outcomes", {
   timestamp: bigint("timestamp", { mode: "number" }).notNull(),
 });
 
+export const agentFeedback = pgTable("agent_feedback", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  jobId: varchar("job_id", { length: 64 }).notNull(),
+  projectId: varchar("project_id", { length: 64 }).notNull(),
+  rating: varchar("rating", { length: 20 }).notNull(),
+  comment: text("comment"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export const agentCosts = pgTable("agent_costs", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  jobId: varchar("job_id", { length: 64 }).notNull(),
+  model: varchar("model", { length: 255 }).notNull(),
+  provider: varchar("provider", { length: 100 }).notNull(),
+  inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+  outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+  estimatedCostUsd: text("estimated_cost_usd").notNull().default("0"),
+  timestamp: bigint("timestamp", { mode: "number" }).notNull(),
+});
+
+export const deadLetterEntries = pgTable("dead_letter_entries", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  jobId: varchar("job_id", { length: 64 }).notNull(),
+  projectId: varchar("project_id", { length: 64 }).notNull(),
+  projectName: text("project_name").notNull().default(""),
+  prompt: text("prompt").notNull().default(""),
+  failureReason: text("failure_reason").notNull(),
+  exhaustedAt: bigint("exhausted_at", { mode: "number" }).notNull(),
+  retryCount: bigint("retry_count", { mode: "number" }).notNull().default(0),
+  jobData: jsonb("job_data"),
+});
+
+export const webhookDeliveries = pgTable("webhook_deliveries", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  jobId: varchar("job_id", { length: 64 }).notNull(),
+  url: text("url").notNull(),
+  payload: jsonb("payload").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+  maxAttempts: bigint("max_attempts", { mode: "number" }).notNull().default(3),
+  lastAttemptAt: bigint("last_attempt_at", { mode: "number" }),
+  lastError: text("last_error"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
 export const users = {} as any;
 export type InsertUser = { username: string; password: string };
 export type User = { id: string; username: string; password: string };

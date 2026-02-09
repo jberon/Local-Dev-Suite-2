@@ -117,12 +117,12 @@ app.use((req, res, next) => {
   });
 
   const shutdown = async (signal: string) => {
-    console.log(`\n[${signal}] Graceful shutdown initiated...`);
+    logger.info(`[${signal}] Graceful shutdown initiated...`);
     try {
       await parallelAgentQueue.gracefulShutdown();
-      console.log("Agent state saved. Shutting down.");
+      logger.info("Agent state saved. Shutting down.");
     } catch (err) {
-      console.error("Error during graceful shutdown:", err);
+      logger.error("Error during graceful shutdown:", {}, err instanceof Error ? err : new Error(String(err)));
     }
     process.exit(0);
   };

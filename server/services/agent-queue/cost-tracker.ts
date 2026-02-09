@@ -1,6 +1,9 @@
 import logger from "../../lib/logger";
+import { db } from "../../db";
+import { agentCosts as costsTable } from "@shared/schema";
 
 interface CostEntry {
+  id: string;
   jobId: string;
   model: string;
   provider: string;
@@ -21,8 +24,34 @@ const COST_PER_1K_TOKENS: Record<string, { input: number; output: number }> = {
 
 export class CostTracker {
   private entries: CostEntry[] = [];
+  private loaded = false;
 
-  record(jobId: string, model: string, provider: string, tokensUsed: number): CostEntry {
+  private async ensureLoaded(): Promise<void> {
+    if (this.loaded) return;
+    try {
+      if (!db) { this.loaded = true; return; }
+      const rows = await db.select().from(costsTable);
+      this.entries = rows.map(r => ({
+        id: r.id,
+        jobId: r.jobId,
+        model: r.model,
+        provider: r.provider,
+        inputTokens: r.inputTokens,
+        outputTokens: r.outputTokens,
+        estimatedCostUsd: parseFloat(r.estimatedCostUsd),
+        timestamp: r.timestamp,
+      }));
+      this.loaded = true;
+      logger.info("Cost entries loaded from database", { count: this.entries.length });
+    } catch (err) {
+      this.loaded = true;
+      logger.warn("Failed to load cost entries from database, will use in-memory only", { error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  async record(jobId: string, model: string, provider: string, tokensUsed: number): Promise<CostEntry> {
+    await this.ensureLoaded();
+
     const inputTokens = Math.ceil(tokensUsed * 0.3);
     const outputTokens = tokensUsed - inputTokens;
 
@@ -35,6 +64,7 @@ export class CostTracker {
     );
 
     const entry: CostEntry = {
+      id: `cost_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       jobId,
       model,
       provider,
@@ -45,24 +75,44 @@ export class CostTracker {
     };
 
     this.entries.push(entry);
-    if (this.entries.length > 500) {
-      this.entries = this.entries.slice(-500);
+    if (this.entries.length > 1000) {
+      this.entries = this.entries.slice(-1000);
     }
 
+    this.persistEntry(entry);
     return entry;
   }
 
-  getForJob(jobId: string): CostEntry | undefined {
+  private persistEntry(entry: CostEntry): void {
+    if (!db) return;
+    db.insert(costsTable).values({
+      id: entry.id,
+      jobId: entry.jobId,
+      model: entry.model,
+      provider: entry.provider,
+      inputTokens: entry.inputTokens,
+      outputTokens: entry.outputTokens,
+      estimatedCostUsd: String(entry.estimatedCostUsd),
+      timestamp: entry.timestamp,
+    }).catch(err =>
+      logger.warn("Failed to persist cost entry", { error: err instanceof Error ? err.message : String(err) })
+    );
+  }
+
+  async getForJob(jobId: string): Promise<CostEntry | undefined> {
+    await this.ensureLoaded();
     return this.entries.find(e => e.jobId === jobId);
   }
 
-  getTotalCost(): number {
+  async getTotalCost(): Promise<number> {
+    await this.ensureLoaded();
     return Math.round(this.entries.reduce((sum, e) => sum + e.estimatedCostUsd, 0) * 10000) / 10000;
   }
 
-  getSummary(): { totalJobs: number; totalCostUsd: number; localJobs: number; cloudJobs: number; costByModel: Record<string, number> } {
+  async getSummary(): Promise<{ totalJobs: number; totalCostUsd: number; localJobs: number; cloudJobs: number; costByModel: Record<string, number> }> {
+    await this.ensureLoaded();
     const totalJobs = this.entries.length;
-    const totalCostUsd = this.getTotalCost();
+    const totalCostUsd = await this.getTotalCost();
     const localJobs = this.entries.filter(e => e.estimatedCostUsd === 0).length;
     const cloudJobs = totalJobs - localJobs;
 

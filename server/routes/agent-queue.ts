@@ -500,16 +500,16 @@ router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
 }));
 
 router.get("/dead-letter", asyncHandler(async (_req, res) => {
-  res.json(deadLetterQueue.getAll());
+  res.json(await deadLetterQueue.getAll());
 }));
 
 router.post("/dead-letter/:jobId/retry", asyncHandler(async (req, res) => {
-  const { jobId } = req.params;
-  const entry = deadLetterQueue.getEntry(jobId);
+  const jobId = String(req.params.jobId);
+  const entry = await deadLetterQueue.getEntry(jobId);
   if (!entry) {
     return res.status(404).json({ error: "Job not found in dead letter queue" });
   }
-  deadLetterQueue.remove(jobId);
+  await deadLetterQueue.remove(jobId);
   try {
     const job = parallelAgentQueue.enqueue(
       entry.job.projectId,
@@ -523,7 +523,7 @@ router.post("/dead-letter/:jobId/retry", asyncHandler(async (req, res) => {
 }));
 
 router.delete("/dead-letter/:jobId", asyncHandler(async (req, res) => {
-  const removed = deadLetterQueue.remove(String(req.params.jobId));
+  const removed = await deadLetterQueue.remove(String(req.params.jobId));
   if (!removed) return res.status(404).json({ error: "Job not found in dead letter queue" });
   res.json({ success: true });
 }));
@@ -626,29 +626,29 @@ router.post("/feedback", asyncHandler(async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   const { feedbackService } = await import("../services/agent-queue/feedback-service");
-  const entry = feedbackService.submit(parsed.data.jobId, parsed.data.projectId, parsed.data.rating, parsed.data.comment);
+  const entry = await feedbackService.submit(parsed.data.jobId, parsed.data.projectId, parsed.data.rating, parsed.data.comment);
   res.json(entry);
-}));
-
-router.get("/feedback/:jobId", asyncHandler(async (req, res) => {
-  const { feedbackService } = await import("../services/agent-queue/feedback-service");
-  const entry = feedbackService.getForJob(String(req.params.jobId));
-  res.json(entry || null);
 }));
 
 router.get("/feedback/stats", asyncHandler(async (_req, res) => {
   const { feedbackService } = await import("../services/agent-queue/feedback-service");
-  res.json(feedbackService.getStats());
+  res.json(await feedbackService.getStats());
+}));
+
+router.get("/feedback/:jobId", asyncHandler(async (req, res) => {
+  const { feedbackService } = await import("../services/agent-queue/feedback-service");
+  const entry = await feedbackService.getForJob(String(req.params.jobId));
+  res.json(entry || null);
 }));
 
 router.get("/costs", asyncHandler(async (_req, res) => {
   const { costTracker } = await import("../services/agent-queue/cost-tracker");
-  res.json(costTracker.getSummary());
+  res.json(await costTracker.getSummary());
 }));
 
 router.get("/costs/:jobId", asyncHandler(async (req, res) => {
   const { costTracker } = await import("../services/agent-queue/cost-tracker");
-  const entry = costTracker.getForJob(String(req.params.jobId));
+  const entry = await costTracker.getForJob(String(req.params.jobId));
   res.json(entry || null);
 }));
 
@@ -682,7 +682,7 @@ router.post("/suggest-templates", asyncHandler(async (req, res) => {
 
 router.get("/privacy-stats", asyncHandler(async (_req, res) => {
   const { costTracker } = await import("../services/agent-queue/cost-tracker");
-  const costSummary = costTracker.getSummary();
+  const costSummary = await costTracker.getSummary();
 
   const allJobs = parallelAgentQueue.getAllJobs();
   const localModels = allJobs.filter(j => j.model && (j.model.includes("local") || j.model.includes("lmstudio")));
@@ -703,23 +703,23 @@ router.get("/privacy-stats", asyncHandler(async (_req, res) => {
     },
     privacy: {
       dataStaysLocal: localModels.length > 0,
-      cloudProvidersUsed: [...new Set(cloudModels.map(j => j.model || "unknown"))],
+      cloudProvidersUsed: Array.from(new Set(cloudModels.map(j => j.model || "unknown"))),
     },
   });
 }));
 
 router.get("/dead-letter-queue", asyncHandler(async (_req, res) => {
   res.json({
-    entries: deadLetterQueue.getAll(),
-    count: deadLetterQueue.size(),
+    entries: await deadLetterQueue.getAll(),
+    count: await deadLetterQueue.size(),
   });
 }));
 
 router.post("/dead-letter-queue/:id/retry", asyncHandler(async (req, res) => {
-  const entry = deadLetterQueue.getEntry(String(req.params.id));
+  const entry = await deadLetterQueue.getEntry(String(req.params.id));
   if (!entry) return res.status(404).json({ error: "Entry not found" });
 
-  const removed = deadLetterQueue.remove(String(req.params.id));
+  const removed = await deadLetterQueue.remove(String(req.params.id));
   if (removed) {
     try {
       const result = parallelAgentQueue.enqueue(

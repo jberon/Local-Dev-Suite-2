@@ -15,7 +15,7 @@ import { liveSyntaxValidatorService } from "./live-syntax-validator.service";
 import { codeStyleEnforcerService } from "./code-style-enforcer.service";
 import { errorLearningService } from "./error-learning.service";
 import { contextBudgetService } from "./context-budget.service";
-import { closedLoopAutoFixService, type FixResult, type FixConfig, type FixStatistics } from "./closed-loop-autofix.service";
+import { closedLoopAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./closed-loop-autofix.service";
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
 
 export interface V2Config {
@@ -710,7 +710,7 @@ class V2OrchestratorService extends BaseService {
     filePath?: string,
     modelUsed?: string,
     fixConfig?: Partial<FixConfig>
-  ): FixResult {
+  ): StaticFixResult {
     if (!this.config.closedLoopAutoFix) {
       return {
         originalCode: code,
@@ -745,7 +745,7 @@ class V2OrchestratorService extends BaseService {
     files: Array<{ path: string; content: string }>,
     modelUsed?: string,
     fixConfig?: Partial<FixConfig>
-  ): Array<{ path: string; result: FixResult }> {
+  ): Array<{ path: string; result: StaticFixResult }> {
     return files.map(file => ({
       path: file.path,
       result: this.postGenerationValidateAndFix(file.content, file.path, modelUsed, fixConfig),

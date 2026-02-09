@@ -1,7 +1,8 @@
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { circuitBreakerRegistry, type CircuitState } from "../lib/circuit-breaker";
 
-export type CircuitState = "closed" | "open" | "half-open";
+export type { CircuitState } from "../lib/circuit-breaker";
 
 interface CircuitBreakerConfig {
   failureThreshold: number;
@@ -16,26 +17,9 @@ interface RetryConfig {
   jitterFactor: number;
 }
 
-interface CircuitBreakerState {
-  state: CircuitState;
-  failures: number;
-  successes: number;
-  lastFailure: number | null;
-  lastStateChange: number;
-}
-
 export class ResilienceService extends BaseService {
   private static instance: ResilienceService;
   
-  private circuitBreakers: ManagedMap<string, CircuitBreakerState>;
-  private readonly maxCircuitBreakers = 200;
-  private readonly circuitBreakerTTLMs = 10 * 60 * 1000;
-  private cleanupTimer: ReturnType<typeof setInterval> | null = null;
-  private defaultCircuitConfig: CircuitBreakerConfig = {
-    failureThreshold: 3,
-    recoveryTimeout: 30000,
-    successThreshold: 2,
-  };
   private defaultRetryConfig: RetryConfig = {
     maxRetries: 3,
     baseDelayMs: 1000,
@@ -45,31 +29,7 @@ export class ResilienceService extends BaseService {
 
   private constructor() {
     super("ResilienceService");
-    this.circuitBreakers = this.createManagedMap<string, CircuitBreakerState>({ maxSize: 200, strategy: "lru" });
     this.bulkheads = this.createManagedMap<string, { active: number; queued: number; waiters: Array<() => void>; lastUsed: number }>({ maxSize: 100, strategy: "lru" });
-    this.cleanupTimer = setInterval(() => this.evictStaleCircuitBreakers(), 60000);
-  }
-
-  private evictStaleCircuitBreakers(): void {
-    const now = Date.now();
-    for (const [key, cb] of this.circuitBreakers.entries()) {
-      if (cb.state === "closed" && now - cb.lastStateChange > this.circuitBreakerTTLMs) {
-        this.circuitBreakers.delete(key);
-      }
-    }
-    if (this.circuitBreakers.size > this.maxCircuitBreakers) {
-      const entries = this.circuitBreakers.entries()
-        .sort((a, b) => a[1].lastStateChange - b[1].lastStateChange);
-      const toRemove = entries.slice(0, entries.length - this.maxCircuitBreakers);
-      for (const [key] of toRemove) {
-        this.circuitBreakers.delete(key);
-      }
-    }
-    for (const [key, bh] of this.bulkheads.entries()) {
-      if (bh.active === 0 && bh.queued === 0 && bh.waiters.length === 0 && now - bh.lastUsed > this.circuitBreakerTTLMs) {
-        this.bulkheads.delete(key);
-      }
-    }
   }
 
   static getInstance(): ResilienceService {
@@ -79,89 +39,24 @@ export class ResilienceService extends BaseService {
     return ResilienceService.instance;
   }
 
-  private getCircuitBreaker(key: string): CircuitBreakerState {
-    if (!this.circuitBreakers.has(key)) {
-      this.circuitBreakers.set(key, {
-        state: "closed",
-        failures: 0,
-        successes: 0,
-        lastFailure: null,
-        lastStateChange: Date.now(),
-      });
-    }
-    return this.circuitBreakers.get(key)!;
+  canExecute(key: string, _config?: Partial<CircuitBreakerConfig>): boolean {
+    return circuitBreakerRegistry.canExecute(key);
   }
 
-  canExecute(key: string, config?: Partial<CircuitBreakerConfig>): boolean {
-    const cb = this.getCircuitBreaker(key);
-    const cfg = { ...this.defaultCircuitConfig, ...config };
-
-    if (cb.state === "closed") {
-      return true;
-    }
-
-    if (cb.state === "open") {
-      if (Date.now() - cb.lastStateChange >= cfg.recoveryTimeout) {
-        cb.state = "half-open";
-        cb.lastStateChange = Date.now();
-        cb.successes = 0;
-        this.log("Circuit breaker transitioning to half-open", { key });
-        return true;
-      }
-      return false;
-    }
-
-    return true;
+  recordSuccess(key: string, _config?: Partial<CircuitBreakerConfig>): void {
+    circuitBreakerRegistry.recordSuccess(key);
   }
 
-  recordSuccess(key: string, config?: Partial<CircuitBreakerConfig>): void {
-    const cb = this.getCircuitBreaker(key);
-    const cfg = { ...this.defaultCircuitConfig, ...config };
-
-    if (cb.state === "half-open") {
-      cb.successes++;
-      if (cb.successes >= cfg.successThreshold) {
-        cb.state = "closed";
-        cb.failures = 0;
-        cb.successes = 0;
-        cb.lastStateChange = Date.now();
-        this.log("Circuit breaker closed after recovery", { key });
-      }
-    } else {
-      cb.failures = 0;
-    }
-  }
-
-  recordFailure(key: string, error: Error, config?: Partial<CircuitBreakerConfig>): void {
-    const cb = this.getCircuitBreaker(key);
-    const cfg = { ...this.defaultCircuitConfig, ...config };
-
-    cb.failures++;
-    cb.lastFailure = Date.now();
-
-    if (cb.state === "half-open") {
-      cb.state = "open";
-      cb.lastStateChange = Date.now();
-      this.logWarn("Circuit breaker reopened after half-open failure", { key, error: error.message });
-    } else if (cb.state === "closed" && cb.failures >= cfg.failureThreshold) {
-      cb.state = "open";
-      cb.lastStateChange = Date.now();
-      this.logWarn("Circuit breaker opened due to failures", { key, failures: cb.failures });
-    }
+  recordFailure(key: string, _error: Error, _config?: Partial<CircuitBreakerConfig>): void {
+    circuitBreakerRegistry.recordFailure(key);
   }
 
   getCircuitState(key: string): CircuitState {
-    return this.getCircuitBreaker(key).state;
+    return circuitBreakerRegistry.getCircuitState(key);
   }
 
   resetCircuit(key: string): void {
-    this.circuitBreakers.set(key, {
-      state: "closed",
-      failures: 0,
-      successes: 0,
-      lastFailure: null,
-      lastStateChange: Date.now(),
-    });
+    circuitBreakerRegistry.resetCircuit(key);
     this.log("Circuit breaker reset", { key });
   }
 
@@ -345,13 +240,10 @@ export class ResilienceService extends BaseService {
   }
 
   getStats(): {
-    circuitBreakers: Record<string, CircuitBreakerState>;
+    circuitBreakers: Record<string, { state: CircuitState; failures: number; successes: number; lastFailure: number | null; lastStateChange: number }>;
     bulkheads: Record<string, { active: number; queued: number }>;
   } {
-    const circuits: Record<string, CircuitBreakerState> = {};
-    this.circuitBreakers.forEach((value, key) => {
-      circuits[key] = { ...value };
-    });
+    const circuits = circuitBreakerRegistry.getStats();
 
     const bulkheads: Record<string, { active: number; queued: number }> = {};
     this.bulkheads.forEach((value, key) => {
@@ -362,11 +254,6 @@ export class ResilienceService extends BaseService {
   }
 
   destroy(): void {
-    if (this.cleanupTimer) {
-      clearInterval(this.cleanupTimer);
-      this.cleanupTimer = null;
-    }
-    this.circuitBreakers.clear();
     this.bulkheads.clear();
     this.log("ResilienceService destroyed");
   }

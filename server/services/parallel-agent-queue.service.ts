@@ -237,7 +237,7 @@ class ParallelAgentQueueService {
     }
 
     if (tokensUsed > 0 && job.model) {
-      costTracker.record(job.id, job.model, "auto", tokensUsed);
+      costTracker.record(job.id, job.model, "auto", tokensUsed).catch(err => logger.warn("Cost tracking failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
     }
 
     if (job.slotId) {
@@ -277,7 +277,7 @@ class ParallelAgentQueueService {
     }
 
     if (job.retryCount >= job.maxRetries) {
-      deadLetterQueue.add(job, error);
+      deadLetterQueue.add(job, error).catch(err => logger.warn("DLQ persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
     }
 
     this.emit("job:update", job);

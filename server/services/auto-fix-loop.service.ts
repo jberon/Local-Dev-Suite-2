@@ -6,6 +6,11 @@ import { localModelOptimizerService } from "./local-model-optimizer.service";
 import * as fs from "fs/promises";
 import * as path from "path";
 
+/**
+ * Runtime Error Auto-Fix Service — Catches and fixes runtime errors by running
+ * code, detecting failures, and iterating with LLM-generated patches.
+ */
+
 export interface RuntimeErrorContext {
   errors: RuntimeError[];
   recentLogs: string[];

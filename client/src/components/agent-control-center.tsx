@@ -173,7 +173,10 @@ export function AgentControlCenter({
     let evtSource: EventSource | null = null;
     let reconnectDelay = 1000;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
     let closed = false;
+    let disconnectedAt: number | null = null;
+
     const handleMessage = (e: MessageEvent) => {
       try {
         const msg = JSON.parse(e.data);
@@ -202,15 +205,61 @@ export function AgentControlCenter({
         }
       } catch {}
     };
+
+    const fetchStateSnapshot = async () => {
+      try {
+        const [jobsRes, statsRes, resourcesRes, eventsRes] = await Promise.all([
+          fetch("/api/agent-queue/jobs"),
+          fetch("/api/agent-queue/stats"),
+          fetch("/api/agent-queue/resources"),
+          fetch("/api/agent-queue/events?limit=50"),
+        ]);
+        if (jobsRes.ok) queryClient.setQueryData(["/api/agent-queue/jobs"], await jobsRes.json());
+        if (statsRes.ok) queryClient.setQueryData(["/api/agent-queue/stats"], await statsRes.json());
+        if (resourcesRes.ok) queryClient.setQueryData(["/api/agent-queue/resources"], await resourcesRes.json());
+        if (eventsRes.ok) queryClient.setQueryData(["/api/agent-queue/events"], await eventsRes.json());
+      } catch {}
+    };
+
+    const startPollingFallback = () => {
+      if (pollTimer) return;
+      pollTimer = setInterval(fetchStateSnapshot, 5000);
+    };
+
+    const stopPollingFallback = () => {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    };
+
     const connect = () => {
       if (closed) return;
       evtSource = new EventSource("/api/agent-queue/stream");
-      evtSource.onopen = () => { setSseConnected(true); reconnectDelay = 1000; };
+      evtSource.onopen = () => {
+        setSseConnected(true);
+        reconnectDelay = 1000;
+        stopPollingFallback();
+        if (disconnectedAt && Date.now() - disconnectedAt > 5000) {
+          fetchStateSnapshot();
+        }
+        disconnectedAt = null;
+      };
       evtSource.onmessage = handleMessage;
-      evtSource.onerror = () => { setSseConnected(false); evtSource?.close(); evtSource = null; if (!closed) { reconnectTimer = setTimeout(connect, reconnectDelay); reconnectDelay = Math.min(reconnectDelay * 2, 30000); } };
+      evtSource.onerror = () => {
+        setSseConnected(false);
+        evtSource?.close();
+        evtSource = null;
+        if (!disconnectedAt) disconnectedAt = Date.now();
+        if (disconnectedAt && Date.now() - disconnectedAt > 10000) {
+          startPollingFallback();
+        }
+        if (!closed) {
+          reconnectTimer = setTimeout(connect, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+        }
+      };
     };
+
     connect();
-    return () => { closed = true; if (reconnectTimer) clearTimeout(reconnectTimer); evtSource?.close(); };
+    return () => { closed = true; stopPollingFallback(); if (reconnectTimer) clearTimeout(reconnectTimer); evtSource?.close(); };
   }, []);
 
   useEffect(() => { if ("Notification" in window && Notification.permission === "granted") setNotificationsEnabled(true); }, []);

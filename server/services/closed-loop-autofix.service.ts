@@ -3,7 +3,12 @@ import { errorLearningService } from "./error-learning.service";
 import { liveSyntaxValidatorService } from "./live-syntax-validator.service";
 import { codeStyleEnforcerService } from "./code-style-enforcer.service";
 
-export interface FixAttempt {
+/**
+ * Static Analysis Auto-Fix Service — Fixes syntax errors, style violations,
+ * and code quality issues detected by static analysis tools without running the code.
+ */
+
+export interface StaticFixAttempt {
   attemptNumber: number;
   errors: Array<{ line: number; message: string; severity: string }>;
   fixPrompt: string;
@@ -13,12 +18,12 @@ export interface FixAttempt {
   strategy: FixStrategy;
 }
 
-export interface FixResult {
+export interface StaticFixResult {
   originalCode: string;
   finalCode: string;
   wasFixed: boolean;
   totalAttempts: number;
-  attempts: FixAttempt[];
+  attempts: StaticFixAttempt[];
   errorsFound: number;
   errorsFixed: number;
   warningsFound: number;
@@ -27,11 +32,11 @@ export interface FixResult {
   durationMs: number;
 }
 
-export interface FixSession {
+export interface StaticFixSession {
   id: string;
   startedAt: Date;
   completedAt?: Date;
-  result: FixResult;
+  result: StaticFixResult;
   config: FixConfig;
 }
 
@@ -88,7 +93,7 @@ class ClosedLoopAutoFixService extends BaseService {
   private static instance: ClosedLoopAutoFixService;
   private defaultConfig: FixConfig;
   private fixHistory: FixHistoryEntry[];
-  private activeSessions: ManagedMap<string, FixSession>;
+  private activeSessions: ManagedMap<string, StaticFixSession>;
   private maxHistorySize = 1000;
   private categoryFixTracking: ManagedMap<string, { found: number; fixed: number }>;
 
@@ -108,7 +113,7 @@ class ClosedLoopAutoFixService extends BaseService {
       ],
     };
     this.fixHistory = [];
-    this.activeSessions = this.createManagedMap<string, FixSession>({ maxSize: 500, strategy: "lru" });
+    this.activeSessions = this.createManagedMap<string, StaticFixSession>({ maxSize: 500, strategy: "lru" });
     this.categoryFixTracking = this.createManagedMap<string, { found: number; fixed: number }>({ maxSize: 200, strategy: "lru" });
   }
 
@@ -216,11 +221,11 @@ class ClosedLoopAutoFixService extends BaseService {
     filePath?: string,
     modelUsed?: string,
     config?: Partial<FixConfig>
-  ): FixResult {
+  ): StaticFixResult {
     const startTime = Date.now();
     const cfg = { ...this.defaultConfig, ...config };
     const sessionId = `fix_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-    const attempts: FixAttempt[] = [];
+    const attempts: StaticFixAttempt[] = [];
     let currentCode = code;
     let totalErrorsFound = 0;
     let totalWarningsFound = 0;
@@ -230,7 +235,7 @@ class ClosedLoopAutoFixService extends BaseService {
     totalWarningsFound = initialValidation.warnings.length;
 
     if (initialValidation.isValid && !cfg.autoFormat) {
-      const result: FixResult = {
+      const result: StaticFixResult = {
         originalCode: code,
         finalCode: currentCode,
         wasFixed: false,
@@ -267,7 +272,7 @@ class ClosedLoopAutoFixService extends BaseService {
 
       const fixedCode = this.applyLocalFix(currentCode, errors, strategy);
 
-      const fixAttempt: FixAttempt = {
+      const fixAttempt: StaticFixAttempt = {
         attemptNumber: attempt + 1,
         errors,
         fixPrompt,
@@ -326,7 +331,7 @@ class ClosedLoopAutoFixService extends BaseService {
     const finalValidation = liveSyntaxValidatorService.validateStreaming(currentCode);
     const errorsFixed = totalErrorsFound - finalValidation.errors.length;
 
-    const result: FixResult = {
+    const result: StaticFixResult = {
       originalCode: code,
       finalCode: currentCode,
       wasFixed: currentCode !== code,
@@ -622,7 +627,7 @@ class ClosedLoopAutoFixService extends BaseService {
     return null;
   }
 
-  private recordSession(sessionId: string, result: FixResult, config: FixConfig): void {
+  private recordSession(sessionId: string, result: StaticFixResult, config: FixConfig): void {
     const strategies = result.attempts.map(a => a.strategy);
     const errorCategories = this.extractErrorCategories(result);
 
@@ -645,7 +650,7 @@ class ClosedLoopAutoFixService extends BaseService {
       this.fixHistory.shift();
     }
 
-    const session: FixSession = {
+    const session: StaticFixSession = {
       id: sessionId,
       startedAt: new Date(Date.now() - result.durationMs),
       completedAt: new Date(),
@@ -660,7 +665,7 @@ class ClosedLoopAutoFixService extends BaseService {
     }
   }
 
-  private extractErrorCategories(result: FixResult): string[] {
+  private extractErrorCategories(result: StaticFixResult): string[] {
     const categories: string[] = [];
     for (const attempt of result.attempts) {
       for (const error of attempt.errors) {

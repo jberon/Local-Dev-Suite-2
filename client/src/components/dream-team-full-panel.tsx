@@ -205,6 +205,7 @@ export const DreamTeamFullPanel = memo(function DreamTeamFullPanel({
                 (disc.id === viewedDiscussion?.id) && "bg-primary/5"
               )}
               data-testid={`history-item-${disc.id}`}
+              aria-label={`View discussion: ${disc.topic || disc.id}`}
             >
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium truncate">{disc.topic}</p>

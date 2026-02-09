@@ -140,6 +140,7 @@ export function DesignKeywordPicker({ selectedKeywords, onKeywordsChange, compac
                     }
                   `}
                   data-testid={`keyword-tag-${kw.id}`}
+                  aria-label={`${isSelected ? "Deselect" : "Select"} ${kw.name} style`}
                 >
                   {isSelected && <Check className="w-3 h-3" />}
                   {kw.name}
@@ -175,6 +176,7 @@ export function DesignKeywordPicker({ selectedKeywords, onKeywordsChange, compac
               key={kw.id}
               type="button"
               onClick={() => toggleKeyword(kw.id)}
+              aria-label={`${isSelected ? "Deselect" : "Select"} ${kw.name} design style`}
               className={`
                 group relative flex flex-col gap-1 p-2 text-left transition-all
                 rounded-md border

@@ -214,6 +214,7 @@ export function PlanReviewPanel({
                         <button
                           onClick={() => toggleStep(step.id)}
                           className="w-full flex items-center gap-3 p-3 text-left hover-elevate"
+                          aria-label={`Toggle step ${i + 1}: ${step.title}`}
                         >
                           <div className="flex items-center justify-center w-6 h-6 rounded-full bg-muted text-xs font-medium">
                             {i + 1}

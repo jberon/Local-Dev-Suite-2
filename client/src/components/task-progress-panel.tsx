@@ -57,6 +57,7 @@ export function TaskProgressPanel({
             className="flex items-center gap-2 hover-elevate rounded-md px-1 -mx-1"
             onClick={() => setIsExpanded(!isExpanded)}
             data-testid="button-toggle-tasks"
+            aria-label={isExpanded ? "Collapse task list" : "Expand task list"}
           >
             {isExpanded ? (
               <ChevronUp className="w-4 h-4 text-muted-foreground" />

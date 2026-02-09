@@ -14,6 +14,7 @@ import { metricsCollector } from "../lib/metrics";
 import { serviceRegistry } from "../lib/service-registry";
 import { llmCacheService } from "../services/llm-cache.service";
 import { conversationMemoryService } from "../services/conversation-memory.service";
+import { sseConnectionManager } from "../lib/sse";
 
 const router = Router();
 
@@ -83,6 +84,9 @@ function getCacheSizes(): Record<string, number> {
     caches.conversationMemoryProjects = memStats.projectsTracked;
   } catch { logger.debug("Conversation memory service not initialized"); }
   caches.registeredServices = serviceRegistry.getCount();
+  const sseStats = sseConnectionManager.getStats();
+  caches.sseConnections = sseStats.active;
+  caches.sseMaxConnections = sseStats.max;
   return caches;
 }
 

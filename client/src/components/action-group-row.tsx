@@ -98,6 +98,7 @@ export function ActionGroupRow({ actions, className, ...props }: ActionGroupRowP
         onClick={() => setIsExpanded(!isExpanded)}
         className="flex items-center gap-2 py-1.5 px-2 rounded-md hover-elevate transition-colors w-full text-left group"
         data-testid="button-expand-actions"
+        aria-label={isExpanded ? "Collapse actions" : "Expand actions"}
       >
         <div className="flex items-center gap-0.5" data-testid="action-icons-row">
           {visibleActions.map((action, index) => {

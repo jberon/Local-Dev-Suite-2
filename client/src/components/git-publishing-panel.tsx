@@ -317,6 +317,7 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
                           : "border-border"
                       }`}
                       data-testid={`button-provider-${prov.id}`}
+                      aria-label={`Select ${prov.name} as git provider`}
                     >
                       <ProvIcon className="h-6 w-6 mx-auto mb-2 text-foreground" />
                       <p className="text-sm font-medium text-foreground">{prov.name}</p>
@@ -526,6 +527,7 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
                             : "border-border"
                         }`}
                         data-testid={`button-repo-${repo.name}`}
+                        aria-label={`Select repository ${repo.fullName}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">

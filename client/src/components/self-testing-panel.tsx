@@ -242,6 +242,7 @@ export function SelfTestingPanel({ projectId, code }: SelfTestingPanelProps) {
                           <button
                             className="flex items-center justify-between gap-2 w-full p-2 rounded-md text-left text-xs hover-elevate"
                             data-testid={`button-scenario-${scenario.id}`}
+                            aria-label={`Toggle scenario: ${scenario.name}`}
                           >
                             <div className="flex items-center gap-2 min-w-0">
                               {isExpanded ? (

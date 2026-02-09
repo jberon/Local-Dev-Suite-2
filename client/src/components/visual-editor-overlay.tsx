@@ -469,6 +469,7 @@ function PropertyRow({
           onClick={() => onStartEdit(property, value)}
           className="flex-1 text-left text-[11px] font-mono truncate px-1.5 py-0.5 rounded hover-elevate"
           data-testid={`button-edit-${property}`}
+          aria-label={`Edit ${property}`}
         >
           <span className="flex items-center gap-1.5">
             {isColor && (

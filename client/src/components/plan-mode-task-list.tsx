@@ -110,6 +110,7 @@ export function PlanModeTaskList({
               onClick={() => setShowArchitecture(!showArchitecture)}
               className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
               data-testid="button-toggle-architecture"
+              aria-label={showArchitecture ? "Hide architecture overview" : "Show architecture overview"}
             >
               {showArchitecture ? (
                 <ChevronUp className="w-3 h-3" />

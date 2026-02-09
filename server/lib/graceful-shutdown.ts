@@ -3,6 +3,7 @@ import { getErrorMessage } from "./errors";
 import { serviceRegistry } from "./service-registry";
 import { llmConnectionPool } from "./llm-connection-pool";
 import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
+import { sseConnectionManager } from "./sse";
 import { TIMING } from "./constants";
 
 let isShuttingDown = false;
@@ -42,6 +43,9 @@ export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
         logger.error("[shutdown] beforeShutdown hook failed", { error: getErrorMessage(e) });
       }
     }
+
+    logger.info("[shutdown] Closing all SSE connections");
+    sseConnectionManager.destroy();
 
     logger.info("[shutdown] Saving agent queue state to database");
     try {

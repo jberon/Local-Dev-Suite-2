@@ -126,7 +126,7 @@ function ChecklistItemRow({ item, checked, onToggle }: {
       onClick={onToggle}
       data-testid={`checklist-item-${item.id}`}
     >
-      <button className="mt-0.5 shrink-0">
+      <button className="mt-0.5 shrink-0" aria-label={`Toggle ${item.label}`}>
         {checked ? (
           <CheckCircle2 className="h-5 w-5 text-green-500" />
         ) : (

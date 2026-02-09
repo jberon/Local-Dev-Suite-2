@@ -44,6 +44,7 @@ export function MobileTabBar({ activeTab, onTabChange, hasCode, isGenerating, ha
                     : "text-muted-foreground"
               )}
               data-testid={`mobile-tab-${tab.id}`}
+              aria-label={`${tab.label} tab`}
             >
               {isActive && (
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 rounded-full bg-primary" />

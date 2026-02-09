@@ -169,6 +169,7 @@ export function DatabasePanel() {
                     selectedTable === table.table_name ? "bg-accent" : ""
                   }`}
                   data-testid={`button-table-${table.table_name}`}
+                  aria-label={`Select table ${table.table_name}`}
                 >
                   <Table2 className="w-4 h-4 text-muted-foreground shrink-0" />
                   <span className="truncate flex-1">{table.table_name}</span>

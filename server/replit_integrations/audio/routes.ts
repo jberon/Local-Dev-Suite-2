@@ -5,6 +5,12 @@ import { openai, speechToText, ensureCompatibleFormat } from "./client";
 import { logger } from "../../lib/logger";
 import { createSSEConnection } from "../../lib/sse";
 
+interface AudioDelta {
+  audio?: { data?: string; transcript?: string; id?: string };
+  content?: string;
+  role?: string;
+}
+
 const audioBodyParser = express.json({ limit: "50mb" });
 
 export function registerAudioRoutes(app: Express): void {
@@ -20,7 +26,7 @@ export function registerAudioRoutes(app: Express): void {
 
   app.get("/api/conversations/:id", async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id));
       const conversation = await chatStorage.getConversation(id);
       if (!conversation) {
         return res.status(404).json({ error: "Conversation not found" });
@@ -46,7 +52,7 @@ export function registerAudioRoutes(app: Express): void {
 
   app.delete("/api/conversations/:id", async (req: Request, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = parseInt(String(req.params.id));
       await chatStorage.deleteConversation(id);
       res.status(204).send();
     } catch (error) {
@@ -57,7 +63,7 @@ export function registerAudioRoutes(app: Express): void {
 
   app.post("/api/conversations/:id/messages", audioBodyParser, async (req: Request, res: Response) => {
     try {
-      const conversationId = parseInt(req.params.id);
+      const conversationId = parseInt(String(req.params.id));
       const { audio, voice = "alloy" } = req.body;
 
       if (!audio) {
@@ -98,7 +104,7 @@ export function registerAudioRoutes(app: Express): void {
 
       for await (const chunk of stream) {
         if (!sse.isConnected()) break;
-        const delta = chunk.choices?.[0]?.delta as any;
+        const delta = chunk.choices?.[0]?.delta as AudioDelta;
         if (!delta) continue;
 
         if (delta?.audio?.transcript) {

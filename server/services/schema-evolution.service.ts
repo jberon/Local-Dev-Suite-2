@@ -4,6 +4,7 @@ import { schemaMigrations, projectFiles } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -49,6 +50,14 @@ export interface SchemaSnapshot {
 }
 
 class SchemaEvolutionService extends BaseService {
+  private static instance: SchemaEvolutionService;
+  static getInstance(): SchemaEvolutionService {
+    if (!SchemaEvolutionService.instance) {
+      SchemaEvolutionService.instance = new SchemaEvolutionService();
+    }
+    return SchemaEvolutionService.instance;
+  }
+
   constructor() {
     super("SchemaEvolutionService");
   }
@@ -561,4 +570,4 @@ class SchemaEvolutionService extends BaseService {
   }
 }
 
-export const schemaEvolutionService = new SchemaEvolutionService();
+export const schemaEvolutionService = lazyService(() => SchemaEvolutionService.getInstance());

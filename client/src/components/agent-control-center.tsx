@@ -1,4 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+
+declare global {
+  interface Window {
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Activity,
@@ -140,7 +146,7 @@ export function AgentControlCenter({
 
   const getAudioContext = useCallback(() => {
     if (!audioCtxRef.current) {
-      audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+      audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext!)();
     }
     if (audioCtxRef.current.state === "suspended") { audioCtxRef.current.resume(); }
     return audioCtxRef.current;

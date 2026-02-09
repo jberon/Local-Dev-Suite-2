@@ -790,7 +790,7 @@ function HomeInner() {
         togglePanel={togglePanel}
         setPanel={setPanel}
         setActiveProjectId={setActiveProjectId}
-        llmConnected={llmConnected}
+        llmConnected={!!llmConnected}
         testModeConnected={testModeConnected}
         health={health}
         checkConnection={checkConnection}
@@ -847,7 +847,7 @@ function HomeInner() {
                 setAgentMode={setAgentMode}
                 currentActions={currentActions}
                 handleIntelligentGenerate={handleIntelligentGenerate}
-                llmConnected={llmConnected}
+                llmConnected={!!llmConnected}
                 queueStatus={queueStatus}
                 discussionHistory={discussionHistory}
                 dreamTeamSettings={dreamTeamSettings}

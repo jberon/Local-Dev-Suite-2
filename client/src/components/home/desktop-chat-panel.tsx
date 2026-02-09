@@ -30,8 +30,8 @@ interface DesktopChatPanelProps {
   checkConnection: () => void;
   isFeatureVisible: (feature: string) => boolean;
   settings: { useDualModels: boolean };
-  orchestratorThinking: string;
-  orchestratorPhase: string;
+  orchestratorThinking: { model: string; content: string } | null;
+  orchestratorPhase: string | null;
   dreamTeamExpanded: boolean;
   setDreamTeamExpanded: (fn: (prev: boolean) => boolean) => void;
   generationPhase: string | null;

@@ -35,6 +35,11 @@ class ParallelAgentQueueService extends BaseService {
   private lastCpuUsage: { idle: number; total: number } | null = null;
   private activeAbortControllers!: ManagedMap<string, AbortController>;
   private draining = false;
+  private noSlotAttempts = new Map<string, { count: number; firstAttemptAt: number }>();
+
+  private static readonly NO_SLOT_MAX_ATTEMPTS = 120;
+  private static readonly NO_SLOT_MAX_WAIT_MS = 7200000; // 2 hours
+  private static readonly RESTORE_MAX_AGE_MS = 14400000; // 4 hours
 
   constructor() {
     super("ParallelAgentQueueService");
@@ -165,6 +170,8 @@ class ParallelAgentQueueService extends BaseService {
       this.activeAbortControllers.delete(jobId);
     }
 
+    this.noSlotAttempts.delete(jobId);
+
     job.status = "cancelled";
     job.completedAt = Date.now();
     job.phase = "Cancelled";
@@ -214,6 +221,8 @@ class ParallelAgentQueueService extends BaseService {
   completeJob(jobId: string, tokensUsed: number = 0): void {
     const job = this.jobs.get(jobId);
     if (!job || job.status !== "running") return;
+
+    this.noSlotAttempts.delete(jobId);
 
     const duration = Date.now() - (job.startedAt || Date.now());
 
@@ -265,6 +274,8 @@ class ParallelAgentQueueService extends BaseService {
     const job = this.jobs.get(jobId);
     if (!job || (job.status !== "running" && job.status !== "queued")) return;
 
+    this.noSlotAttempts.delete(jobId);
+
     job.status = "failed";
     job.completedAt = Date.now();
     job.error = error;
@@ -299,6 +310,8 @@ class ParallelAgentQueueService extends BaseService {
   markJobRunning(jobId: string, slotId: string, model: string): void {
     const job = this.jobs.get(jobId);
     if (!job || job.status !== "queued") return;
+
+    this.noSlotAttempts.delete(jobId);
 
     job.status = "running";
     job.startedAt = Date.now();
@@ -350,7 +363,22 @@ class ParallelAgentQueueService extends BaseService {
       const role: "planner" | "builder" | "reviewer" | "any" = job.preferredModel === "planner" ? "planner" : job.preferredModel === "reviewer" ? "reviewer" : "builder";
       const checkout = await modelPoolManager.checkout(role, undefined, 60000);
       if (!checkout) {
-        logger.warn(`No model slot available for job ${job.id}, will retry`);
+        const tracking = this.noSlotAttempts.get(job.id) || { count: 0, firstAttemptAt: Date.now() };
+        tracking.count++;
+        this.noSlotAttempts.set(job.id, tracking);
+
+        const waitingMs = Date.now() - job.queuedAt;
+        const shouldExpire = waitingMs > ParallelAgentQueueService.NO_SLOT_MAX_WAIT_MS
+          || tracking.count > ParallelAgentQueueService.NO_SLOT_MAX_ATTEMPTS;
+
+        if (shouldExpire) {
+          logger.warn(`Auto-expiring stale job ${job.id} (no-slot attempts: ${tracking.count}, waiting: ${Math.round(waitingMs / 1000)}s)`);
+          this.noSlotAttempts.delete(job.id);
+          this.failJob(job.id, "Auto-expired: no model slot available after extended waiting. Please check your LLM Studio connection and try re-queuing.");
+          deadLetterQueue.add(job, "Auto-expired: no model slot available").catch(err => logger.warn("DLQ persist failed", { jobId: job.id, error: getErrorMessage(err) }));
+        } else {
+          logger.warn(`No model slot available for job ${job.id}, attempt ${tracking.count}, will retry`);
+        }
         return;
       }
 
@@ -611,8 +639,21 @@ class ParallelAgentQueueService extends BaseService {
     const restoredJobs = await this.persistence.restoreJobsFromDb();
     let restored = 0;
 
+    const now = Date.now();
     for (const job of restoredJobs) {
       if (this.jobs.has(job.id)) continue;
+
+      const ageMs = now - job.queuedAt;
+      if (ageMs > ParallelAgentQueueService.RESTORE_MAX_AGE_MS) {
+        logger.warn(`Skipping restoration of stale job ${job.id} for "${job.projectName}" (queued ${Math.round(ageMs / 3600000)}h ago)`);
+        job.status = "failed";
+        job.completedAt = now;
+        job.error = "Auto-expired on restore: job was queued over 4 hours ago.";
+        job.phase = "Failed";
+        this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
+        deadLetterQueue.add(job, "Auto-expired on restore: stale job").catch(err => logger.warn("DLQ persist failed", { jobId: job.id, error: getErrorMessage(err) }));
+        continue;
+      }
 
       this.jobs.set(job.id, job);
       this.eventBus.addEvent(job.projectId, job.projectName, "queued",

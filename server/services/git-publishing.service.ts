@@ -1,6 +1,7 @@
 import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export type GitProvider = "github" | "gitlab" | "bitbucket";
 
@@ -50,6 +51,14 @@ async function apiRequest(url: string, options: RequestInit = {}): Promise<Respo
 }
 
 export class GitPublishingService extends BaseService {
+  private static instance: GitPublishingService;
+  static getInstance(): GitPublishingService {
+    if (!GitPublishingService.instance) {
+      GitPublishingService.instance = new GitPublishingService();
+    }
+    return GitPublishingService.instance;
+  }
+
   private configs!: ManagedMap<string, GitConfig>;
 
   constructor() {
@@ -505,4 +514,4 @@ export class GitPublishingService extends BaseService {
   }
 }
 
-export const gitPublishingService = new GitPublishingService();
+export const gitPublishingService = lazyService(() => GitPublishingService.getInstance());

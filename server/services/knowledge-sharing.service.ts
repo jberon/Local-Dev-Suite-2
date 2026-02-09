@@ -1,6 +1,7 @@
 import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 import { db } from "../db";
 import { knowledgeEntries as knowledgeEntriesTable } from "@shared/schema";
 
@@ -62,6 +63,14 @@ const PATTERN_KEYWORDS: string[] = [
 const MAX_ENTRIES = 200;
 
 class KnowledgeSharingService extends BaseService {
+  private static instance: KnowledgeSharingService;
+  static getInstance(): KnowledgeSharingService {
+    if (!KnowledgeSharingService.instance) {
+      KnowledgeSharingService.instance = new KnowledgeSharingService();
+    }
+    return KnowledgeSharingService.instance;
+  }
+
   constructor() { super("KnowledgeSharingService"); }
 
   destroy(): void {}
@@ -268,4 +277,4 @@ class KnowledgeSharingService extends BaseService {
   }
 }
 
-export const knowledgeSharing = new KnowledgeSharingService();
+export const knowledgeSharing = lazyService(() => KnowledgeSharingService.getInstance());

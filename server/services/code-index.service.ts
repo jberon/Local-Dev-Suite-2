@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
 import { estimateTokens } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -48,6 +49,14 @@ export interface IndexEntry {
 }
 
 class CodeIndexService extends BaseService {
+  private static instance: CodeIndexService;
+  static getInstance(): CodeIndexService {
+    if (!CodeIndexService.instance) {
+      CodeIndexService.instance = new CodeIndexService();
+    }
+    return CodeIndexService.instance;
+  }
+
   constructor() { super("CodeIndexService"); }
 
   destroy(): void {}
@@ -575,4 +584,4 @@ class CodeIndexService extends BaseService {
   }
 }
 
-export const codeIndexService = new CodeIndexService();
+export const codeIndexService = lazyService(() => CodeIndexService.getInstance());

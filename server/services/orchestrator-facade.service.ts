@@ -4,6 +4,7 @@ import { v2OrchestratorService, type V2GenerationContext, type V2GenerationResul
 import { parallelPipelineOrchestrator, type PipelineDefinition, type PipelineState, type PipelineProgress } from "./parallel-pipeline-orchestrator.service";
 import { logger } from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface GenerationOptions {
   settings: LLMSettings;
@@ -29,6 +30,14 @@ export type GenerationResult =
  * - Delegates to {@link parallelPipelineOrchestrator} for DAG-based step execution.
  */
 export class OrchestratorFacade extends BaseService {
+  private static instance: OrchestratorFacade;
+  static getInstance(): OrchestratorFacade {
+    if (!OrchestratorFacade.instance) {
+      OrchestratorFacade.instance = new OrchestratorFacade();
+    }
+    return OrchestratorFacade.instance;
+  }
+
   constructor() { super("OrchestratorFacade"); }
 
   destroy(): void {}
@@ -108,4 +117,4 @@ export class OrchestratorFacade extends BaseService {
   }
 }
 
-export const orchestratorFacade = new OrchestratorFacade();
+export const orchestratorFacade = lazyService(() => OrchestratorFacade.getInstance());

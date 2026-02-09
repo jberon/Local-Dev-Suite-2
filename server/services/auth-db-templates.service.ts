@@ -166,7 +166,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
   const token = authHeader.split(" ")[1];
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as { userId: number; email: string };
-    (req as any).user = decoded;
+    (req as Record<string, unknown>).user = decoded;
     next();
   } catch (error) {
     return res.status(401).json({ error: "Invalid or expired token" });
@@ -356,7 +356,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
     const token = authHeader.split(" ")[1];
     const payload = verifyAccessToken(token);
-    (req as any).user = payload;
+    (req as Record<string, unknown>).user = payload;
     next();
   } catch (error: unknown) {
     if (error instanceof Error && error.name === "TokenExpiredError") {
@@ -473,7 +473,7 @@ router.post("/api/auth/login", async (req, res) => {
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
-    (req.session as any).userId = user.id;
+    (req.session as Record<string, unknown>).userId = user.id;
     res.json({ user: { id: user.id, email: user.email, name: user.name } });
   } catch (error) {
     res.status(500).json({ error: "Login failed" });
@@ -489,8 +489,8 @@ router.post("/api/auth/logout", (req, res) => {
 });
 
 router.get("/api/auth/session", (req, res) => {
-  if ((req.session as any).userId) {
-    res.json({ authenticated: true, userId: (req.session as any).userId });
+  if ((req.session as Record<string, unknown>).userId) {
+    res.json({ authenticated: true, userId: (req.session as Record<string, unknown>).userId });
   } else {
     res.json({ authenticated: false });
   }
@@ -565,7 +565,7 @@ export async function requireApiKey(req: Request, res: Response, next: NextFunct
     return res.status(401).json({ error: "Invalid API key" });
   }
 
-  (req as any).apiKeyUser = { userId: record.userId, keyId: record.id };
+  (req as Record<string, unknown>).apiKeyUser = { userId: record.userId, keyId: record.id };
   next();
 }`,
         },

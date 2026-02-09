@@ -74,7 +74,9 @@ app.use((req, res, next) => {
   await registerRoutes(httpServer, app);
 
   app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
-    const status = (err as any).status || (err as any).statusCode || 500;
+    interface HttpError extends Error { status?: number; statusCode?: number; }
+    const httpErr = err as HttpError;
+    const status = httpErr.status || httpErr.statusCode || 500;
 
     logger.error("Unhandled route error", {
       method: _req.method,

@@ -16,11 +16,11 @@ export class TypedAgentEmitter {
   }
 
   on<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
-    this.emitter.on(event, listener as any);
+    this.emitter.on(event, listener as (...args: unknown[]) => void);
   }
 
   off<K extends keyof AgentQueueEvents>(event: K, listener: (...args: AgentQueueEvents[K]) => void): void {
-    this.emitter.off(event, listener as any);
+    this.emitter.off(event, listener as (...args: unknown[]) => void);
   }
 
   emit<K extends keyof AgentQueueEvents>(event: K, ...args: AgentQueueEvents[K]): void {

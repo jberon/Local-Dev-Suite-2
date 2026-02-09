@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 import { semanticContextService } from "./semantic-context.service";
 import { smartContextService, type ConversationMemory, type SemanticChunk, type SmartSummary } from "./smart-context.service";
 import { twoPassContextService } from "./two-pass-context.service";
@@ -7,6 +8,14 @@ import type { Message } from "./context-pruning.service";
 export type { ConversationMemory, SemanticChunk, SmartSummary };
 
 class SemanticContextUnifiedService extends BaseService {
+  private static instance: SemanticContextUnifiedService;
+  static getInstance(): SemanticContextUnifiedService {
+    if (!SemanticContextUnifiedService.instance) {
+      SemanticContextUnifiedService.instance = new SemanticContextUnifiedService();
+    }
+    return SemanticContextUnifiedService.instance;
+  }
+
   constructor() {
     super("SemanticContextUnifiedService");
   }
@@ -56,4 +65,4 @@ class SemanticContextUnifiedService extends BaseService {
   }
 }
 
-export const semanticContextUnifiedService = new SemanticContextUnifiedService();
+export const semanticContextUnifiedService = lazyService(() => SemanticContextUnifiedService.getInstance());

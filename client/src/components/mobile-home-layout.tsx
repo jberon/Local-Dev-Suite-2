@@ -136,7 +136,7 @@ export interface MobileHomeLayoutProps {
   setSelectedFile: (file: GeneratedFile | null) => void;
   showCelebration: boolean;
   setShowCelebration: (show: boolean) => void;
-  webSearchPermissionPending: { message: string; needsApiKey?: boolean; pendingContent: string } | null;
+  webSearchPermissionPending: { message: string; needsApiKey?: boolean; pendingContent?: string } | null;
   setWebSearchPermissionPending: (pending: any) => void;
   startDreamTeamDiscussion: (title: string, context: string) => void;
   toggleTheme: () => void;
@@ -517,7 +517,8 @@ export function MobileHomeLayout({
                   setSettings(newSettings);
                   toast({ title: "Web Search Enabled" });
                   if (webSearchPermissionPending?.pendingContent) {
-                    setTimeout(() => { handleSendMessage(webSearchPermissionPending.pendingContent); }, 500);
+                    const content = webSearchPermissionPending.pendingContent;
+                    setTimeout(() => { handleSendMessage(content); }, 500);
                   }
                 }
                 setWebSearchPermissionPending(null);

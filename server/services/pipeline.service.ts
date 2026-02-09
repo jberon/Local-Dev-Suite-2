@@ -5,6 +5,7 @@ import { eq, and, sql } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 import { chunkService, ChunkCreateInput, TaskDecomposition } from "./chunk.service";
 
 function getDb() {
@@ -41,6 +42,14 @@ export interface PipelineProgress {
 }
 
 export class PipelineService extends BaseService {
+  private static instance: PipelineService;
+  static getInstance(): PipelineService {
+    if (!PipelineService.instance) {
+      PipelineService.instance = new PipelineService();
+    }
+    return PipelineService.instance;
+  }
+
   constructor() { super("PipelineService"); }
 
   destroy(): void {}
@@ -403,4 +412,4 @@ export class PipelineService extends BaseService {
   }
 }
 
-export const pipelineService = new PipelineService();
+export const pipelineService = lazyService(() => PipelineService.getInstance());

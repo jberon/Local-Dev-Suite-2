@@ -17,6 +17,7 @@ import type {
 } from "@shared/schema";
 import type { Attachment } from "@/hooks/use-file-attachments";
 import { getErrorMessage } from "@/lib/errors";
+import type { AgentMode } from "@/components/plan-build-mode-toggle";
 
 export function updateOrAddAction(prev: Action[], newAction: Omit<Action, "id"> & { id?: string }): Action[] {
   const actionId = newAction.id || crypto.randomUUID();
@@ -79,7 +80,7 @@ interface PlanBuildSetters {
   setIsApproving: (v: boolean) => void;
   setStreamingPlan: React.Dispatch<React.SetStateAction<string>>;
   setDetectedIntent: (v: RequestIntent | null) => void;
-  setAgentMode: (v: string) => void;
+  setAgentMode: (v: AgentMode) => void;
   setCurrentPlanTaskIndex: (v: number) => void;
   setPlanTasks: (v: any[]) => void;
 }
@@ -153,7 +154,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
   const [webSearchPermissionPending, setWebSearchPermissionPending] = useState<{
     message: string;
     needsApiKey: boolean;
-    pendingContent: string;
+    pendingContent?: string;
   } | null>(null);
   const [isDiscussionGenerating, setIsDiscussionGenerating] = useState(false);
 

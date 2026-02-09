@@ -4,6 +4,7 @@ import { eq, desc } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
 
 export type TaskProfile = 
@@ -80,6 +81,14 @@ export interface ContextSelection {
 }
 
 export class ContextBudgetService extends BaseService {
+  private static instance: ContextBudgetService;
+  static getInstance(): ContextBudgetService {
+    if (!ContextBudgetService.instance) {
+      ContextBudgetService.instance = new ContextBudgetService();
+    }
+    return ContextBudgetService.instance;
+  }
+
   constructor() { super("ContextBudgetService"); }
 
   destroy(): void {}
@@ -758,4 +767,4 @@ export class ContextBudgetService extends BaseService {
   }
 }
 
-export const contextBudgetService = new ContextBudgetService();
+export const contextBudgetService = lazyService(() => ContextBudgetService.getInstance());

@@ -11,6 +11,7 @@ import { eq, and, inArray, asc, desc } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ChunkCreateInput {
   projectId: string;
@@ -47,6 +48,14 @@ const CHUNK_TYPE_PRIORITY: Record<string, number> = {
 };
 
 export class ChunkService extends BaseService {
+  private static instance: ChunkService;
+  static getInstance(): ChunkService {
+    if (!ChunkService.instance) {
+      ChunkService.instance = new ChunkService();
+    }
+    return ChunkService.instance;
+  }
+
   constructor() { super("ChunkService"); }
 
   destroy(): void {}
@@ -338,4 +347,4 @@ export class ChunkService extends BaseService {
   }
 }
 
-export const chunkService = new ChunkService();
+export const chunkService = lazyService(() => ChunkService.getInstance());

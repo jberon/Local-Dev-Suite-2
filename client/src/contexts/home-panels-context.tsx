@@ -18,8 +18,8 @@ interface HomePanelsState {
 }
 
 interface HomePanelsContextValue extends HomePanelsState {
-  togglePanel: (panel: keyof HomePanelsState) => void;
-  setPanel: (panel: keyof HomePanelsState, value: boolean) => void;
+  togglePanel: (panel: string) => void;
+  setPanel: (panel: string, value: boolean) => void;
   closeAllPanels: () => void;
 }
 
@@ -64,12 +64,12 @@ const HomePanelsContext = createContext<HomePanelsContextValue | null>(null);
 export function HomePanelsProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(homePanelsReducer, initialState);
 
-  const togglePanel = useCallback((panel: keyof HomePanelsState) => {
-    dispatch({ type: "TOGGLE_PANEL", panel });
+  const togglePanel = useCallback((panel: string) => {
+    dispatch({ type: "TOGGLE_PANEL", panel: panel as keyof HomePanelsState });
   }, []);
 
-  const setPanel = useCallback((panel: keyof HomePanelsState, value: boolean) => {
-    dispatch({ type: "SET_PANEL", panel, value });
+  const setPanel = useCallback((panel: string, value: boolean) => {
+    dispatch({ type: "SET_PANEL", panel: panel as keyof HomePanelsState, value });
   }, []);
 
   const closeAllPanels = useCallback(() => {

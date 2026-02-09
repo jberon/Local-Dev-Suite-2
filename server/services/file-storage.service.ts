@@ -5,6 +5,7 @@ import { createHash } from "crypto";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 function getDb() {
   if (!dbInstance) {
@@ -78,6 +79,14 @@ function detectLanguage(path: string): string | null {
 }
 
 export class FileStorageService extends BaseService {
+  private static instance: FileStorageService;
+  static getInstance(): FileStorageService {
+    if (!FileStorageService.instance) {
+      FileStorageService.instance = new FileStorageService();
+    }
+    return FileStorageService.instance;
+  }
+
   constructor() { super("FileStorageService"); }
 
   destroy(): void {}
@@ -301,4 +310,4 @@ export class FileStorageService extends BaseService {
   }
 }
 
-export const fileStorageService = new FileStorageService();
+export const fileStorageService = lazyService(() => FileStorageService.getInstance());

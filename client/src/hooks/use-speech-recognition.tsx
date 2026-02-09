@@ -1,5 +1,24 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => SpeechRecognitionInstance;
+    webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+  }
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+}
+
 interface SpeechRecognitionResult {
   transcript: string;
   isListening: boolean;
@@ -34,10 +53,11 @@ export function useSpeechRecognition(
   useEffect(() => {
     if (!isSupported) return;
 
-    const SpeechRecognition = (window as any).SpeechRecognition || 
-                              (window as any).webkitSpeechRecognition;
+    const SpeechRecognitionCtor = window.SpeechRecognition || 
+                              window.webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) return;
     
-    const recognition = new SpeechRecognition();
+    const recognition = new SpeechRecognitionCtor();
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.lang = "en-US";

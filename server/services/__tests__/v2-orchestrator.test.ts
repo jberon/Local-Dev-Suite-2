@@ -8,6 +8,7 @@ vi.mock("../../lib/logger", () => ({
 vi.mock("../../lib/constants", () => ({
   TIMING: { PROMPT_CACHE_TTL_MS: 60000, KV_CACHE_TTL_MS: 300000 },
   LIMITS: { MAX_CACHE_ENTRIES: 100 },
+  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
 }));
 
 vi.mock("../speculative-decoding.service", () => ({

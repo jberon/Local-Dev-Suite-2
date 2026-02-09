@@ -30,10 +30,12 @@ import { unifiedAutoFixService } from "./unified-autofix.service";
 import { modelRouterService } from "./model-router.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
+import { LLM } from "../lib/constants";
 
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
   isConnected(): boolean;
+  signal?: AbortSignal;
 }
 
 function parseMultiFileOutput(output: string): { path: string; content: string }[] {
@@ -230,7 +232,7 @@ function buildRefinementContext(
 }
 
 async function streamLLMResponse(
-  openai: { chat: { completions: { create: (params: Record<string, unknown>) => Promise<AsyncIterable<Record<string, unknown>>> } } },
+  openai: { chat: { completions: { create: (...args: any[]) => Promise<AsyncIterable<Record<string, unknown>>> } } },
   isCloud: boolean,
   model: string,
   messages: Array<{ role: string; content: string }>,
@@ -243,7 +245,7 @@ async function streamLLMResponse(
     temperature,
     max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
     stream: true,
-  });
+  }, ...(sse.signal ? [{ signal: sse.signal }] : []));
 
   const chunks: string[] = [];
 
@@ -841,7 +843,7 @@ export class ChatGenerationService extends BaseService {
     const builderConfig = getModelForPhase(settings, "builder");
 
     const { client: openai, isCloud } = getActiveLLMClient({
-      endpoint: settings.endpoint || "http://localhost:1234/v1",
+      endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: builderConfig.model,
       temperature: builderConfig.temperature,
     });
@@ -935,7 +937,7 @@ export class ChatGenerationService extends BaseService {
     await performPreRefinementHealthCheck(projectId, project, builderConfig, sse);
 
     const { client: openai, isCloud } = getActiveLLMClient({
-      endpoint: settings.endpoint || "http://localhost:1234/v1",
+      endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: builderConfig.model,
       temperature: builderConfig.temperature,
     });

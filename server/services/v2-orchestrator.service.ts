@@ -1,6 +1,7 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import logger from "../lib/logger";
-import { TIMING, LIMITS } from "../lib/constants";
+import { TIMING, LIMITS, LLM } from "../lib/constants";
 import { speculativeDecodingService } from "./speculative-decoding.service";
 import { quantizationDetectorService } from "./quantization-detector.service";
 import { kvCacheService } from "./kv-cache.service";
@@ -191,7 +192,7 @@ class V2OrchestratorService extends BaseService {
     try {
       let optimizedContext = context.prompt;
       let selectedModel = context.modelName || "default";
-      let selectedEndpoint = "http://localhost:1234/v1";
+      let selectedEndpoint: string = LLM.DEFAULT_ENDPOINT;
       let cacheHit = false;
       let compressionApplied = false;
       let estimatedSpeedup = 1.0;
@@ -237,7 +238,7 @@ class V2OrchestratorService extends BaseService {
             try {
               return await localEmbeddingService.getEmbedding(context.prompt);
             } catch (err) {
-              this.logWarn("Local embedding lookup failed, continuing without", { error: String(err) });
+              this.logWarn("Local embedding lookup failed, continuing without", { error: getErrorMessage(err) });
               return [];
             }
           }
@@ -389,7 +390,7 @@ class V2OrchestratorService extends BaseService {
         }
       }
       if (requestId && this.config.performanceProfiling) {
-        performanceProfilerService.endOperation(requestId, false, String(error));
+        performanceProfilerService.endOperation(requestId, false, getErrorMessage(error));
       }
       throw error;
     }

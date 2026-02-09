@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { Worker } from "worker_threads";
 import { fileURLToPath } from "url";
 import path from "path";
@@ -61,7 +62,7 @@ export class WorkerPool {
 
       this.workers.push(entry);
     } catch (err) {
-      logger.error(`[WorkerPool:${this.label}] Failed to spawn worker`, {}, err instanceof Error ? err : new Error(String(err)));
+      logger.error(`[WorkerPool:${this.label}] Failed to spawn worker`, {}, err instanceof Error ? err : new Error(getErrorMessage(err)));
     }
   }
 

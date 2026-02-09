@@ -1,5 +1,6 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 
 export type GitProvider = "github" | "gitlab" | "bitbucket";
 
@@ -49,10 +50,11 @@ async function apiRequest(url: string, options: RequestInit = {}): Promise<Respo
 }
 
 export class GitPublishingService extends BaseService {
-  private configs: Map<string, GitConfig> = new Map();
+  private configs!: ManagedMap<string, GitConfig>;
 
   constructor() {
     super("GitPublishingService");
+    this.configs = this.createManagedMap<string, GitConfig>({ maxSize: 100, strategy: "lru" });
     logger.info(`${SERVICE} initialized`);
   }
 
@@ -85,7 +87,7 @@ export class GitPublishingService extends BaseService {
           return { valid: false, error: "Unknown provider" };
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = getErrorMessage(err);
       logger.error(`${SERVICE} token validation failed`, { provider, error: msg });
       return { valid: false, error: msg };
     }
@@ -399,7 +401,7 @@ export class GitPublishingService extends BaseService {
         commitUrl: `https://github.com/${owner}/${repo}/commit/${newSha}`,
       };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = getErrorMessage(err);
       return { success: false, error: msg };
     }
   }
@@ -458,7 +460,7 @@ export class GitPublishingService extends BaseService {
         commitUrl: data.web_url as string,
       };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = getErrorMessage(err);
       return { success: false, error: msg };
     }
   }
@@ -497,7 +499,7 @@ export class GitPublishingService extends BaseService {
         commitUrl: `https://bitbucket.org/${owner}/${repo}/commits`,
       };
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = getErrorMessage(err);
       return { success: false, error: msg };
     }
   }

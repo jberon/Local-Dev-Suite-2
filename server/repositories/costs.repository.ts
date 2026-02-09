@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { agentCosts } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
@@ -14,7 +15,7 @@ export class CostsRepository {
       logger.db("Cost entry created", { id: result.id });
       return result;
     } catch (err) {
-      logger.error("Failed to create cost entry", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to create cost entry", { error: getErrorMessage(err) });
       return null;
     }
   }
@@ -25,7 +26,7 @@ export class CostsRepository {
       const [result] = await db.select().from(agentCosts).where(eq(agentCosts.jobId, jobId)).limit(1);
       return result ?? null;
     } catch (err) {
-      logger.error("Failed to find cost by jobId", { jobId, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find cost by jobId", { jobId, error: getErrorMessage(err) });
       return null;
     }
   }
@@ -38,7 +39,7 @@ export class CostsRepository {
         .from(agentCosts);
       return Math.round(Number(rows[0]?.total ?? 0) * 10000) / 10000;
     } catch (err) {
-      logger.error("Failed to get total cost", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to get total cost", { error: getErrorMessage(err) });
       return 0;
     }
   }
@@ -67,7 +68,7 @@ export class CostsRepository {
       }
       return { totalJobs, totalCostUsd: Math.round(totalCostUsd * 10000) / 10000, costByModel };
     } catch (err) {
-      logger.error("Failed to get cost summary", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to get cost summary", { error: getErrorMessage(err) });
       return { totalJobs: 0, totalCostUsd: 0, costByModel: {} };
     }
   }

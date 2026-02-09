@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../lib/errors";
 import type { Express, Request, Response } from "express";
 import { openai } from "./client";
 import { logger } from "../../lib/logger";
@@ -24,7 +25,7 @@ export function registerImageRoutes(app: Express): void {
         b64_json: imageData.b64_json,
       });
     } catch (error) {
-      logger.error("Error generating image", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error generating image", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to generate image" });
     }
   });

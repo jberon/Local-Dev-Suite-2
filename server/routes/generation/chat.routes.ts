@@ -27,15 +27,22 @@ export function registerChatRoutes(router: Router): void {
     const projectId = String(req.params.id);
 
     const sse = createSSEConnection(req, res, "chat");
+    const abortController = new AbortController();
+
+    sse.onClose(() => {
+      abortController.abort();
+    });
+
     const writer: SSEWriter = {
       write(data: Record<string, any>): void { sse.sendData(data); },
       isConnected(): boolean { return sse.isConnected(); },
+      signal: abortController.signal,
     };
 
     try {
       await chatGenerationService.handleChat(projectId, content, settings, writer);
     } catch (error: unknown) {
-      logger.error("Chat error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Chat error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       writer.write({ type: "error", error: getErrorMessage(error) });
     }
 
@@ -52,15 +59,22 @@ export function registerChatRoutes(router: Router): void {
     const projectId = String(req.params.id);
 
     const sse = createSSEConnection(req, res, "refine");
+    const abortController = new AbortController();
+
+    sse.onClose(() => {
+      abortController.abort();
+    });
+
     const writer: SSEWriter = {
       write(data: Record<string, any>): void { sse.sendData(data); },
       isConnected(): boolean { return sse.isConnected(); },
+      signal: abortController.signal,
     };
 
     try {
       await chatGenerationService.handleRefine(projectId, refinement, settings, writer);
     } catch (error: unknown) {
-      logger.error("Refinement error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Refinement error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       writer.write({ type: "error", error: getErrorMessage(error) });
     }
 

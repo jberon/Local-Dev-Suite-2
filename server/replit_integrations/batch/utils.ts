@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../lib/errors";
 import pLimit from "p-limit";
 import pRetry from "p-retry";
 
@@ -46,7 +47,7 @@ export interface BatchOptions {
  * Use this in custom error handling if needed.
  */
 export function isRateLimitError(error: unknown): boolean {
-  const errorMsg = error instanceof Error ? error.message : String(error);
+  const errorMsg = getErrorMessage(error);
   return (
     errorMsg.includes("429") ||
     errorMsg.includes("RATELIMIT_EXCEEDED") ||
@@ -108,7 +109,7 @@ export async function batchProcess<T, R>(
             }
             // For non-rate-limit errors, abort immediately
             throw new pRetry.AbortError(
-              error instanceof Error ? error : new Error(String(error))
+              error instanceof Error ? error : new Error(getErrorMessage(error))
             );
           }
         },
@@ -157,7 +158,7 @@ export async function batchProcessWithSSE<T, R>(
           onFailedAttempt: (error) => {
             if (!isRateLimitError(error)) {
               throw new pRetry.AbortError(
-                error instanceof Error ? error : new Error(String(error))
+                error instanceof Error ? error : new Error(getErrorMessage(error))
               );
             }
           },
@@ -171,7 +172,7 @@ export async function batchProcessWithSSE<T, R>(
       sendEvent({
         type: "progress",
         index,
-        error: error instanceof Error ? error.message : "Processing failed",
+        error: getErrorMessage(error),
       });
     }
   }

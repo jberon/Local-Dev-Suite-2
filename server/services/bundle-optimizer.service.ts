@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { WorkerPool } from "./worker-pool.service";
@@ -108,7 +109,7 @@ class BundleOptimizerService extends BaseService {
       this.workerPool = new WorkerPool(workerPath, 2, "BundleAnalyzer");
       return this.workerPool;
     } catch (err) {
-      logger.warn("[BundleOptimizer] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+      logger.warn("[BundleOptimizer] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(getErrorMessage(err)));
       this.workerPoolFailed = true;
       return null;
     }
@@ -122,7 +123,7 @@ class BundleOptimizerService extends BaseService {
       try {
         return await pool.execute<BundleAnalysis>({ task: "analyzeBundle", files });
       } catch (err) {
-        logger.warn("[BundleOptimizer] Worker execution failed, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+        logger.warn("[BundleOptimizer] Worker execution failed, falling back to main thread", {}, err instanceof Error ? err : new Error(getErrorMessage(err)));
       }
     }
 

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import logger from "../lib/logger";
 import { db } from "../db";
@@ -216,7 +217,7 @@ class FeedbackLoopService extends BaseService {
     } catch (err) {
       this.lastDbSync = Date.now();
       logger.warn("Failed to sync feedback weights from database", {
-        error: err instanceof Error ? err.message : String(err),
+        error: getErrorMessage(err),
       });
     }
   }

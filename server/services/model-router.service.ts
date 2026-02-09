@@ -1,7 +1,7 @@
 import { logger } from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
-import { TIMING } from "../lib/constants";
+import { TIMING, LLM } from "../lib/constants";
 
 export interface ModelTier {
   id: string;
@@ -69,9 +69,9 @@ class ModelRouterService extends BaseService {
       fastModel: "qwen2.5-coder-7b",
       balancedModel: "qwen2.5-coder-14b",
       powerfulModel: "qwen3-coder-30b",
-      fastEndpoint: "http://localhost:1234/v1",
-      balancedEndpoint: "http://localhost:1234/v1",
-      powerfulEndpoint: "http://localhost:1234/v1",
+      fastEndpoint: LLM.DEFAULT_ENDPOINT,
+      balancedEndpoint: LLM.DEFAULT_ENDPOINT,
+      powerfulEndpoint: LLM.DEFAULT_ENDPOINT,
       autoRouting: true,
       complexityThresholds: {
         simpleMaxTokens: 200,

@@ -1,4 +1,5 @@
-import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
+import { BaseService } from "../../lib/base-service";
 import { db } from "../../db";
 import { agentFeedback as fbTable } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -12,9 +13,17 @@ interface FeedbackEntry {
   createdAt: number;
 }
 
-export class FeedbackService {
+export class FeedbackService extends BaseService {
   private entries: FeedbackEntry[] = [];
   private loaded = false;
+
+  constructor() {
+    super("FeedbackService");
+  }
+
+  destroy(): void {
+    this.entries = [];
+  }
 
   private async ensureLoaded(): Promise<void> {
     if (this.loaded) return;
@@ -30,10 +39,10 @@ export class FeedbackService {
         createdAt: r.createdAt,
       }));
       this.loaded = true;
-      logger.info("Feedback loaded from database", { count: this.entries.length });
+      this.log("Feedback loaded from database", { count: this.entries.length });
     } catch (err) {
       this.loaded = true;
-      logger.warn("Failed to load feedback from database, will use in-memory only", { error: err instanceof Error ? err.message : String(err) });
+      this.logWarn("Failed to load feedback from database, will use in-memory only", { error: getErrorMessage(err) });
     }
   }
 
@@ -58,7 +67,7 @@ export class FeedbackService {
     };
     this.entries.push(entry);
     this.persistEntry(entry);
-    logger.info("Feedback submitted", { jobId, projectId, rating });
+    this.log("Feedback submitted", { jobId, projectId, rating });
     return entry;
   }
 
@@ -75,7 +84,7 @@ export class FeedbackService {
       target: fbTable.id,
       set: { rating: entry.rating, comment: entry.comment ?? null },
     }).catch(err =>
-      logger.warn("Failed to persist feedback", { error: err instanceof Error ? err.message : String(err) })
+      this.logWarn("Failed to persist feedback", { error: getErrorMessage(err) })
     );
   }
 

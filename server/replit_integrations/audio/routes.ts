@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../lib/errors";
 import express, { type Express, type Request, type Response } from "express";
 import { chatStorage } from "../chat/storage";
 import { openai, speechToText, ensureCompatibleFormat } from "./client";
@@ -12,7 +13,7 @@ export function registerAudioRoutes(app: Express): void {
       const conversations = await chatStorage.getAllConversations();
       res.json(conversations);
     } catch (error) {
-      logger.error("Error fetching conversations", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error fetching conversations", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to fetch conversations" });
     }
   });
@@ -27,7 +28,7 @@ export function registerAudioRoutes(app: Express): void {
       const messages = await chatStorage.getMessagesByConversation(id);
       res.json({ ...conversation, messages });
     } catch (error) {
-      logger.error("Error fetching conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error fetching conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to fetch conversation" });
     }
   });
@@ -38,7 +39,7 @@ export function registerAudioRoutes(app: Express): void {
       const conversation = await chatStorage.createConversation(title || "New Chat");
       res.status(201).json(conversation);
     } catch (error) {
-      logger.error("Error creating conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error creating conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to create conversation" });
     }
   });
@@ -49,7 +50,7 @@ export function registerAudioRoutes(app: Express): void {
       await chatStorage.deleteConversation(id);
       res.status(204).send();
     } catch (error) {
-      logger.error("Error deleting conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error deleting conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to delete conversation" });
     }
   });
@@ -77,6 +78,11 @@ export function registerAudioRoutes(app: Express): void {
       }));
 
       const sse = createSSEConnection(req, res, "audio-voice-stream");
+      const abortController = new AbortController();
+
+      sse.onClose(() => {
+        abortController.abort();
+      });
 
       sse.sendData({ type: "user_transcript", data: userTranscript });
 
@@ -86,11 +92,12 @@ export function registerAudioRoutes(app: Express): void {
         audio: { voice, format: "pcm16" },
         messages: chatHistory,
         stream: true,
-      });
+      }, { signal: abortController.signal });
 
       let assistantTranscript = "";
 
       for await (const chunk of stream) {
+        if (!sse.isConnected()) break;
         const delta = chunk.choices?.[0]?.delta as any;
         if (!delta) continue;
 
@@ -109,7 +116,7 @@ export function registerAudioRoutes(app: Express): void {
       sse.sendData({ type: "done", transcript: assistantTranscript });
       sse.close();
     } catch (error) {
-      logger.error("Error processing voice message", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error processing voice message", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       if (res.headersSent) {
         res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to process voice message" })}\n\n`);
         res.end();

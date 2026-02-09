@@ -18,6 +18,7 @@ import { getErrorMessage } from "../lib/errors";
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
   isConnected(): boolean;
+  signal?: AbortSignal;
 }
 
 function mapStepToAction(step: { action: string; target: string; value?: string; assertion?: string }): string {
@@ -216,7 +217,7 @@ Output ONLY the fixed code, no explanations.`;
         temperature: 0.2,
         max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
         stream: true,
-      });
+      }, ...(sse.signal ? [{ signal: sse.signal }] : []));
 
       const chunks: string[] = [];
 

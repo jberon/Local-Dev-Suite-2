@@ -88,7 +88,7 @@ export class BudgetControlService extends BaseService {
     } catch (err) {
       logger.warn("Failed to get usage for budget check", {
         projectId,
-        error: err instanceof Error ? err.message : String(err),
+        error: getErrorMessage(err),
       });
       return { tokensUsed: 0, costUsed: 0 };
     }

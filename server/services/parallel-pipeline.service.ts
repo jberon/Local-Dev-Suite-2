@@ -315,10 +315,10 @@ class ParallelPipelineService extends BaseService {
       await chunkService.updateChunkStatus(chunk.id, "failed", {
         filesCreated: [],
         filesModified: [],
-        errors: [error instanceof Error ? error.message : "Unknown error"],
+        errors: [getErrorMessage(error)],
       });
       stream.status = "failed";
-      stream.error = error instanceof Error ? error.message : "Unknown error";
+      stream.error = getErrorMessage(error);
     } finally {
       stream.completedAt = Date.now();
       modelPoolManager.releaseSlot(checkout.slotId, stream.tokensUsed, `build:${chunk.title}`);
@@ -349,7 +349,7 @@ class ParallelPipelineService extends BaseService {
       });
     } catch (error) {
       stream.status = "failed";
-      stream.error = error instanceof Error ? error.message : "Unknown error";
+      stream.error = getErrorMessage(error);
       this.logWarn("Lookahead planning failed (non-critical)", {
         chunkId: chunk.id,
         error: stream.error,
@@ -376,7 +376,7 @@ class ParallelPipelineService extends BaseService {
         stream.status = "completed";
       } catch (error) {
         stream.status = "failed";
-        stream.error = error instanceof Error ? error.message : "Unknown error";
+        stream.error = getErrorMessage(error);
       } finally {
         stream.completedAt = Date.now();
         modelPoolManager.releaseSlot(qualityCheckout.slotId, 0, `quality:${chunkId}`);

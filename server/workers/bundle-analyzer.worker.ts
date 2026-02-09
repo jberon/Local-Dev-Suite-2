@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { parentPort } from "worker_threads";
 
 interface FileInfo {
@@ -296,6 +297,6 @@ parentPort?.on("message", (data: { task: string; files?: FileInfo[]; dependencie
     }
     parentPort?.postMessage({ success: true, result });
   } catch (error) {
-    parentPort?.postMessage({ success: false, error: String(error) });
+    parentPort?.postMessage({ success: false, error: getErrorMessage(error) });
   }
 });

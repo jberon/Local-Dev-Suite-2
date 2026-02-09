@@ -20,6 +20,7 @@ import { codeQualityPipelineService } from "../../services/code-quality-pipeline
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
 import { createSSEConnection } from "../../lib/sse";
+import { LLM } from "../../lib/constants";
 
 const generateRequestSchema = z.object({
   projectName: z.string().min(1),
@@ -77,7 +78,7 @@ export function registerPlanBuildRoutes(router: Router): void {
       const rawSettings = baseSettings || plannerSettings;
       const parsedSettings = llmSettingsSchema.safeParse(rawSettings);
       const settings = parsedSettings.success ? parsedSettings.data : {
-        endpoint: rawSettings?.endpoint || "http://localhost:1234/v1",
+        endpoint: rawSettings?.endpoint || LLM.DEFAULT_ENDPOINT,
         model: rawSettings?.model || "",
         temperature: rawSettings?.temperature ?? LLM_DEFAULTS.temperature.planner,
         useDualModels: true,
@@ -99,6 +100,11 @@ export function registerPlanBuildRoutes(router: Router): void {
       });
 
       const sse = createSSEConnection(req, res, "plan");
+      const abortController = new AbortController();
+
+      sse.onClose(() => {
+        abortController.abort();
+      });
 
       try {
         const stream = await openai.chat.completions.create({
@@ -110,7 +116,7 @@ export function registerPlanBuildRoutes(router: Router): void {
           temperature: plannerConfig.temperature,
           max_tokens: LLM_DEFAULTS.maxTokens.plan,
           stream: true,
-        });
+        }, { signal: abortController.signal });
 
         const planChunks: string[] = [];
 
@@ -172,7 +178,7 @@ export function registerPlanBuildRoutes(router: Router): void {
         sse.close();
       }
     } catch (error: unknown) {
-      logger.error("Plan error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Plan error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: getErrorMessage(error) });
     }
   }));
@@ -218,7 +224,7 @@ export function registerPlanBuildRoutes(router: Router): void {
       }
 
       const settings = builderSettings || {
-        endpoint: "http://localhost:1234/v1",
+        endpoint: LLM.DEFAULT_ENDPOINT,
         model: "",
         temperature: LLM_DEFAULTS.temperature.builder,
       };
@@ -234,6 +240,11 @@ export function registerPlanBuildRoutes(router: Router): void {
       });
 
       const sse = createSSEConnection(req, res, "build");
+      const abortController = new AbortController();
+
+      sse.onClose(() => {
+        abortController.abort();
+      });
 
       const buildPrompt = `Based on this implementation plan, generate a complete, working React application:
 
@@ -254,7 +265,7 @@ Generate complete, working code that implements this plan. Follow the file struc
           temperature: settings.temperature || LLM_DEFAULTS.temperature.builder,
           max_tokens: LLM_DEFAULTS.maxTokens.fullStack,
           stream: true,
-        });
+        }, { signal: abortController.signal });
 
         const codeChunks: string[] = [];
 
@@ -311,7 +322,7 @@ Generate complete, working code that implements this plan. Follow the file struc
         sse.close();
       }
     } catch (error: unknown) {
-      logger.error("Build error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Build error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: getErrorMessage(error) });
     }
   }));

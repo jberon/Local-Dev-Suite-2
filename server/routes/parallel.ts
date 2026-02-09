@@ -17,7 +17,7 @@ router.get("/pool/discover", async (_req: Request, res: Response) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error instanceof Error ? error.message : "Discovery failed",
+      error: getErrorMessage(error),
     });
   }
 });

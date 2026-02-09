@@ -507,8 +507,8 @@ class CodeRunnerService extends BaseService {
           if (fixApplied) {
             await this.delay(retryDelayMs);
           }
-        } catch (e) {
-          this.logWarn("Auto-retry fix generation/application failed", { attempt, error: e });
+        } catch (e: unknown) {
+          this.logWarn("Auto-retry fix generation/application failed", { attempt, error: getErrorMessage(e) });
         }
       }
 
@@ -618,8 +618,8 @@ class CodeRunnerService extends BaseService {
         try {
           const fixed = await fixFn(result.errors);
           iteration.fixed = fixed;
-        } catch (e) {
-          this.logWarn("Fix function failed", { iteration: i + 1, error: e });
+        } catch (e: unknown) {
+          this.logWarn("Fix function failed", { iteration: i + 1, error: getErrorMessage(e) });
         }
       }
 

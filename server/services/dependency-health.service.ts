@@ -143,7 +143,7 @@ class DependencyHealthService extends BaseService {
     let packageJson: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
     try {
       packageJson = JSON.parse(packageJsonContent);
-    } catch (e) {
+    } catch (e: unknown) {
       return this.createEmptyReport("Invalid package.json format");
     }
 

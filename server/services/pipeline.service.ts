@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db as dbInstance } from "../db";
 import { generationPipelines, generationChunks } from "@shared/schema";
 import { eq, and, sql } from "drizzle-orm";
@@ -281,7 +282,7 @@ export class PipelineService extends BaseService {
       await chunkService.updateChunkStatus(chunk.id, "failed", {
         filesCreated: [],
         filesModified: [],
-        errors: [error instanceof Error ? error.message : "Unknown error"],
+        errors: [getErrorMessage(error)],
       });
       await this.updateProgress(pipelineId);
       return { executed: true, chunkId: chunk.id, success: false };
@@ -359,7 +360,7 @@ export class PipelineService extends BaseService {
           await chunkService.updateChunkStatus(chunk.id, "failed", {
             filesCreated: [],
             filesModified: [],
-            errors: [error instanceof Error ? error.message : "Unknown error"],
+            errors: [getErrorMessage(error)],
           });
           return { chunkId: chunk.id, success: false };
         }

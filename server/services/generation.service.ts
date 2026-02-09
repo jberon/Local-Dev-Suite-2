@@ -1,3 +1,5 @@
+import { getErrorMessage } from "../lib/errors";
+import { LLM } from "../lib/constants";
 import { IStorage } from "../storage";
 import { createLogger, CorrelationLogger } from "../lib/correlation-logger";
 import { llmRequestDeduplicator } from "../lib/request-deduplicator";
@@ -38,7 +40,7 @@ export class GenerationService {
   }
 
   async checkConnection(): Promise<{ connected: boolean; error?: string }> {
-    const endpoint = this.settings.endpoint || "http://localhost:1234/v1";
+    const endpoint = this.settings.endpoint || LLM.DEFAULT_ENDPOINT;
     
     if (!llmCircuitBreaker.isAvailable()) {
       const stats = llmCircuitBreaker.getStats();
@@ -57,7 +59,7 @@ export class GenerationService {
       llmConnectionPool.markUnhealthy(endpoint);
       return {
         connected: false,
-        error: error instanceof Error ? error.message : "Connection failed",
+        error: getErrorMessage(error),
       };
     }
   }
@@ -95,7 +97,7 @@ export class GenerationService {
       if (error instanceof CircuitOpenError) {
         this.logger.warn("Circuit breaker open, skipping plan generation");
       } else {
-        this.logger.error("Plan generation failed", error instanceof Error ? error : new Error(String(error)));
+        this.logger.error("Plan generation failed", error instanceof Error ? error : new Error(getErrorMessage(error)));
       }
       return null;
     }
@@ -120,7 +122,7 @@ export class GenerationService {
       this.logger.info("File generated", { path: context.filePath, size: cleaned.length });
       return cleaned;
     } catch (error) {
-      this.logger.error("File generation failed", error instanceof Error ? error : new Error(String(error)), { path: context.filePath });
+      this.logger.error("File generation failed", error instanceof Error ? error : new Error(getErrorMessage(error)), { path: context.filePath });
       return null;
     }
   }
@@ -148,13 +150,13 @@ export class GenerationService {
       this.logger.warn("Failed to parse review response", { error: result.error });
       return null;
     } catch (error) {
-      this.logger.error("Review generation failed", error instanceof Error ? error : new Error(String(error)));
+      this.logger.error("Review generation failed", error instanceof Error ? error : new Error(getErrorMessage(error)));
       return null;
     }
   }
 
   private getPlannerConfig() {
-    const baseEndpoint = this.settings.endpoint || "http://localhost:1234/v1";
+    const baseEndpoint = this.settings.endpoint || LLM.DEFAULT_ENDPOINT;
     const model = this.settings.useDualModels 
       ? (this.settings.plannerModel || this.settings.model || "")
       : (this.settings.model || "");
@@ -167,7 +169,7 @@ export class GenerationService {
   }
 
   private getBuilderConfig() {
-    const baseEndpoint = this.settings.endpoint || "http://localhost:1234/v1";
+    const baseEndpoint = this.settings.endpoint || LLM.DEFAULT_ENDPOINT;
     const model = this.settings.useDualModels 
       ? (this.settings.builderModel || this.settings.model || "")
       : (this.settings.model || "");

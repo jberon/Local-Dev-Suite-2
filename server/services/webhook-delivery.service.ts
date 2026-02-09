@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { webhookDeliveries } from "@shared/schema";
 import { eq, and, lte, lt } from "drizzle-orm";
@@ -87,7 +88,7 @@ export class WebhookDeliveryService extends BaseService {
       const errorText = await response.text().catch(() => "");
       throw new Error(`HTTP ${response.status}: ${errorText.slice(0, 200)}`);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
+      const errorMessage = getErrorMessage(err);
       logger.warn("Webhook delivery attempt failed", { deliveryId, url, error: errorMessage });
 
       const [existing] = await db
@@ -163,7 +164,7 @@ export class WebhookDeliveryService extends BaseService {
       }
     } catch (err) {
       logger.error("Error processing webhook retries", {
-        error: err instanceof Error ? err.message : String(err),
+        error: getErrorMessage(err),
       });
     }
   }
@@ -174,7 +175,7 @@ export class WebhookDeliveryService extends BaseService {
     this.retryTimer = setInterval(() => {
       this.processRetries().catch((err) => {
         logger.error("Webhook retry loop error", {
-          error: err instanceof Error ? err.message : String(err),
+          error: getErrorMessage(err),
         });
       });
     }, intervalMs);

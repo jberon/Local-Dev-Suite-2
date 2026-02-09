@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { db } from "../db";
@@ -61,7 +62,7 @@ class PerformanceModelRoutingService extends BaseService {
     this.outcomes.set(outcome.model, entries);
 
     this.saveOutcome(outcome).catch(err =>
-      this.log("Background save failed for performance outcome", { error: err instanceof Error ? err.message : String(err) })
+      this.log("Background save failed for performance outcome", { error: getErrorMessage(err) })
     );
 
     this.log("Outcome recorded", {
@@ -290,7 +291,7 @@ class PerformanceModelRoutingService extends BaseService {
         timestamp: outcome.timestamp,
       }).onConflictDoNothing();
     } catch (err) {
-      this.log("Failed to persist performance outcome", { error: err instanceof Error ? err.message : String(err) });
+      this.log("Failed to persist performance outcome", { error: getErrorMessage(err) });
     }
   }
 
@@ -318,7 +319,7 @@ class PerformanceModelRoutingService extends BaseService {
       }
       this.log("Performance outcomes loaded from database", { count: rows.length });
     } catch (err) {
-      this.log("Failed to load performance outcomes", { error: err instanceof Error ? err.message : String(err) });
+      this.log("Failed to load performance outcomes", { error: getErrorMessage(err) });
     }
   }
 }

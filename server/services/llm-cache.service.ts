@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 
@@ -169,7 +170,7 @@ export class LLMCacheService extends BaseService {
     } catch (error) {
       const pending = this.pendingRequests.get(key) || [];
       for (const p of pending) {
-        p.reject(error instanceof Error ? error : new Error(String(error)));
+        p.reject(error instanceof Error ? error : new Error(getErrorMessage(error)));
       }
       throw error;
     } finally {

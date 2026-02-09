@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { EventEmitter } from "events";
 import { ManagedMap } from "../lib/base-service";
@@ -181,7 +182,7 @@ class PerformanceProfilerService extends EventEmitter {
       this.endOperation(id, true);
       return result;
     } catch (error) {
-      this.endOperation(id, false, error instanceof Error ? error.message : String(error));
+      this.endOperation(id, false, getErrorMessage(error));
       throw error;
     }
   }
@@ -199,7 +200,7 @@ class PerformanceProfilerService extends EventEmitter {
       this.endOperation(id, true);
       return result;
     } catch (error) {
-      this.endOperation(id, false, error instanceof Error ? error.message : String(error));
+      this.endOperation(id, false, getErrorMessage(error));
       throw error;
     }
   }

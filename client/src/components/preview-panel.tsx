@@ -445,7 +445,7 @@ export function PreviewPanel({
       
       eventSource.addEventListener("error", (e) => {
         try {
-          const data = JSON.parse((e as any).data);
+          const data = JSON.parse((e as MessageEvent).data);
           setLocalBuildLogs((prev) => [...prev, `Error: ${data.message}`]);
         } catch {
           setLocalBuildLogs((prev) => [...prev, "Build failed"]);

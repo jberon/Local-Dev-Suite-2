@@ -1,4 +1,5 @@
 import logger from "./logger";
+import { getErrorMessage } from "./errors";
 
 export interface Destroyable {
   destroy(): void;
@@ -38,8 +39,8 @@ class ServiceRegistry {
       try {
         instance.destroy();
         logger.info(`Service destroyed: ${name}`);
-      } catch (e) {
-        logger.error(`Failed to destroy service: ${name}`, { error: e });
+      } catch (e: unknown) {
+        logger.error(`Failed to destroy service: ${name}`, { error: getErrorMessage(e) });
       }
     }
     this.services.clear();

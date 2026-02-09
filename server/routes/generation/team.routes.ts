@@ -126,7 +126,7 @@ export function registerTeamRoutes(router: Router): void {
       sse.close();
       
     } catch (error: unknown) {
-      logger.error("Dream Team error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Dream Team error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
       res.end();
     }
@@ -248,7 +248,7 @@ export function registerTeamRoutes(router: Router): void {
       sse.close();
       
     } catch (error: unknown) {
-      logger.error("Production mode error", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Production mode error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
       res.end();
     }

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { parentPort } from "worker_threads";
 
 interface FileInput {
@@ -57,7 +58,7 @@ function checkJSON(
   try {
     JSON.parse(content);
   } catch (err) {
-    errors.push({ file: path, message: `Invalid JSON: ${err instanceof Error ? err.message : String(err)}` });
+    errors.push({ file: path, message: `Invalid JSON: ${getErrorMessage(err)}` });
   }
 }
 
@@ -95,6 +96,6 @@ parentPort?.on("message", (data: { files: FileInput[] }) => {
     const result = verify(data.files);
     parentPort?.postMessage({ success: true, result });
   } catch (error) {
-    parentPort?.postMessage({ success: false, error: String(error) });
+    parentPort?.postMessage({ success: false, error: getErrorMessage(error) });
   }
 });

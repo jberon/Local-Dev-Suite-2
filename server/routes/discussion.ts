@@ -31,6 +31,11 @@ router.post("/message", async (req: Request, res: Response) => {
     const contextMessages = discussionModeService.buildContextMessages(session.id);
 
     const sse = createSSEConnection(req, res, "discussion");
+    const abortController = new AbortController();
+
+    sse.onClose(() => {
+      abortController.abort();
+    });
 
     sse.sendData({ type: "session", sessionId: session.id });
     sse.sendData({ type: "intent", ...intentClassification });
@@ -58,7 +63,7 @@ router.post("/message", async (req: Request, res: Response) => {
         temperature: 0.7,
         max_tokens: 2000,
         stream: true,
-      });
+      }, { signal: abortController.signal });
 
       let fullResponse = "";
 

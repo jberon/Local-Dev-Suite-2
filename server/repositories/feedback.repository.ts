@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { agentFeedback } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
@@ -14,7 +15,7 @@ export class FeedbackRepository {
       logger.db("Feedback created", { id: result.id });
       return result;
     } catch (err) {
-      logger.error("Failed to create feedback", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to create feedback", { error: getErrorMessage(err) });
       return null;
     }
   }
@@ -25,7 +26,7 @@ export class FeedbackRepository {
       const [result] = await db.select().from(agentFeedback).where(eq(agentFeedback.jobId, jobId)).limit(1);
       return result ?? null;
     } catch (err) {
-      logger.error("Failed to find feedback by jobId", { jobId, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find feedback by jobId", { jobId, error: getErrorMessage(err) });
       return null;
     }
   }
@@ -35,7 +36,7 @@ export class FeedbackRepository {
     try {
       return await db.select().from(agentFeedback).where(eq(agentFeedback.projectId, projectId));
     } catch (err) {
-      logger.error("Failed to find feedback by projectId", { projectId, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find feedback by projectId", { projectId, error: getErrorMessage(err) });
       return [];
     }
   }
@@ -54,7 +55,7 @@ export class FeedbackRepository {
       const negative = total - positive;
       return { total, positive, negative, positiveRate: total > 0 ? Math.round((positive / total) * 100) : 0 };
     } catch (err) {
-      logger.error("Failed to get feedback stats", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to get feedback stats", { error: getErrorMessage(err) });
       return { total: 0, positive: 0, negative: 0, positiveRate: 0 };
     }
   }

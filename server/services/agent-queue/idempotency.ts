@@ -1,3 +1,5 @@
+import { BaseService, ManagedMap } from "../../lib/base-service";
+
 interface IdempotencyRecord {
   key: string;
   jobId: string;
@@ -5,9 +7,17 @@ interface IdempotencyRecord {
   expiresAt: number;
 }
 
-export class IdempotencyService {
-  private records = new Map<string, IdempotencyRecord>();
+export class IdempotencyService extends BaseService {
+  private records = new ManagedMap<string, IdempotencyRecord>({ maxSize: 1000, strategy: "fifo" });
   private readonly ttlMs = 300000;
+
+  constructor() {
+    super("IdempotencyService");
+  }
+
+  destroy(): void {
+    this.records.clear();
+  }
 
   check(key: string): string | null {
     this.cleanup();

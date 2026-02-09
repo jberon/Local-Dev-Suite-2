@@ -1,3 +1,4 @@
+import { getErrorMessage } from "./errors";
 import { z } from "zod";
 
 export const taskSchema = z.object({
@@ -119,7 +120,7 @@ export function extractAndValidateJSON<T>(
       success: false, 
       error: error instanceof SyntaxError 
         ? `JSON parse error: ${error.message}` 
-        : `Unexpected error: ${String(error)}` 
+        : `Unexpected error: ${getErrorMessage(error)}` 
     };
   }
 }

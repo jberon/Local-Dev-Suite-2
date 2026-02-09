@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 
 interface ReasoningStep {
@@ -380,7 +381,7 @@ class MultiStepReasoningService extends BaseService {
       };
     } catch (error) {
       step.status = "failed";
-      step.error = error instanceof Error ? error.message : "Unknown error";
+      step.error = getErrorMessage(error);
       step.endTime = Date.now();
 
       return {

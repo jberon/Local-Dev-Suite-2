@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { storage } from "../storage";
+import { LLM } from "../lib/constants";
 import { 
   createLLMClient, 
   checkConnection, 
@@ -96,7 +97,7 @@ CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 router.post("/status", async (req, res) => {
   try {
     const { endpoint } = req.body;
-    const result = await checkConnection(endpoint || "http://localhost:1234/v1");
+    const result = await checkConnection(endpoint || LLM.DEFAULT_ENDPOINT);
     res.json(result);
   } catch (error: unknown) {
     res.json({ 
@@ -132,7 +133,7 @@ router.post("/reset-circuit-breaker", (_req, res) => {
 });
 
 router.get("/models", asyncHandler(async (req, res) => {
-  const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
   const result = await checkConnection(endpoint);
   
   if (result.connected && result.models) {
@@ -399,7 +400,7 @@ router.get("/active-provider", async (_req, res) => {
       error: cloudStatus.error,
     });
   } else {
-    const localStatus = await checkConnection("http://localhost:1234/v1");
+    const localStatus = await checkConnection(LLM.DEFAULT_ENDPOINT);
     res.json({
       provider: "local",
       isCloud: false,

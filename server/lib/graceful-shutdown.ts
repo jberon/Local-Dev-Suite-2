@@ -1,4 +1,5 @@
 import logger from "./logger";
+import { getErrorMessage } from "./errors";
 import { serviceRegistry } from "./service-registry";
 import { llmConnectionPool } from "./llm-connection-pool";
 import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
@@ -37,16 +38,16 @@ export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
     if (beforeShutdown) {
       try {
         await beforeShutdown();
-      } catch (e) {
-        logger.error("[shutdown] beforeShutdown hook failed", { error: e });
+      } catch (e: unknown) {
+        logger.error("[shutdown] beforeShutdown hook failed", { error: getErrorMessage(e) });
       }
     }
 
     logger.info("[shutdown] Saving agent queue state to database");
     try {
       await parallelAgentQueue.gracefulShutdown();
-    } catch (e) {
-      logger.error("[shutdown] Failed to save agent queue state", { error: e });
+    } catch (e: unknown) {
+      logger.error("[shutdown] Failed to save agent queue state", { error: getErrorMessage(e) });
     }
 
     const serviceNames = serviceRegistry.getRegisteredNames();
@@ -60,8 +61,8 @@ export function setupGracefulShutdown(options: ShutdownOptions = {}): void {
       logger.info("[shutdown] Closing database pool");
       try {
         await pool.end();
-      } catch (e) {
-        logger.error("[shutdown] Failed to close database pool", { error: e });
+      } catch (e: unknown) {
+        logger.error("[shutdown] Failed to close database pool", { error: getErrorMessage(e) });
       }
     }
 

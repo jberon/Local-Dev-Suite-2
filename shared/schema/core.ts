@@ -442,6 +442,15 @@ export const queueTelemetrySchema = z.object({
 
 export type QueueTelemetry = z.infer<typeof queueTelemetrySchema>;
 
+/**
+ * Simple token estimation (~4 chars per token).
+ * Canonical implementation lives in server/lib/token-estimator.ts;
+ * this copy exists so shared/client code can use it without importing
+ * from the server directory.  Keep the two in sync.
+ *
+ * @see server/lib/token-estimator.ts — canonical estimateTokens (identical logic)
+ * @see server/services/context-pruning.service.ts — enhanced BPE-style estimator with calibration
+ */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }

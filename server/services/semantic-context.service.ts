@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { getErrorMessage } from "../lib/errors";
+import { LLM } from "../lib/constants";
 
 interface CodeChunk {
   id: string;
@@ -44,7 +45,7 @@ const CHUNK_PATTERNS = {
 };
 
 const EMBEDDING_DIM = 256;
-const LM_STUDIO_URL = "http://localhost:1234/v1/embeddings";
+const LM_STUDIO_URL = `${LLM.DEFAULT_ENDPOINT}/embeddings`;
 const LM_STUDIO_TIMEOUT = 5000;
 
 class SemanticContextService extends BaseService {
@@ -252,7 +253,7 @@ class SemanticContextService extends BaseService {
         return embeddings;
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
+      const errorMessage = getErrorMessage(err);
       this.logWarn("LM Studio unavailable, using TF-IDF fallback", { error: errorMessage });
     }
 

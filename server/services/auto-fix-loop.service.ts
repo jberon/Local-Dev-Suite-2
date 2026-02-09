@@ -3,6 +3,7 @@ import { codeRunnerService, RunResult, ParsedError } from "./code-runner.service
 import { projectMemoryService } from "./project-memory.service";
 import { runtimeFeedbackService, RuntimeError } from "./runtime-feedback.service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
+import { getErrorMessage } from "../lib/errors";
 import * as fs from "fs/promises";
 import * as path from "path";
 
@@ -123,8 +124,8 @@ class AutoFixLoopService extends BaseService {
       const fullPath = path.join(this.projectsBaseDir, "projects", projectId, filePath);
       const content = await fs.readFile(fullPath, "utf-8");
       return content;
-    } catch (e) {
-      this.logWarn("Failed to read file for patching", { projectId, filePath, error: e });
+    } catch (e: unknown) {
+      this.logWarn("Failed to read file for patching", { projectId, filePath, error: getErrorMessage(e) });
       return null;
     }
   }
@@ -140,8 +141,8 @@ class AutoFixLoopService extends BaseService {
       let currentContent: string;
       try {
         currentContent = await fs.readFile(fullPath, "utf-8");
-      } catch (e) {
-        this.logError("Cannot read file for patching", { file: patch.file });
+      } catch (e: unknown) {
+        this.logError("Cannot read file for patching", { file: patch.file, error: getErrorMessage(e) });
         return false;
       }
 
@@ -176,8 +177,8 @@ class AutoFixLoopService extends BaseService {
       });
 
       return true;
-    } catch (e) {
-      this.logError("Failed to apply code patch", { file: patch.file, error: e });
+    } catch (e: unknown) {
+      this.logError("Failed to apply code patch", { file: patch.file, error: getErrorMessage(e) });
       return false;
     }
   }
@@ -207,8 +208,8 @@ class AutoFixLoopService extends BaseService {
         if (patch) {
           return patch;
         }
-      } catch (e) {
-        this.logWarn("LLM patch generation failed, trying rule-based", { error: e });
+      } catch (e: unknown) {
+        this.logWarn("LLM patch generation failed, trying rule-based", { error: getErrorMessage(e) });
       }
     }
 
@@ -428,8 +429,8 @@ class AutoFixLoopService extends BaseService {
       let fixSuggestion: string;
       try {
         fixSuggestion = await this.generateFix(errorToFix, fixContext);
-      } catch (e) {
-        this.logError("Failed to generate fix", { error: e });
+      } catch (e: unknown) {
+        this.logError("Failed to generate fix", { error: getErrorMessage(e) });
         continue;
       }
 
@@ -541,7 +542,8 @@ class AutoFixLoopService extends BaseService {
       try {
         const relatedFiles = await projectMemoryService.getRelatedFiles(projectId, error.file);
         context.relatedFiles = relatedFiles;
-      } catch (e) {
+      } catch (e: unknown) {
+        this.logWarn("Failed to get related files", { projectId, file: error.file, error: getErrorMessage(e) });
       }
     }
 
@@ -824,8 +826,8 @@ class AutoFixLoopService extends BaseService {
                 });
               }
             }
-          } catch (e) {
-            this.logError("LLM fix generation failed", { error: e, iteration: session.currentIteration });
+          } catch (e: unknown) {
+            this.logError("LLM fix generation failed", { error: getErrorMessage(e), iteration: session.currentIteration });
           }
         }
 

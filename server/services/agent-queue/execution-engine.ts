@@ -1,4 +1,4 @@
-import logger from "../../lib/logger";
+import { BaseService } from "../../lib/base-service";
 import { getActiveLLMClient, LLM_DEFAULTS } from "../../llm-client";
 import type OpenAI from "openai";
 import type { AgentJob } from "@shared/agent-types";
@@ -10,21 +10,24 @@ export interface ExecutionDelegate {
   failJob(jobId: string, error: string): void;
 }
 
-export class ExecutionEngine {
+export class ExecutionEngine extends BaseService {
   private delegate: ExecutionDelegate;
 
   constructor(delegate: ExecutionDelegate) {
+    super("ExecutionEngine");
     this.delegate = delegate;
   }
+
+  destroy(): void { }
 
   getOpenAIClient(): { client: OpenAI; model: string } | null {
     try {
       const { client, isCloud, provider } = getActiveLLMClient();
       const defaultModel = isCloud ? "gpt-4o-mini" : "local-model";
-      logger.info(`Agent queue using LLM provider: ${provider} (cloud: ${isCloud})`);
+      this.log(`Agent queue using LLM provider: ${provider} (cloud: ${isCloud})`);
       return { client, model: defaultModel };
     } catch (err) {
-      logger.warn(`Failed to get LLM client: ${err instanceof Error ? getErrorMessage(err) : String(err)}`);
+      this.logWarn(`Failed to get LLM client: ${err instanceof Error ? getErrorMessage(err) : getErrorMessage(err)}`);
       return null;
     }
   }
@@ -33,7 +36,7 @@ export class ExecutionEngine {
     const llm = this.getOpenAIClient();
 
     if (!llm) {
-      logger.warn(`No LLM client available for job ${job.id}, falling back to simulation`);
+      this.logWarn(`No LLM client available for job ${job.id}, falling back to simulation`);
       await this.simulateFallbackGeneration(job, signal);
       return;
     }
@@ -157,7 +160,7 @@ export class ExecutionEngine {
       if (signal.aborted || (err instanceof Error && getErrorMessage(err) === "Generation cancelled")) {
         throw new Error("Generation cancelled");
       }
-      this.delegate.failJob(job.id, err instanceof Error ? getErrorMessage(err) : String(err));
+      this.delegate.failJob(job.id, err instanceof Error ? getErrorMessage(err) : getErrorMessage(err));
     }
   }
 }

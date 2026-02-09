@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../lib/errors";
 import { z } from "zod";
 import { logger } from "../../lib/logger";
 
@@ -40,7 +41,7 @@ export function safeParseJSON<T>(
   } catch (error) {
     const errorMsg = error instanceof SyntaxError 
       ? `JSON parse error: ${error.message}` 
-      : `Unexpected error: ${String(error)}`;
+      : `Unexpected error: ${getErrorMessage(error)}`;
     
     if (fallback !== undefined) {
       logger.warn("JSON parse failed, using fallback", { error: errorMsg });

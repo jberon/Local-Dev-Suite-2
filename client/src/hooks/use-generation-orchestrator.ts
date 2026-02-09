@@ -314,7 +314,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
                 } else if (data.type === "error") {
                   throw new Error(data.message || data.error);
                 }
-              } catch (e) {
+              } catch (e: unknown) {
                 if (e instanceof SyntaxError) continue;
                 throw e;
               }
@@ -442,7 +442,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
                 } else if (data.type === "error") {
                   throw new Error(data.message || data.error);
                 }
-              } catch (e) {
+              } catch (e: unknown) {
                 if (e instanceof SyntaxError) continue;
                 throw e;
               }

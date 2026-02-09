@@ -1,4 +1,5 @@
-import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
+import { BaseService } from "../../lib/base-service";
 import { db } from "../../db";
 import { deadLetterEntries as dlqTable } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -11,10 +12,18 @@ export interface DeadLetterEntry {
   retryCount: number;
 }
 
-export class DeadLetterQueue {
+export class DeadLetterQueue extends BaseService {
   private entries: DeadLetterEntry[] = [];
   private readonly maxEntries = 100;
   private loaded = false;
+
+  constructor() {
+    super("DeadLetterQueue");
+  }
+
+  destroy(): void {
+    this.entries = [];
+  }
 
   private async ensureLoaded(): Promise<void> {
     if (this.loaded) return;
@@ -42,10 +51,10 @@ export class DeadLetterQueue {
         retryCount: r.retryCount,
       }));
       this.loaded = true;
-      logger.info("Dead letter queue loaded from database", { count: this.entries.length });
+      this.log("Dead letter queue loaded from database", { count: this.entries.length });
     } catch (err) {
       this.loaded = true;
-      logger.warn("Failed to load dead letter queue from database, will use in-memory only", { error: err instanceof Error ? err.message : String(err) });
+      this.logWarn("Failed to load dead letter queue from database, will use in-memory only", { error: getErrorMessage(err) });
     }
   }
 
@@ -61,7 +70,7 @@ export class DeadLetterQueue {
     if (this.entries.length > this.maxEntries) {
       this.entries = this.entries.slice(-this.maxEntries);
     }
-    logger.warn("Job moved to dead letter queue", {
+    this.logWarn("Job moved to dead letter queue", {
       jobId: job.id,
       projectId: job.projectId,
       retryCount: job.retryCount,
@@ -82,9 +91,9 @@ export class DeadLetterQueue {
       failureReason: entry.failureReason,
       exhaustedAt: entry.exhaustedAt,
       retryCount: entry.retryCount,
-      jobData: entry.job as any,
+      jobData: entry.job as unknown as Record<string, unknown>,
     }).catch(err =>
-      logger.warn("Failed to persist DLQ entry", { error: err instanceof Error ? err.message : String(err) })
+      this.logWarn("Failed to persist DLQ entry", { error: getErrorMessage(err) })
     );
   }
 
@@ -105,7 +114,7 @@ export class DeadLetterQueue {
       this.entries.splice(idx, 1);
       if (db) {
         db.delete(dlqTable).where(eq(dlqTable.jobId, jobId)).catch(err =>
-          logger.warn("Failed to delete DLQ entry from database", { error: err instanceof Error ? err.message : String(err) })
+          this.logWarn("Failed to delete DLQ entry from database", { error: getErrorMessage(err) })
         );
       }
       return true;
@@ -124,7 +133,7 @@ export class DeadLetterQueue {
     this.entries = [];
     if (db) {
       db.delete(dlqTable).catch(err =>
-        logger.warn("Failed to clear DLQ from database", { error: err instanceof Error ? err.message : String(err) })
+        this.logWarn("Failed to clear DLQ from database", { error: getErrorMessage(err) })
       );
     }
     return count;

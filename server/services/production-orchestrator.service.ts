@@ -1,4 +1,5 @@
 import { createLLMClient, LLM_DEFAULTS, generateCompletion } from "../llm-client";
+import { LLM } from "../lib/constants";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { llmSettingsSchema, detectModelRole } from "@shared/schema";
 import { z } from "zod";
@@ -259,13 +260,13 @@ export class ProductionOrchestrator extends BaseService {
   private getPlannerConfig() {
     if (this.settings.useDualModels) {
       return {
-        endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
         model: this.settings.plannerModel || this.settings.model || "",
         temperature: this.settings.plannerTemperature ?? LLM_DEFAULTS.temperature.planner,
       };
     }
     return {
-      endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: this.settings.model || "",
       temperature: LLM_DEFAULTS.temperature.planner,
     };
@@ -274,13 +275,13 @@ export class ProductionOrchestrator extends BaseService {
   private getBuilderConfig() {
     if (this.settings.useDualModels) {
       return {
-        endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
         model: this.settings.builderModel || this.settings.model || "",
         temperature: this.settings.builderTemperature ?? LLM_DEFAULTS.temperature.builder,
       };
     }
     return {
-      endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: this.settings.model || "",
       temperature: LLM_DEFAULTS.temperature.builder,
     };

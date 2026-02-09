@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { projectBudgets } from "@shared/schema";
 import { eq } from "drizzle-orm";
@@ -13,7 +14,7 @@ export class BudgetsRepository {
       const [result] = await db.select().from(projectBudgets).where(eq(projectBudgets.projectId, projectId)).limit(1);
       return result ?? null;
     } catch (err) {
-      logger.error("Failed to find budget", { projectId, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find budget", { projectId, error: getErrorMessage(err) });
       return null;
     }
   }
@@ -42,7 +43,7 @@ export class BudgetsRepository {
       logger.db("Budget created", { projectId });
       return created ?? null;
     } catch (err) {
-      logger.error("Failed to upsert budget", { projectId, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to upsert budget", { projectId, error: getErrorMessage(err) });
       return null;
     }
   }

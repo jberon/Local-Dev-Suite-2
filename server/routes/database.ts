@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { Router } from "express";
 import { db as dbInstance } from "../db";
 import { sql } from "drizzle-orm";
@@ -170,7 +171,7 @@ router.post("/query", asyncHandler(async (req, res) => {
   } catch (error) {
     logger.error("Query execution failed", { error });
     res.status(400).json({ 
-      error: error instanceof Error ? error.message : "Query execution failed" 
+      error: getErrorMessage(error) 
     });
   }
 }));

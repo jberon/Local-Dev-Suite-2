@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { webhookDeliveries } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
@@ -13,7 +14,7 @@ export class WebhooksRepository {
       logger.db("Webhook delivery created", { id: result.id });
       return result;
     } catch (err) {
-      logger.error("Failed to create webhook delivery", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to create webhook delivery", { error: getErrorMessage(err) });
       return null;
     }
   }
@@ -23,7 +24,7 @@ export class WebhooksRepository {
     try {
       return await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.status, "pending"));
     } catch (err) {
-      logger.error("Failed to find pending webhooks", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find pending webhooks", { error: getErrorMessage(err) });
       return [];
     }
   }
@@ -38,7 +39,7 @@ export class WebhooksRepository {
         .returning();
       return !!updated;
     } catch (err) {
-      logger.error("Failed to mark webhook delivered", { id, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to mark webhook delivered", { id, error: getErrorMessage(err) });
       return false;
     }
   }
@@ -53,7 +54,7 @@ export class WebhooksRepository {
         .returning();
       return !!updated;
     } catch (err) {
-      logger.error("Failed to mark webhook failed", { id, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to mark webhook failed", { id, error: getErrorMessage(err) });
       return false;
     }
   }
@@ -71,7 +72,7 @@ export class WebhooksRepository {
       const r = rows[0];
       return { total: Number(r?.total ?? 0), pending: Number(r?.pending ?? 0), delivered: Number(r?.delivered ?? 0), failed: Number(r?.failed ?? 0) };
     } catch (err) {
-      logger.error("Failed to get webhook stats", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to get webhook stats", { error: getErrorMessage(err) });
       return empty;
     }
   }

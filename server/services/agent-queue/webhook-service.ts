@@ -1,4 +1,5 @@
-import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
+import { BaseService } from "../../lib/base-service";
 import type { AgentJob } from "@shared/agent-types";
 import { webhookDeliveryService } from "../webhook-delivery.service";
 
@@ -11,8 +12,16 @@ interface WebhookRegistration {
   secret?: string;
 }
 
-export class WebhookService {
+export class WebhookService extends BaseService {
   private registrations: WebhookRegistration[] = [];
+
+  constructor() {
+    super("WebhookService");
+  }
+
+  destroy(): void {
+    this.registrations = [];
+  }
 
   register(url: string, events: WebhookRegistration["events"], projectId?: string): WebhookRegistration {
     const reg: WebhookRegistration = {
@@ -23,7 +32,7 @@ export class WebhookService {
       createdAt: Date.now(),
     };
     this.registrations.push(reg);
-    logger.info("Webhook registered", { id: reg.id, url, events });
+    this.log("Webhook registered", { id: reg.id, url, events });
     return reg;
   }
 
@@ -65,11 +74,11 @@ export class WebhookService {
       webhookDeliveryService
         .deliver(reg.url, payload, { maxRetries: 5, jobId: job.id })
         .catch((err) => {
-          logger.warn("Webhook delivery persistence failed", {
+          this.logWarn("Webhook delivery persistence failed", {
             webhookId: reg.id,
             event: eventType,
             jobId: job.id,
-            error: err instanceof Error ? err.message : String(err),
+            error: getErrorMessage(err),
           });
         });
     }

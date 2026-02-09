@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getErrorMessage } from "./errors";
 
 export const llmTaskSchema = z.object({
   id: z.string(),
@@ -113,10 +114,10 @@ export function safeParseJSON<T>(
       error: result.error.errors.map(e => `${e.path.join(".")}: ${e.message}`).join("; "),
       raw: parsed,
     };
-  } catch (e) {
+  } catch (e: unknown) {
     return {
       success: false,
-      error: e instanceof Error ? e.message : "JSON parse error",
+      error: getErrorMessage(e),
       raw: text,
     };
   }

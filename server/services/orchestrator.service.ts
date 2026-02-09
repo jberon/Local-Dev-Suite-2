@@ -1,4 +1,5 @@
 import { createLLMClient, LLM_DEFAULTS, generateCompletion } from "../llm-client";
+import { LLM } from "../lib/constants";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { createDreamTeamService, type DreamTeamService } from "./dream-team.service";
 import { llmSettingsSchema, CORE_DREAM_TEAM, detectModelRole, getOptimalTemperature } from "@shared/schema";
@@ -53,7 +54,7 @@ export class AIOrchestrator {
     // Dream Team fallback: Try dual models first, fall back to single model if planner unavailable
     if (projectId && settings.useDualModels && settings.plannerModel) {
       this.dreamTeam = createDreamTeamService({
-        endpoint: settings.endpoint || "http://localhost:1234/v1",
+        endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
         reasoningModel: settings.plannerModel,
         temperature: settings.plannerTemperature,
       });
@@ -61,7 +62,7 @@ export class AIOrchestrator {
       // Fallback: Use single model for Dream Team features if dual models not configured
       logger.info("Falling back to single-model mode for Dream Team");
       this.dreamTeam = createDreamTeamService({
-        endpoint: settings.endpoint || "http://localhost:1234/v1",
+        endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
         reasoningModel: settings.model,
         temperature: LLM_DEFAULTS.temperature.planner,
       });
@@ -318,13 +319,13 @@ export class AIOrchestrator {
       // Use optimal temperature based on model type, fallback to settings or defaults
       const optimalTemp = getOptimalTemperature(model, "planner");
       return {
-        endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
         model,
         temperature: this.settings.plannerTemperature ?? optimalTemp,
       };
     }
     return {
-      endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: this.settings.model || "",
       temperature: LLM_DEFAULTS.temperature.planner,
     };
@@ -336,13 +337,13 @@ export class AIOrchestrator {
       // Use optimal temperature based on model type, fallback to settings or defaults
       const optimalTemp = getOptimalTemperature(model, "builder");
       return {
-        endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
         model,
         temperature: this.settings.builderTemperature ?? optimalTemp,
       };
     }
     return {
-      endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
       model: this.settings.model || "",
       temperature: LLM_DEFAULTS.temperature.builder,
     };
@@ -384,7 +385,7 @@ export class AIOrchestrator {
           // Re-initialize Dream Team with fallback config
           if (this.projectId) {
             this.dreamTeam = createDreamTeamService({
-              endpoint: this.settings.endpoint || "http://localhost:1234/v1",
+              endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
               reasoningModel: this.settings.builderModel,
               temperature: LLM_DEFAULTS.temperature.planner,
             });

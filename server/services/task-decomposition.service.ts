@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 
 export interface Subtask {
@@ -433,7 +434,7 @@ class TaskDecompositionService extends BaseService {
         success: false,
         output: "",
         artifacts: [],
-        errors: [error instanceof Error ? error.message : "Unknown error"],
+        errors: [getErrorMessage(error)],
         metrics: { tokensUsed: 0, timeMs: Date.now() - (subtask.startedAt || Date.now()) }
       };
       task.progress.inProgress--;

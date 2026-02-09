@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
 import { projectMemoryService } from "./project-memory.service";
 
 export interface RefactoringResult {
@@ -333,8 +334,8 @@ class RefactoringAgentService extends BaseService {
             changes.push(change);
             refactoredCode = this.applyChange(refactoredCode, change);
           }
-        } catch (e) {
-          this.logWarn("Failed to apply refactoring", { smell: smell.type, error: e });
+        } catch (e: unknown) {
+          this.logWarn("Failed to apply refactoring", { smell: smell.type, error: getErrorMessage(e) });
         }
       }
     }
@@ -412,8 +413,8 @@ class RefactoringAgentService extends BaseService {
           lineStart: Math.max(1, smell.line - 5),
           lineEnd: Math.min(lines.length, smell.line + 5)
         };
-      } catch (e) {
-        this.logWarn("LLM refactoring failed", { error: e });
+      } catch (e: unknown) {
+        this.logWarn("LLM refactoring failed", { error: getErrorMessage(e) });
       }
     }
 

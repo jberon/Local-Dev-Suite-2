@@ -1,5 +1,6 @@
 /**
- * Estimates token count for a given text string.
+ * Canonical token-estimation utilities.
+ *
  * Uses the common heuristic of ~4 characters per token for English text.
  * This is a fast approximation — actual tokenization varies by model.
  *
@@ -11,6 +12,12 @@
  * Prefer `estimateTokens` (the `/4` variant) for general use.
  * Use `estimateTokensTight` when a closer-to-real-tokeniser count is needed,
  * e.g. when computing cache keys or deciding whether a prompt fits a budget.
+ *
+ * Other copies / variants in the codebase:
+ *   - shared/schema/core.ts  — identical `/4` copy for shared/client code
+ *     (can't import from server/)
+ *   - server/services/context-pruning.service.ts — enhanced BPE-style class
+ *     method with per-content-type heuristics and self-calibration
  */
 
 export function estimateTokens(text: string): number {

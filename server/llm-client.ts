@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { llmCircuitBreaker, CircuitOpenError } from "./lib/circuit-breaker";
 import { getErrorMessage } from "./lib/errors";
-import { TIMING, LIMITS } from "./lib/constants";
+import { TIMING, LIMITS, LLM } from "./lib/constants";
 
 interface LLMClientConfig {
   endpoint: string;
@@ -87,7 +87,7 @@ const LLM_CONFIG = {
   streamChunkSize: parseInt(process.env.LLM_STREAM_CHUNK_SIZE || "1024", 10),
   
   // Default endpoint for LM Studio
-  defaultEndpoint: process.env.LLM_DEFAULT_ENDPOINT || "http://localhost:1234/v1",
+  defaultEndpoint: process.env.LLM_DEFAULT_ENDPOINT || LLM.DEFAULT_ENDPOINT,
   
   // API key for local LM Studio
   apiKey: process.env.LLM_API_KEY || "lm-studio",
@@ -294,7 +294,7 @@ class RequestQueue {
       const result = await request.execute();
       request.resolve(result);
     } catch (error) {
-      request.reject(error instanceof Error ? error : new Error(String(error)));
+      request.reject(error instanceof Error ? error : new Error(getErrorMessage(error)));
     } finally {
       this.activeRequests--;
       this.processQueue();

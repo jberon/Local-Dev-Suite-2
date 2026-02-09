@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { enhancedAnalysisService, AnalysisResult } from "../services/enhanced-analysis.service";
@@ -98,8 +99,8 @@ router.get("/status", asyncHandler(async (_req: Request, res: Response) => {
       },
     });
   } catch (error) {
-    logger.error("Failed to get intelligence status", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get intelligence status" });
+    logger.error("Failed to get intelligence status", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -327,8 +328,8 @@ router.post("/outcome-learning/record", asyncHandler(async (req: Request, res: R
     outcomeLearningService.recordOutcome({ model, taskType, tier, qualityScore, testsPassed, userAccepted, durationMs, tokensUsed, errorCount, refinementsNeeded });
     res.json({ data: { success: true } });
   } catch (error) {
-    logger.error("Failed to record outcome", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to record outcome" });
+    logger.error("Failed to record outcome", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -337,8 +338,8 @@ router.get("/outcome-learning/leaderboard", asyncHandler(async (_req: Request, r
     const leaderboard = outcomeLearningService.getLeaderboard();
     res.json({ data: leaderboard });
   } catch (error) {
-    logger.error("Failed to get leaderboard", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get leaderboard" });
+    logger.error("Failed to get leaderboard", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -347,8 +348,8 @@ router.get("/outcome-learning/insights", asyncHandler(async (_req: Request, res:
     const insights = outcomeLearningService.getInsights();
     res.json({ data: insights });
   } catch (error) {
-    logger.error("Failed to get insights", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get insights" });
+    logger.error("Failed to get insights", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -366,8 +367,8 @@ router.get("/outcome-learning/best-model", asyncHandler(async (req: Request, res
     }
     res.json({ data: result });
   } catch (error) {
-    logger.error("Failed to get best model", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get best model" });
+    logger.error("Failed to get best model", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -384,8 +385,8 @@ router.post("/semantic-context/index", asyncHandler(async (req: Request, res: Re
     await semanticContextService.indexProject(projectId, files);
     res.json({ data: { success: true, projectId } });
   } catch (error) {
-    logger.error("Failed to index project", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to index project" });
+    logger.error("Failed to index project", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -398,8 +399,8 @@ router.post("/semantic-context/retrieve", asyncHandler(async (req: Request, res:
     const results = await semanticContextService.retrieve(projectId, query, topK);
     res.json({ data: results });
   } catch (error) {
-    logger.error("Failed to retrieve context", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to retrieve context" });
+    logger.error("Failed to retrieve context", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -412,8 +413,8 @@ router.get("/semantic-context/stats/:projectId", asyncHandler(async (req: Reques
     }
     res.json({ data: stats });
   } catch (error) {
-    logger.error("Failed to get index stats", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get index stats" });
+    logger.error("Failed to get index stats", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -423,8 +424,8 @@ router.delete("/semantic-context/:projectId", asyncHandler(async (req: Request, 
     semanticContextService.invalidateProject(projectId);
     res.json({ data: { success: true, projectId } });
   } catch (error) {
-    logger.error("Failed to invalidate project index", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to invalidate project index" });
+    logger.error("Failed to invalidate project index", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -441,8 +442,8 @@ router.post("/error-prevention/assess", asyncHandler(async (req: Request, res: R
     const assessment = predictiveErrorPreventionService.assessRisk(prompt, model);
     res.json({ data: assessment });
   } catch (error) {
-    logger.error("Failed to assess risk", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to assess risk" });
+    logger.error("Failed to assess risk", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -455,8 +456,8 @@ router.post("/error-prevention/record", asyncHandler(async (req: Request, res: R
     predictiveErrorPreventionService.recordOutcome(prompt, errorCategory, errorCount, model);
     res.json({ data: { success: true } });
   } catch (error) {
-    logger.error("Failed to record error outcome", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to record error outcome" });
+    logger.error("Failed to record error outcome", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -469,8 +470,8 @@ router.post("/error-prevention/learn", asyncHandler(async (req: Request, res: Re
     const patternId = predictiveErrorPreventionService.learnNewPattern(name, promptExample, errorCategory, scaffolding);
     res.json({ data: { patternId } });
   } catch (error) {
-    logger.error("Failed to learn pattern", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to learn pattern" });
+    logger.error("Failed to learn pattern", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -479,8 +480,8 @@ router.get("/error-prevention/stats", asyncHandler(async (_req: Request, res: Re
     const stats = predictiveErrorPreventionService.getStats();
     res.json({ data: stats });
   } catch (error) {
-    logger.error("Failed to get prevention stats", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get prevention stats" });
+    logger.error("Failed to get prevention stats", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -493,8 +494,8 @@ router.get("/error-prevention/preventive-prompt", asyncHandler(async (req: Reque
     const preventivePrompt = predictiveErrorPreventionService.getPreventivePrompt(prompt);
     res.json({ data: { preventivePrompt } });
   } catch (error) {
-    logger.error("Failed to get preventive prompt", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get preventive prompt" });
+    logger.error("Failed to get preventive prompt", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -511,8 +512,8 @@ router.post("/adaptive-decomposition/strategy", asyncHandler(async (req: Request
     const strategy = adaptiveDecompositionService.getOptimalStrategy(model, taskType, promptComplexity);
     res.json({ data: strategy });
   } catch (error) {
-    logger.error("Failed to get strategy", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get strategy" });
+    logger.error("Failed to get strategy", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -525,8 +526,8 @@ router.post("/adaptive-decomposition/record", asyncHandler(async (req: Request, 
     adaptiveDecompositionService.recordOutcome({ strategyId, model, taskType, promptComplexity, stepCount, qualityScore, completionRate, totalDurationMs, tokensUsed, errorsEncountered });
     res.json({ data: { success: true } });
   } catch (error) {
-    logger.error("Failed to record decomposition outcome", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to record decomposition outcome" });
+    logger.error("Failed to record decomposition outcome", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -535,8 +536,8 @@ router.get("/adaptive-decomposition/profiles", asyncHandler(async (_req: Request
     const profiles = adaptiveDecompositionService.getAllProfiles();
     res.json({ data: profiles });
   } catch (error) {
-    logger.error("Failed to get profiles", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get profiles" });
+    logger.error("Failed to get profiles", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -546,8 +547,8 @@ router.get("/adaptive-decomposition/recommendation/:model", asyncHandler(async (
     const recommendation = adaptiveDecompositionService.getRecommendation(model);
     res.json({ data: recommendation });
   } catch (error) {
-    logger.error("Failed to get recommendation", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get recommendation" });
+    logger.error("Failed to get recommendation", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -556,8 +557,8 @@ router.get("/adaptive-decomposition/thresholds", asyncHandler(async (_req: Reque
     const thresholds = adaptiveDecompositionService.getDecompositionThresholds();
     res.json({ data: thresholds });
   } catch (error) {
-    logger.error("Failed to get thresholds", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get thresholds" });
+    logger.error("Failed to get thresholds", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -574,8 +575,8 @@ router.post("/knowledge/extract", asyncHandler(async (req: Request, res: Respons
     const patterns = crossProjectKnowledgeService.extractPatterns(projectId, files, qualityScore);
     res.json({ data: { patterns, count: patterns.length } });
   } catch (error) {
-    logger.error("Failed to extract patterns", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to extract patterns" });
+    logger.error("Failed to extract patterns", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -588,8 +589,8 @@ router.post("/knowledge/search", asyncHandler(async (req: Request, res: Response
     const patterns = crossProjectKnowledgeService.searchPatterns(query, category);
     res.json({ data: patterns });
   } catch (error) {
-    logger.error("Failed to search patterns", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to search patterns" });
+    logger.error("Failed to search patterns", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -604,8 +605,8 @@ router.get("/knowledge/context", asyncHandler(async (req: Request, res: Response
     const context = crossProjectKnowledgeService.getPatternContext(prompt, maxTokens);
     res.json({ data: { context } });
   } catch (error) {
-    logger.error("Failed to get pattern context", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get pattern context" });
+    logger.error("Failed to get pattern context", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -618,8 +619,8 @@ router.post("/knowledge/record-outcome", asyncHandler(async (req: Request, res: 
     crossProjectKnowledgeService.recordPatternOutcome(patternId, success);
     res.json({ data: { success: true } });
   } catch (error) {
-    logger.error("Failed to record pattern outcome", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to record pattern outcome" });
+    logger.error("Failed to record pattern outcome", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -628,8 +629,8 @@ router.get("/knowledge/stats", asyncHandler(async (_req: Request, res: Response)
     const stats = crossProjectKnowledgeService.getLibraryStats();
     res.json({ data: stats });
   } catch (error) {
-    logger.error("Failed to get library stats", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get library stats" });
+    logger.error("Failed to get library stats", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -642,8 +643,8 @@ router.delete("/knowledge/:patternId", asyncHandler(async (req: Request, res: Re
     }
     res.json({ data: { success: true } });
   } catch (error) {
-    logger.error("Failed to remove pattern", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to remove pattern" });
+    logger.error("Failed to remove pattern", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -657,8 +658,8 @@ router.post("/speculative/configure", asyncHandler(async (req: Request, res: Res
     speculativeGenerationService.configure(config);
     res.json({ data: speculativeGenerationService.getConfig() });
   } catch (error) {
-    logger.error("Failed to configure speculative generation", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to configure speculative generation" });
+    logger.error("Failed to configure speculative generation", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -667,8 +668,8 @@ router.get("/speculative/config", asyncHandler(async (_req: Request, res: Respon
     const config = speculativeGenerationService.getConfig();
     res.json({ data: config });
   } catch (error) {
-    logger.error("Failed to get speculative config", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get speculative config" });
+    logger.error("Failed to get speculative config", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -681,8 +682,8 @@ router.post("/speculative/generate", asyncHandler(async (req: Request, res: Resp
     const result = await speculativeGenerationService.generate(prompt, context);
     res.json({ data: result });
   } catch (error) {
-    logger.error("Failed to generate candidates", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to generate candidates" });
+    logger.error("Failed to generate candidates", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -698,8 +699,8 @@ router.post("/speculative/select", asyncHandler(async (req: Request, res: Respon
     }
     res.json({ data: candidate });
   } catch (error) {
-    logger.error("Failed to select candidate", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to select candidate" });
+    logger.error("Failed to select candidate", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -712,8 +713,8 @@ router.get("/speculative/session/:sessionId", asyncHandler(async (req: Request, 
     }
     res.json({ data: session });
   } catch (error) {
-    logger.error("Failed to get session", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get session" });
+    logger.error("Failed to get session", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -724,8 +725,8 @@ router.get("/speculative/sessions", asyncHandler(async (req: Request, res: Respo
     const sessions = speculativeGenerationService.getRecentSessions(limit);
     res.json({ data: sessions });
   } catch (error) {
-    logger.error("Failed to get sessions", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get sessions" });
+    logger.error("Failed to get sessions", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
@@ -734,8 +735,8 @@ router.get("/speculative/stats", asyncHandler(async (_req: Request, res: Respons
     const stats = speculativeGenerationService.getStats();
     res.json({ data: stats });
   } catch (error) {
-    logger.error("Failed to get speculative stats", { error: error instanceof Error ? error.message : String(error) });
-    res.status(500).json({ error: error instanceof Error ? error.message : "Failed to get speculative stats" });
+    logger.error("Failed to get speculative stats", { error: getErrorMessage(error) });
+    res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 

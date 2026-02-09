@@ -1,3 +1,4 @@
+import { getErrorMessage } from "./lib/errors";
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
@@ -72,17 +73,18 @@ app.use((req, res, next) => {
 (async () => {
   await registerRoutes(httpServer, app);
 
-  app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+  app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {
+    const status = (err as any).status || (err as any).statusCode || 500;
 
-    logger.error("Internal Server Error", { status, path: _req.path }, err);
+    logger.error("Unhandled route error", {
+      method: _req.method,
+      path: _req.path,
+      error: getErrorMessage(err),
+    });
 
-    if (res.headersSent) {
-      return next(err);
+    if (!res.headersSent) {
+      res.status(status).json({ error: "Internal server error" });
     }
-
-    return res.status(status).json({ message });
   });
 
   // importantly only setup vite in development and after
@@ -119,7 +121,7 @@ app.use((req, res, next) => {
     parallelAgentQueue.restoreJobsFromDb().then(count => {
       if (count > 0) logger.info(`Restored ${count} agent jobs from previous session`);
     }).catch(err => {
-      logger.error(`Failed to restore agent jobs: ${err instanceof Error ? err.message : String(err)}`);
+      logger.error(`Failed to restore agent jobs: ${getErrorMessage(err)}`);
     });
   });
 

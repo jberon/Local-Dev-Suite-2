@@ -47,7 +47,7 @@ router.get("/stream", (req, res) => {
     const resources = parallelAgentQueue.getResourceInfo();
     const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
     sse.sendData({ type: "initial:state", data: { jobs, stats, resources, events } });
-  } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
+  } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) }); }
 
   const onJobUpdate = (job: { id: string; [key: string]: unknown }) => {
     if (shouldSendJobUpdate(job.id)) {
@@ -79,7 +79,7 @@ router.get("/stream", (req, res) => {
         lastResourceData = resources;
         lastResourceBroadcast = now;
       }
-    } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
+    } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) }); }
   }, 5000);
 
   sse.onClose(() => {
@@ -137,7 +137,7 @@ router.get("/knowledge/:projectId", asyncHandler(async (req, res) => {
       res.json({ insights: [] });
     }
   } catch (err) {
-    logger.warn("Failed to retrieve knowledge insights", { error: err instanceof Error ? getErrorMessage(err) : String(err), projectId });
+    logger.warn("Failed to retrieve knowledge insights", { error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err), projectId });
     res.json({ insights: [] });
   }
 }));
@@ -213,7 +213,7 @@ router.post("/enqueue", writeRateLimit, agentQueueJobsRateLimit, asyncHandler(as
     logger.info("Job enqueued", { correlationId: req.correlationId, jobId: job.id, projectId: parsed.data.projectId });
     res.json(job);
   } catch (err) {
-    logger.warn("Enqueue failed", { correlationId: req.correlationId, error: err instanceof Error ? getErrorMessage(err) : String(err) });
+    logger.warn("Enqueue failed", { correlationId: req.correlationId, error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) });
     res.status(409).json({ error: err instanceof Error ? getErrorMessage(err) : "Enqueue failed" });
   }
 }));
@@ -459,7 +459,7 @@ router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
       try {
         const project = await storage.getProject(projectId);
         if (project) projectName = project.name;
-      } catch (err) { logger.warn("Failed to fetch project name for refactor", { error: err instanceof Error ? getErrorMessage(err) : String(err), projectId }); }
+      } catch (err) { logger.warn("Failed to fetch project name for refactor", { error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err), projectId }); }
 
       const job = parallelAgentQueue.enqueue(
         projectId,
@@ -468,7 +468,7 @@ router.post("/refactor", writeRateLimit, asyncHandler(async (req, res) => {
       );
       results.push({ projectId, jobId: job.id, status: "queued" });
     } catch (err: unknown) {
-      errors.push({ projectId, error: getErrorMessage(err) || String(err) });
+      errors.push({ projectId, error: getErrorMessage(err) || getErrorMessage(err) });
     }
   }
 
@@ -550,7 +550,7 @@ router.get("/health", asyncHandler(async (_req, res) => {
       overallHealthy = false;
     }
   } catch (err) {
-    checks.database = { status: "unhealthy", details: err instanceof Error ? getErrorMessage(err) : String(err) };
+    checks.database = { status: "unhealthy", details: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) };
     overallHealthy = false;
   }
 
@@ -574,7 +574,7 @@ router.get("/health", asyncHandler(async (_req, res) => {
       },
     };
   } catch (err) {
-    checks.modelPool = { status: "unavailable", details: err instanceof Error ? getErrorMessage(err) : String(err) };
+    checks.modelPool = { status: "unavailable", details: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) };
   }
 
   const stats = parallelAgentQueue.getQueueStats();

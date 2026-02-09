@@ -1,10 +1,17 @@
-import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
+import { BaseService } from "../../lib/base-service";
 import { db } from "../../db";
 import { agentJobs as agentJobsTable } from "@shared/schema";
 import { inArray } from "drizzle-orm";
 import type { AgentJob } from "@shared/agent-types";
 
-export class JobPersistenceService {
+export class JobPersistenceService extends BaseService {
+  constructor() {
+    super("JobPersistenceService");
+  }
+
+  destroy(): void { }
+
   async persistJobToDb(job: AgentJob): Promise<void> {
     try {
       if (!db) throw new Error("Database not initialized");
@@ -45,7 +52,7 @@ export class JobPersistenceService {
         },
       });
     } catch (err) {
-      logger.error(`Failed to persist job ${job.id}: ${err instanceof Error ? err.message : String(err)}`);
+      this.logError(`Failed to persist job ${job.id}: ${getErrorMessage(err)}`);
     }
   }
 
@@ -85,7 +92,7 @@ export class JobPersistenceService {
 
       return jobs;
     } catch (err) {
-      logger.error(`Failed to restore jobs from database: ${err instanceof Error ? err.message : String(err)}`);
+      this.logError(`Failed to restore jobs from database: ${getErrorMessage(err)}`);
       return [];
     }
   }
@@ -96,7 +103,7 @@ export class JobPersistenceService {
       await this.persistJobToDb(job);
       saved++;
     }
-    logger.info(`Saved ${saved} jobs to database`);
+    this.log(`Saved ${saved} jobs to database`);
     return saved;
   }
 }

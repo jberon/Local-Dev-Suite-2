@@ -23,6 +23,10 @@ export const TIMING = {
   DB_CONNECTION_TIMEOUT_MS: 5_000,   // 5 seconds - database connection timeout
 } as const;
 
+export const LLM = {
+  DEFAULT_ENDPOINT: "http://localhost:1234/v1",
+} as const;
+
 export const LIMITS = {
   MAX_RETRIES: 5,
   MAX_CACHE_ENTRIES: 1_000,          // max entries for managed maps / caches

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { EventEmitter } from "events";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
@@ -136,7 +137,7 @@ class ParallelPipelineOrchestratorService extends BaseService {
       state.completedAt = Date.now();
       this.logError("Pipeline execution failed", {
         pipelineId: definition.id,
-        error: error instanceof Error ? error.message : String(error),
+        error: getErrorMessage(error),
       });
     }
 
@@ -256,7 +257,7 @@ class ParallelPipelineOrchestratorService extends BaseService {
       stepState.completedAt = Date.now();
       stepState.result = {
         success: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: getErrorMessage(error),
       };
 
       modelPoolManager.releaseSlot(checkout.slotId, 0, `pipeline:${state.name}:${step.name}:failed`);
@@ -264,7 +265,7 @@ class ParallelPipelineOrchestratorService extends BaseService {
       this.logError("Step execution error", {
         pipelineId: state.id,
         stepName: step.name,
-        error: error instanceof Error ? error.message : String(error),
+        error: getErrorMessage(error),
       });
 
       this.emitProgress(state, "step_failed", step.name);

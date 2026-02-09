@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { gitPublishingService } from "../services/git-publishing.service";
@@ -18,7 +19,7 @@ router.post("/validate-token", async (req: Request, res: Response) => {
     const result = await gitPublishingService.validateToken(validProvider, token);
     res.json(result);
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     logger.error("Git validate-token error", { error: msg });
     res.status(400).json({ error: msg });
   }
@@ -32,7 +33,7 @@ router.post("/repos", async (req: Request, res: Response) => {
     const repos = await gitPublishingService.listRepos(validProvider, token);
     res.json({ repos });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     logger.error("Git list-repos error", { error: msg });
     res.status(400).json({ error: msg });
   }
@@ -47,7 +48,7 @@ router.post("/create-repo", async (req: Request, res: Response) => {
     if (!repo) return res.status(500).json({ error: "Failed to create repository" });
     res.json({ repo });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     logger.error("Git create-repo error", { error: msg });
     res.status(400).json({ error: msg });
   }
@@ -76,7 +77,7 @@ router.post("/push", async (req: Request, res: Response) => {
     const result = await gitPublishingService.pushFiles(validProvider, token, owner, repo, files, message, branch);
     res.json(result);
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     logger.error("Git push error", { error: msg });
     res.status(500).json({ success: false, error: msg });
   }
@@ -89,7 +90,7 @@ router.post("/config", async (req: Request, res: Response) => {
     gitPublishingService.setConfig(projectId, config);
     res.json({ success: true });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     res.status(400).json({ error: msg });
   }
 });
@@ -100,7 +101,7 @@ router.get("/config/:projectId", async (req: Request, res: Response) => {
     const config = gitPublishingService.getConfig(projectId);
     res.json({ config: config || null });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getErrorMessage(err);
     res.status(400).json({ error: msg });
   }
 });

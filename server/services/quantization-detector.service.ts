@@ -234,7 +234,7 @@ class QuantizationDetectorService extends BaseService {
       const os = require("os");
       this.systemMemoryMB = Math.floor(os.totalmem() / (1024 * 1024));
       this.reservedMemoryMB = Math.floor(this.systemMemoryMB * 0.2);
-    } catch (e) {
+    } catch (e: unknown) {
       this.systemMemoryMB = 48 * 1024;
       this.reservedMemoryMB = 8 * 1024;
     }

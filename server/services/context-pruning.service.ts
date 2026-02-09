@@ -53,13 +53,20 @@ export class ContextPruningService extends BaseService {
 
   /**
    * Enhanced token estimation using GPT-style BPE approximation.
-   * More accurate than simple word/character counting.
-   * 
-   * Accuracy improvements:
+   * More accurate than the simple `/4` heuristic used elsewhere.
+   *
+   * This intentionally differs from the canonical estimateTokens in
+   * server/lib/token-estimator.ts (and shared/schema/core.ts) because
+   * context-pruning decisions benefit from content-aware counting and
+   * self-calibration via {@link recordActualTokens}.
+   *
+   * Accuracy improvements over the simple heuristic:
    * - Code blocks tokenize differently (more tokens per character)
    * - URLs and paths are broken into many tokens
    * - Numbers and special characters count differently
    * - Whitespace is often merged with adjacent tokens
+   *
+   * @see server/lib/token-estimator.ts — canonical simple estimator
    */
   estimateTokens(text: string): number {
     if (!text) return 0;

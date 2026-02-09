@@ -224,7 +224,8 @@ export class DreamTeamService {
   async analyzeAndCreateSpecialists(
     projectId: string,
     businessCase: BusinessCase,
-    onThinking?: (content: string) => void
+    onThinking?: (content: string) => void,
+    signal?: AbortSignal
   ): Promise<DreamTeamMember[]> {
     const marty = this.getRequiredMemberById("marty");
     
@@ -258,6 +259,7 @@ export class DreamTeamService {
           messages: [{ role: "user", content: prompt }],
           maxTokens: 2000,
           onChunk: onThinking,
+          signal,
         }
       );
 
@@ -332,7 +334,8 @@ export class DreamTeamService {
     projectId: string,
     userRequest: string,
     context?: string,
-    onThinking?: (content: string) => void
+    onThinking?: (content: string) => void,
+    signal?: AbortSignal
   ): Promise<BusinessCase | null> {
     const marty = this.getRequiredMemberById("marty");
 
@@ -358,6 +361,7 @@ export class DreamTeamService {
           messages: [{ role: "user", content: prompt }],
           maxTokens: 3000,
           onChunk: onThinking,
+          signal,
         }
       );
 
@@ -453,7 +457,8 @@ export class DreamTeamService {
   async generateReadme(
     projectId: string,
     businessCase: BusinessCase,
-    onThinking?: (content: string) => void
+    onThinking?: (content: string) => void,
+    signal?: AbortSignal
   ): Promise<ProjectReadme | null> {
     const martin = this.getRequiredMemberById("martin");
 
@@ -485,6 +490,7 @@ export class DreamTeamService {
           messages: [{ role: "user", content: prompt }],
           maxTokens: 2000,
           onChunk: onThinking,
+          signal,
         }
       );
 

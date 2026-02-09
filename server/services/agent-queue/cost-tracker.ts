@@ -1,4 +1,5 @@
-import logger from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
+import { BaseService } from "../../lib/base-service";
 import { db } from "../../db";
 import { agentCosts as costsTable } from "@shared/schema";
 
@@ -22,9 +23,17 @@ const COST_PER_1K_TOKENS: Record<string, { input: number; output: number }> = {
   default: { input: 0.001, output: 0.003 },
 };
 
-export class CostTracker {
+export class CostTracker extends BaseService {
   private entries: CostEntry[] = [];
   private loaded = false;
+
+  constructor() {
+    super("CostTracker");
+  }
+
+  destroy(): void {
+    this.entries = [];
+  }
 
   private async ensureLoaded(): Promise<void> {
     if (this.loaded) return;
@@ -42,10 +51,10 @@ export class CostTracker {
         timestamp: r.timestamp,
       }));
       this.loaded = true;
-      logger.info("Cost entries loaded from database", { count: this.entries.length });
+      this.log("Cost entries loaded from database", { count: this.entries.length });
     } catch (err) {
       this.loaded = true;
-      logger.warn("Failed to load cost entries from database, will use in-memory only", { error: err instanceof Error ? err.message : String(err) });
+      this.logWarn("Failed to load cost entries from database, will use in-memory only", { error: getErrorMessage(err) });
     }
   }
 
@@ -95,7 +104,7 @@ export class CostTracker {
       estimatedCostUsd: String(entry.estimatedCostUsd),
       timestamp: entry.timestamp,
     }).catch(err =>
-      logger.warn("Failed to persist cost entry", { error: err instanceof Error ? err.message : String(err) })
+      this.logWarn("Failed to persist cost entry", { error: getErrorMessage(err) })
     );
   }
 

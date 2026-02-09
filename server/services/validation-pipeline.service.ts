@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -198,7 +199,7 @@ export class ValidationPipelineService extends BaseService {
         success: false,
         errors: [{
           file: "",
-          message: error instanceof Error ? error.message : "Lint check failed",
+          message: getErrorMessage(error),
           severity: "error",
         }],
         warnings: [],
@@ -271,7 +272,7 @@ export class ValidationPipelineService extends BaseService {
         success: false,
         errors: [{
           file: "",
-          message: error instanceof Error ? error.message : "TypeScript check failed",
+          message: getErrorMessage(error),
           severity: "error",
         }],
         warnings: [],
@@ -362,7 +363,7 @@ export class ValidationPipelineService extends BaseService {
         success: false,
         errors: [{
           file: "",
-          message: error instanceof Error ? error.message : "Test run failed",
+          message: getErrorMessage(error),
           severity: "error",
         }],
         warnings: [],

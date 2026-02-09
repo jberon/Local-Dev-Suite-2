@@ -58,7 +58,7 @@ router.post("/:projectId/build", async (req: Request, res: Response) => {
       url: `http://localhost:${port}`,
     });
   } catch (error: unknown) {
-    logger.error("Local build failed", { projectId: req.params.projectId }, error instanceof Error ? error : new Error(String(error)));
+    logger.error("Local build failed", { projectId: req.params.projectId }, error instanceof Error ? error : new Error(getErrorMessage(error)));
     const projectId = String(req.params.projectId);
     res.status(500).json({ 
       error: "Build failed", 

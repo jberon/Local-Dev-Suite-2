@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db as dbInstance } from "../db";
 import { schemaMigrations, projectFiles } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
@@ -151,7 +152,7 @@ class SchemaEvolutionService extends BaseService {
 
       return { 
         success: false, 
-        error: error instanceof Error ? error.message : "Unknown error" 
+        error: getErrorMessage(error) 
       };
     }
   }
@@ -177,7 +178,7 @@ class SchemaEvolutionService extends BaseService {
     } catch (error) {
       return { 
         success: false, 
-        error: error instanceof Error ? error.message : "Unknown error" 
+        error: getErrorMessage(error) 
       };
     }
   }

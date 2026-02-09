@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { db } from "../db";
 import { deadLetterEntries } from "@shared/schema";
 import { eq, desc } from "drizzle-orm";
@@ -14,7 +15,7 @@ export class DeadLetterRepository {
       logger.db("Dead letter entry created", { id: result.id });
       return result;
     } catch (err) {
-      logger.error("Failed to create dead letter entry", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to create dead letter entry", { error: getErrorMessage(err) });
       return null;
     }
   }
@@ -25,7 +26,7 @@ export class DeadLetterRepository {
       const [result] = await db.select().from(deadLetterEntries).where(eq(deadLetterEntries.id, id)).limit(1);
       return result ?? null;
     } catch (err) {
-      logger.error("Failed to find dead letter entry", { id, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find dead letter entry", { id, error: getErrorMessage(err) });
       return null;
     }
   }
@@ -35,7 +36,7 @@ export class DeadLetterRepository {
     try {
       return await db.select().from(deadLetterEntries).orderBy(desc(deadLetterEntries.exhaustedAt)).limit(limit);
     } catch (err) {
-      logger.error("Failed to find dead letter entries", { error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to find dead letter entries", { error: getErrorMessage(err) });
       return [];
     }
   }
@@ -50,7 +51,7 @@ export class DeadLetterRepository {
         .returning();
       return !!updated;
     } catch (err) {
-      logger.error("Failed to mark dead letter as retried", { id, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to mark dead letter as retried", { id, error: getErrorMessage(err) });
       return false;
     }
   }
@@ -61,7 +62,7 @@ export class DeadLetterRepository {
       const deleted = await db.delete(deadLetterEntries).where(eq(deadLetterEntries.id, id)).returning();
       return deleted.length > 0;
     } catch (err) {
-      logger.error("Failed to remove dead letter entry", { id, error: err instanceof Error ? err.message : String(err) });
+      logger.error("Failed to remove dead letter entry", { id, error: getErrorMessage(err) });
       return false;
     }
   }

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { circuitBreakerRegistry, type CircuitState } from "../lib/circuit-breaker";
@@ -98,7 +99,7 @@ export class ResilienceService extends BaseService {
         this.recordSuccess(key, options?.circuitConfig);
         return result;
       } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error));
+        lastError = error instanceof Error ? error : new Error(getErrorMessage(error));
         
         this.recordFailure(key, lastError, options?.circuitConfig);
 

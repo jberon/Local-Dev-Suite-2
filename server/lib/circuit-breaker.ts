@@ -1,3 +1,4 @@
+import { getErrorMessage } from "./errors";
 import logger from "./logger";
 import { db } from "../db";
 import { circuitBreakerState as cbTable } from "@shared/schema";
@@ -76,7 +77,7 @@ export class CircuitBreaker {
     }
     if (this.config.persist) {
       this.persistState().catch(err =>
-        logger.warn("Failed to persist circuit breaker state after success", { error: err instanceof Error ? err.message : String(err) })
+        logger.warn("Failed to persist circuit breaker state after success", { error: getErrorMessage(err) })
       );
     }
   }
@@ -91,7 +92,7 @@ export class CircuitBreaker {
     }
     if (this.config.persist) {
       this.persistState().catch(err =>
-        logger.warn("Failed to persist circuit breaker state after failure", { error: err instanceof Error ? err.message : String(err) })
+        logger.warn("Failed to persist circuit breaker state after failure", { error: getErrorMessage(err) })
       );
     }
   }
@@ -146,7 +147,7 @@ export class CircuitBreaker {
         set: { failures: this.failures, lastFailure: this.lastFailureTime, state: stateStr },
       });
     } catch (err) {
-      logger.warn("Failed to persist circuit breaker state", { error: err instanceof Error ? err.message : String(err) });
+      logger.warn("Failed to persist circuit breaker state", { error: getErrorMessage(err) });
     }
   }
 
@@ -252,7 +253,7 @@ export class CircuitBreakerRegistry {
         });
       }
     } catch (err) {
-      logger.warn("Failed to save circuit breaker state", { error: err instanceof Error ? err.message : String(err) });
+      logger.warn("Failed to save circuit breaker state", { error: getErrorMessage(err) });
     }
   }
 
@@ -270,7 +271,7 @@ export class CircuitBreakerRegistry {
       }
       logger.info("Circuit breaker state loaded", { count: rows.length });
     } catch (err) {
-      logger.warn("Failed to load circuit breaker state", { error: err instanceof Error ? err.message : String(err) });
+      logger.warn("Failed to load circuit breaker state", { error: getErrorMessage(err) });
     }
   }
 

@@ -1,5 +1,6 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
-import { BaseService } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { generationTracker } from "./generation-tracker.service";
 import { modelPoolManager } from "./model-pool-manager.service";
 import { knowledgeSharing } from "./knowledge-sharing.service";
@@ -28,15 +29,17 @@ class ParallelAgentQueueService extends BaseService {
   private eventBus = new AgentEventBus();
   private persistence = new JobPersistenceService();
   private executionEngine: ExecutionEngine;
-  private jobs = new Map<string, AgentJob>();
+  private jobs!: ManagedMap<string, AgentJob>;
   private completionTimes: number[] = [];
   private maxConcurrentOverride: number | null = null;
   private lastCpuUsage: { idle: number; total: number } | null = null;
-  private activeAbortControllers = new Map<string, AbortController>();
+  private activeAbortControllers!: ManagedMap<string, AbortController>;
   private draining = false;
 
   constructor() {
     super("ParallelAgentQueueService");
+    this.jobs = this.createManagedMap<string, AgentJob>({ maxSize: 500, strategy: "fifo" });
+    this.activeAbortControllers = this.createManagedMap<string, AbortController>({ maxSize: 500, strategy: "fifo" });
     const delegate: ExecutionDelegate = {
       updateJobProgress: (jobId, phase, progress, chunk) => this.updateJobProgress(jobId, phase, progress, chunk),
       completeJob: (jobId, tokensUsed) => this.completeJob(jobId, tokensUsed),
@@ -126,7 +129,7 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     this.processQueue();
     return job;
@@ -143,7 +146,7 @@ class ParallelAgentQueueService extends BaseService {
         const job = this.enqueue(items[i].projectId, items[i].projectName, items[i].prompt, QUEUE_CONFIG.defaultPriority - i * 0.1);
         jobs.push(job);
       } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
+        const reason = getErrorMessage(err);
         skipped.push({ projectId: items[i].projectId, projectName: items[i].projectName, reason });
         logger.warn(`Batch enqueue skipped project ${items[i].projectId}: ${reason}`);
       }
@@ -177,9 +180,9 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
-    webhookService.fire("cancelled", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    webhookService.fire("cancelled", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     this.processQueue();
     return true;
@@ -233,13 +236,13 @@ class ParallelAgentQueueService extends BaseService {
 
     if (job.generatedFiles && job.generatedFiles.length > 0) {
       const verification = codeVerifier.verify(job.generatedFiles);
-      (job as any).verification = verification;
+      job.verification = verification;
       const summary = changeSummaryService.generateSummary(job.id, job.generatedFiles, job.prompt);
-      (job as any).changeSummary = summary;
+      job.changeSummary = summary;
     }
 
     if (tokensUsed > 0 && job.model) {
-      costTracker.record(job.id, job.model, "auto", tokensUsed).catch(err => logger.warn("Cost tracking failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+      costTracker.record(job.id, job.model, "auto", tokensUsed).catch(err => logger.warn("Cost tracking failed", { jobId: job.id, error: getErrorMessage(err) }));
     }
 
     if (job.slotId) {
@@ -251,9 +254,9 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
-    webhookService.fire("completed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    webhookService.fire("completed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     this.processQueue();
   }
@@ -279,16 +282,16 @@ class ParallelAgentQueueService extends BaseService {
     }
 
     if (job.retryCount >= job.maxRetries) {
-      deadLetterQueue.add(job, error).catch(err => logger.warn("DLQ persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+      deadLetterQueue.add(job, error).catch(err => logger.warn("DLQ persist failed", { jobId: job.id, error: getErrorMessage(err) }));
     }
 
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
 
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
-    webhookService.fire("failed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    webhookService.fire("failed", job).catch(err => logger.warn("Webhook fire failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     this.processQueue();
   }
@@ -314,7 +317,7 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
   }
 
   private processQueue(): void {
@@ -370,7 +373,7 @@ class ParallelAgentQueueService extends BaseService {
         this.activeAbortControllers.delete(job.id);
       }
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMsg = getErrorMessage(err);
       if (errMsg === "Generation cancelled" || (err instanceof Error && err.name === "AbortError")) {
         logger.info(`Job ${job.id} was cancelled during generation`);
       } else {
@@ -522,7 +525,7 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
     return true;
   }
 
@@ -538,7 +541,7 @@ class ParallelAgentQueueService extends BaseService {
     this.emit("job:update", job);
     this.emit("stats:update", this.getQueueStats());
     this.emit("resource:update", this.getResourceInfo());
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     this.processQueue();
     return true;
@@ -572,7 +575,7 @@ class ParallelAgentQueueService extends BaseService {
     this.eventBus.addEvent(job.projectId, job.projectName, "queued",
       `"${job.projectName}" retry ${job.retryCount}/${job.maxRetries} (backoff: ${backoffMs}ms)`);
     this.emit("job:update", job);
-    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: err instanceof Error ? err.message : String(err) }));
+    this.persistence.persistJobToDb(job).catch(err => logger.warn("Job persist failed", { jobId: job.id, error: getErrorMessage(err) }));
 
     setTimeout(() => {
       if (job.status === "queued") {

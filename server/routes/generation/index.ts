@@ -14,6 +14,7 @@ import { generationRateLimiter } from "../../middleware/rate-limit";
 import { validateBody } from "../../lib/validation";
 import logger from "../../lib/logger";
 import { asyncHandler } from "../../lib/async-handler";
+import { LLM } from "../../lib/constants";
 
 import { registerChatRoutes } from "./chat.routes.js";
 import { registerPlanBuildRoutes } from "./plan-build.routes.js";
@@ -140,7 +141,7 @@ export async function attemptCodeFix(
     try {
       const modelConfig = getModelForPhase(settings, phase);
       const { client: openai, isCloud } = getActiveLLMClient({
-        endpoint: settings.endpoint || "http://localhost:1234/v1",
+        endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
         model: modelConfig.model,
         temperature: 0.2,
       });

@@ -5,6 +5,7 @@ import { CORE_DREAM_TEAM } from "@shared/schema";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import { LLM } from "../lib/constants";
 import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
@@ -49,7 +50,7 @@ router.get("/members", (req, res) => {
 
 router.get("/projects/:projectId/team", asyncHandler(async (req, res) => {
   const projectId = req.params.projectId as string;
-  const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
   const model = (req.query.model as string) || "";
   
   const service = createDreamTeamService({
@@ -64,7 +65,7 @@ router.get("/projects/:projectId/team", asyncHandler(async (req, res) => {
 router.get("/projects/:projectId/activity", asyncHandler(async (req, res) => {
   const projectId = req.params.projectId as string;
   const limit = parseInt(req.query.limit as string) || 50;
-  const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
   const model = (req.query.model as string) || "";
   
   const service = createDreamTeamService({
@@ -78,7 +79,7 @@ router.get("/projects/:projectId/activity", asyncHandler(async (req, res) => {
 
 router.get("/projects/:projectId/business-case", asyncHandler(async (req, res) => {
   const projectId = req.params.projectId as string;
-  const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
   const model = (req.query.model as string) || "";
   
   const service = createDreamTeamService({
@@ -92,7 +93,7 @@ router.get("/projects/:projectId/business-case", asyncHandler(async (req, res) =
 
 router.get("/projects/:projectId/readme", asyncHandler(async (req, res) => {
   const projectId = req.params.projectId as string;
-  const endpoint = (req.query.endpoint as string) || "http://localhost:1234/v1";
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
   const model = (req.query.model as string) || "";
   
   const service = createDreamTeamService({
@@ -113,6 +114,11 @@ router.post("/business-case/generate", async (req, res) => {
   const { projectId, userRequest, context, endpoint, model, temperature } = parsed.data;
   
   const sse = createSSEConnection(req, res, "business-case-generate");
+  const abortController = new AbortController();
+
+  sse.onClose(() => {
+    abortController.abort();
+  });
 
   const service = createDreamTeamService({
     endpoint,
@@ -129,7 +135,8 @@ router.post("/business-case/generate", async (req, res) => {
         if (sse.isConnected()) {
           sse.sendData({ type: "thinking", content: chunk });
         }
-      }
+      },
+      abortController.signal
     );
 
     if (sse.isConnected()) {
@@ -154,6 +161,11 @@ router.post("/specialists/analyze", async (req, res) => {
   const { projectId, endpoint, model, temperature } = parsed.data;
   
   const sse = createSSEConnection(req, res, "specialists-analyze");
+  const abortController = new AbortController();
+
+  sse.onClose(() => {
+    abortController.abort();
+  });
 
   const service = createDreamTeamService({
     endpoint,
@@ -176,7 +188,8 @@ router.post("/specialists/analyze", async (req, res) => {
         if (sse.isConnected()) {
           sse.sendData({ type: "thinking", content: chunk });
         }
-      }
+      },
+      abortController.signal
     );
 
     if (sse.isConnected()) {
@@ -207,6 +220,11 @@ router.post("/readme/generate", async (req, res) => {
   const { projectId, endpoint, model } = parsed.data;
   
   const sse = createSSEConnection(req, res, "readme-generate");
+  const abortController = new AbortController();
+
+  sse.onClose(() => {
+    abortController.abort();
+  });
 
   const service = createDreamTeamService({
     endpoint,
@@ -228,7 +246,8 @@ router.post("/readme/generate", async (req, res) => {
         if (sse.isConnected()) {
           sse.sendData({ type: "thinking", content: chunk });
         }
-      }
+      },
+      abortController.signal
     );
 
     if (sse.isConnected()) {
@@ -284,7 +303,7 @@ Rules:
 4. End with a clear recommendation that synthesizes all perspectives
 5. Be practical and actionable`;
 
-  const client = createLLMClient({ endpoint: endpoint || "http://localhost:1234/v1" });
+  const client = createLLMClient({ endpoint: endpoint || LLM.DEFAULT_ENDPOINT });
   
   const response = await client.chat.completions.create({
     model: "",

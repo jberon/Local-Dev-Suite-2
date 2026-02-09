@@ -194,7 +194,7 @@ export function GenerationWizard({
           <ConfigureStep
             template={selectedTemplate || {
               ...selectedProductionTemplate!,
-              id: selectedProductionTemplate!.id as any,
+              id: selectedProductionTemplate!.id as unknown as TemplateConfig["id"],
               promptBuilder: (v: Record<string, string>) => selectedProductionTemplate!.promptBuilder(v, productionModules),
             }}
             fieldValues={fieldValues}
@@ -260,7 +260,7 @@ export function GenerationWizard({
           <ReviewStep
             template={selectedTemplate || {
               ...selectedProductionTemplate!,
-              id: selectedProductionTemplate!.id as any,
+              id: selectedProductionTemplate!.id as unknown as TemplateConfig["id"],
               promptBuilder: (v: Record<string, string>) => selectedProductionTemplate!.promptBuilder(v, productionModules),
             }}
             dataModel={dataModel}

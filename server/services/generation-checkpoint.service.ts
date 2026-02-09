@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { v4 as uuidv4 } from "uuid";
 import { TIMING } from "../lib/constants";
@@ -267,7 +268,7 @@ export class GenerationCheckpointService extends BaseService {
         await writeFile(file.path, file.content);
         restoredFiles.push(file.path);
       } catch (error) {
-        errors.push(`Failed to restore ${file.path}: ${error instanceof Error ? error.message : String(error)}`);
+        errors.push(`Failed to restore ${file.path}: ${getErrorMessage(error)}`);
       }
     }
 

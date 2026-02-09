@@ -155,8 +155,7 @@ function HomeInner() {
       toast({
         title: "Session restored from earlier",
         description: "Your previous session has been restored.",
-        "data-testid": "toast-session-restored",
-      } as any);
+      });
     }
   }, []);
 

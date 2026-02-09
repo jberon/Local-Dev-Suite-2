@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
 import { db } from "../db";
@@ -162,7 +163,7 @@ class KnowledgeSharingService extends BaseService {
     }
 
     this.saveEntry(entry).catch(err =>
-      logger.warn("Background save failed for knowledge entry", { error: err instanceof Error ? err.message : String(err) })
+      logger.warn("Background save failed for knowledge entry", { error: getErrorMessage(err) })
     );
 
     logger.info("Knowledge recorded from completion", {
@@ -192,7 +193,7 @@ class KnowledgeSharingService extends BaseService {
         set: { useCount: entry.useCount, relevanceScore: entry.relevanceScore },
       });
     } catch (err) {
-      logger.warn("Failed to persist knowledge entry", { id: entry.id, error: err instanceof Error ? err.message : String(err) });
+      logger.warn("Failed to persist knowledge entry", { id: entry.id, error: getErrorMessage(err) });
     }
   }
 
@@ -221,7 +222,7 @@ class KnowledgeSharingService extends BaseService {
       }
       logger.info("Knowledge entries loaded from database", { count: rows.length });
     } catch (err) {
-      logger.warn("Failed to load knowledge entries from database", { error: err instanceof Error ? err.message : String(err) });
+      logger.warn("Failed to load knowledge entries from database", { error: getErrorMessage(err) });
     }
   }
 

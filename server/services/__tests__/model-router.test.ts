@@ -7,6 +7,7 @@ vi.mock("../../lib/logger", () => ({
 }));
 vi.mock("../../lib/constants", () => ({
   TIMING: { KV_CACHE_TTL_MS: 300000 },
+  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
 }));
 
 vi.mock("../local-model-optimizer.service", () => ({

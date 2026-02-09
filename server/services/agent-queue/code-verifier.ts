@@ -1,4 +1,6 @@
+import { getErrorMessage } from "../../lib/errors";
 import logger from "../../lib/logger";
+import { BaseService } from "../../lib/base-service";
 import path from "path";
 import { WorkerPool } from "../worker-pool.service";
 
@@ -21,20 +23,28 @@ function getWorkerPool(): WorkerPool | null {
     workerPool = new WorkerPool(workerPath, 2, "CodeVerifier");
     return workerPool;
   } catch (err) {
-    logger.warn("[CodeVerifier] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+    logger.warn("[CodeVerifier] Failed to create worker pool, falling back to main thread", {}, err instanceof Error ? err : new Error(getErrorMessage(err)));
     workerPoolFailed = true;
     return null;
   }
 }
 
-export class CodeVerifier {
+export class CodeVerifier extends BaseService {
+  constructor() {
+    super("CodeVerifier");
+  }
+
+  destroy(): void {
+    this.shutdown();
+  }
+
   async verifyAsync(files: Array<{ path: string; content: string }>): Promise<VerificationResult> {
     const pool = getWorkerPool();
     if (pool) {
       try {
         return await pool.execute<VerificationResult>({ files });
       } catch (err) {
-        logger.warn("[CodeVerifier] Worker execution failed, falling back to main thread", {}, err instanceof Error ? err : new Error(String(err)));
+        this.logWarn("[CodeVerifier] Worker execution failed, falling back to main thread", { error: getErrorMessage(err) });
       }
     }
     return this.verify(files);
@@ -104,7 +114,7 @@ export class CodeVerifier {
     try {
       JSON.parse(content);
     } catch (err) {
-      errors.push({ file: path, message: `Invalid JSON: ${err instanceof Error ? err.message : String(err)}` });
+      errors.push({ file: path, message: `Invalid JSON: ${getErrorMessage(err)}` });
     }
   }
 

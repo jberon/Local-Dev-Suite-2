@@ -3,6 +3,7 @@ import { z } from "zod";
 import { runtimeExecutionService, type SSEWriter } from "../services/runtime-execution.service";
 import { asyncHandler } from "../lib/async-handler";
 import { createSSEConnection } from "../lib/sse";
+import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
@@ -59,318 +60,487 @@ const autoHealSchema = z.object({
 });
 
 router.post("/errors", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = reportErrorSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = reportErrorSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const { projectId, ...data } = parsed.data;
+    const error = runtimeExecutionService.reportError(projectId, data);
+    res.json({ success: true, error });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const { projectId, ...data } = parsed.data;
-  const error = runtimeExecutionService.reportError(projectId, data);
-  res.json({ success: true, error });
 }));
 
 router.get("/errors/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const projectId = req.params.projectId as string;
-  const unhandled = parseQueryString(req.query.unhandled as string | undefined);
-  const limit = parseQueryString(req.query.limit as string | undefined);
-  const errors = runtimeExecutionService.getErrors(projectId, {
-    unhandled: unhandled === "true",
-    limit: limit ? Number(limit) : undefined,
-  });
-  res.json({ success: true, errors, count: errors.length });
+  try {
+    const projectId = req.params.projectId as string;
+    const unhandled = parseQueryString(req.query.unhandled as string | undefined);
+    const limit = parseQueryString(req.query.limit as string | undefined);
+    const errors = runtimeExecutionService.getErrors(projectId, {
+      unhandled: unhandled === "true",
+      limit: limit ? Number(limit) : undefined,
+    });
+    res.json({ success: true, errors, count: errors.length });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/errors/:projectId/:errorId/handled", asyncHandler(async (_req: Request, res: Response) => {
-  runtimeExecutionService.markErrorHandled(String(_req.params.projectId), String(_req.params.errorId));
-  res.json({ success: true });
+  try {
+    runtimeExecutionService.markErrorHandled(String(_req.params.projectId), String(_req.params.errorId));
+    res.json({ success: true });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/logs", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = reportLogSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = reportLogSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const { projectId, ...data } = parsed.data;
+    const log = runtimeExecutionService.reportLog(projectId, data);
+    res.json({ success: true, log });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const { projectId, ...data } = parsed.data;
-  const log = runtimeExecutionService.reportLog(projectId, data);
-  res.json({ success: true, log });
 }));
 
 router.get("/logs/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const projectId = req.params.projectId as string;
-  const logs = runtimeExecutionService.getLogs(projectId, {
-    level: parseQueryString(req.query.level as string | undefined),
-    since: parseQueryString(req.query.since as string | undefined),
-    limit: parseQueryString(req.query.limit as string | undefined),
-  });
-  res.json({ success: true, logs, count: logs.length });
+  try {
+    const projectId = req.params.projectId as string;
+    const logs = runtimeExecutionService.getLogs(projectId, {
+      level: parseQueryString(req.query.level as string | undefined),
+      since: parseQueryString(req.query.since as string | undefined),
+      limit: parseQueryString(req.query.limit as string | undefined),
+    });
+    res.json({ success: true, logs, count: logs.length });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.get("/stats/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const stats = runtimeExecutionService.getSessionStats(String(req.params.projectId));
-  res.json({ success: true, stats });
+  try {
+    const stats = runtimeExecutionService.getSessionStats(String(req.params.projectId));
+    res.json({ success: true, stats });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/session/:projectId/start", asyncHandler(async (req: Request, res: Response) => {
-  const session = runtimeExecutionService.startSession(String(req.params.projectId));
-  res.json({ success: true, session });
+  try {
+    const session = runtimeExecutionService.startSession(String(req.params.projectId));
+    res.json({ success: true, session });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/session/:projectId/stop", asyncHandler(async (req: Request, res: Response) => {
-  runtimeExecutionService.stopSession(String(req.params.projectId));
-  res.json({ success: true });
+  try {
+    runtimeExecutionService.stopSession(String(req.params.projectId));
+    res.json({ success: true });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/session/:projectId/clear", asyncHandler(async (req: Request, res: Response) => {
-  runtimeExecutionService.clearSession(String(req.params.projectId));
-  res.json({ success: true });
+  try {
+    runtimeExecutionService.clearSession(String(req.params.projectId));
+    res.json({ success: true });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/autofix/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = autofixSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = autofixSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const result = await runtimeExecutionService.startAutofix(String(req.params.projectId), parsed.data.maxIterations);
+    if (result.noErrors) {
+      return res.json({ success: true, message: "No unhandled errors to fix", fixed: 0 });
+    }
+    res.json({
+      success: true,
+      sessionId: result.sessionId,
+      errorsToFix: result.errorsToFix,
+      message: `Started auto-fix session with ${result.errorsToFix} errors`
+    });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const result = await runtimeExecutionService.startAutofix(String(req.params.projectId), parsed.data.maxIterations);
-  if (result.noErrors) {
-    return res.json({ success: true, message: "No unhandled errors to fix", fixed: 0 });
-  }
-  res.json({
-    success: true,
-    sessionId: result.sessionId,
-    errorsToFix: result.errorsToFix,
-    message: `Started auto-fix session with ${result.errorsToFix} errors`
-  });
 }));
 
 router.post("/analyze-ui/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = analyzeUiSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = analyzeUiSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const analysis = await runtimeExecutionService.analyzeUi(parsed.data.files);
+    res.json({ success: true, analysis });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const analysis = await runtimeExecutionService.analyzeUi(parsed.data.files);
-  res.json({ success: true, analysis });
 }));
 
 router.get("/dependency-graph/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const graph = await runtimeExecutionService.getDependencyGraph(String(req.params.projectId));
-  res.json({ success: true, graph });
+  try {
+    const graph = await runtimeExecutionService.getDependencyGraph(String(req.params.projectId));
+    res.json({ success: true, graph });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/impact/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = impactSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = impactSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const impact = await runtimeExecutionService.getChangeImpact(String(req.params.projectId), parsed.data.filePath);
+    res.json({ success: true, impact });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const impact = await runtimeExecutionService.getChangeImpact(String(req.params.projectId), parsed.data.filePath);
-  res.json({ success: true, impact });
 }));
 
 router.post("/auto-heal/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const parsed = autoHealSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  try {
+    const parsed = autoHealSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+    const sse = createSSEConnection(req, res, "auto-heal");
+    const abortController = new AbortController();
+
+    sse.onClose(() => {
+      abortController.abort();
+    });
+
+    const writer: SSEWriter = {
+      write(data: Record<string, any>): void { sse.sendData(data); },
+      isConnected(): boolean { return sse.isConnected(); },
+      signal: abortController.signal,
+    };
+    await runtimeExecutionService.autoHeal(String(req.params.projectId), parsed.data.code, parsed.data.errors, parsed.data.settings, writer);
+    sse.close();
+  } catch (error: unknown) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: getErrorMessage(error) });
+    }
   }
-  const sse = createSSEConnection(req, res, "auto-heal");
-  const writer: SSEWriter = {
-    write(data: Record<string, any>): void { sse.sendData(data); },
-    isConnected(): boolean { return sse.isConnected(); },
-  };
-  await runtimeExecutionService.autoHeal(String(req.params.projectId), parsed.data.code, parsed.data.errors, parsed.data.settings, writer);
-  sse.close();
 }));
 
 router.post("/test-suite/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { code } = req.body;
-  if (!code) {
-    return res.status(400).json({ error: "code is required" });
+  try {
+    const { code } = req.body;
+    if (!code) {
+      return res.status(400).json({ error: "code is required" });
+    }
+    const result = runtimeExecutionService.generateTestSuite(String(req.params.projectId), code);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const result = runtimeExecutionService.generateTestSuite(String(req.params.projectId), code);
-  res.json(result);
 }));
 
 router.post("/test-results/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { suiteId, results } = req.body;
-  if (!suiteId || !results) {
-    return res.status(400).json({ error: "suiteId and results are required" });
+  try {
+    const { suiteId, results } = req.body;
+    if (!suiteId || !results) {
+      return res.status(400).json({ error: "suiteId and results are required" });
+    }
+    const data = runtimeExecutionService.recordTestResults(suiteId, results);
+    res.json(data);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const data = runtimeExecutionService.recordTestResults(suiteId, results);
-  res.json(data);
 }));
 
 router.post("/analyze-complexity", asyncHandler(async (_req: Request, res: Response) => {
-  const { prompt, existingCode } = _req.body;
-  const result = runtimeExecutionService.analyzeComplexity(prompt, existingCode);
-  res.json(result);
+  try {
+    const { prompt, existingCode } = _req.body;
+    const result = runtimeExecutionService.analyzeComplexity(prompt, existingCode);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/detect-env/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.detectEnv(req.body.code);
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.detectEnv(req.body.code);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/dependency-graph/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.buildDependencyGraph(String(req.params.projectId), req.body.files);
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.buildDependencyGraph(String(req.params.projectId), req.body.files);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/dependency-context/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { targetFile, files, maxTokens } = req.body;
-  const result = runtimeExecutionService.getDependencyContext(String(req.params.projectId), targetFile, files, maxTokens);
-  res.json(result);
+  try {
+    const { targetFile, files, maxTokens } = req.body;
+    const result = runtimeExecutionService.getDependencyContext(String(req.params.projectId), targetFile, files, maxTokens);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.get("/project-state/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.getProjectState(String(req.params.projectId));
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.getProjectState(String(req.params.projectId));
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/project-state/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.handleProjectStateAction(String(req.params.projectId), req.body);
-  if (!result.success) {
-    return res.status(400).json({ error: result.error });
+  try {
+    const result = runtimeExecutionService.handleProjectStateAction(String(req.params.projectId), req.body);
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+    res.json(result.data);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  res.json(result.data);
 }));
 
 router.post("/health-check/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { code } = req.body;
-  if (!code) {
-    return res.status(400).json({ error: "code is required" });
+  try {
+    const { code } = req.body;
+    if (!code) {
+      return res.status(400).json({ error: "code is required" });
+    }
+    const healthCheck = runtimeExecutionService.runHealthCheck(String(req.params.projectId), code);
+    res.json(healthCheck);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const healthCheck = runtimeExecutionService.runHealthCheck(String(req.params.projectId), code);
-  res.json(healthCheck);
 }));
 
 router.post("/feature-manifest/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { prompt } = req.body;
-  if (!prompt) {
-    return res.status(400).json({ error: "prompt is required" });
+  try {
+    const { prompt } = req.body;
+    if (!prompt) {
+      return res.status(400).json({ error: "prompt is required" });
+    }
+    const manifest = runtimeExecutionService.generateFeatureManifest(String(req.params.projectId), prompt);
+    res.json(manifest);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const manifest = runtimeExecutionService.generateFeatureManifest(String(req.params.projectId), prompt);
-  res.json(manifest);
 }));
 
 router.get("/feature-manifest/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.getFeatureManifest(String(req.params.projectId));
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.getFeatureManifest(String(req.params.projectId));
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/feature-manifest/:projectId/mark", asyncHandler(async (req: Request, res: Response) => {
-  const { code } = req.body;
-  if (!code) {
-    return res.status(400).json({ error: "code is required" });
+  try {
+    const { code } = req.body;
+    if (!code) {
+      return res.status(400).json({ error: "code is required" });
+    }
+    const result = runtimeExecutionService.markFeaturesByCode(String(req.params.projectId), code);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const result = runtimeExecutionService.markFeaturesByCode(String(req.params.projectId), code);
-  res.json(result);
 }));
 
 router.post("/sequential-build/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { prompt, steps } = req.body;
-  if (!prompt || !Array.isArray(steps) || steps.length === 0) {
-    return res.status(400).json({ error: "prompt and steps array are required" });
+  try {
+    const { prompt, steps } = req.body;
+    if (!prompt || !Array.isArray(steps) || steps.length === 0) {
+      return res.status(400).json({ error: "prompt and steps array are required" });
+    }
+    const pipeline = runtimeExecutionService.createBuildPipeline(String(req.params.projectId), prompt, steps);
+    res.json(pipeline);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const pipeline = runtimeExecutionService.createBuildPipeline(String(req.params.projectId), prompt, steps);
-  res.json(pipeline);
 }));
 
 router.get("/sequential-build/:pipelineId/progress", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.getPipelineProgress(String(req.params.pipelineId));
-  if (!result.exists) {
-    return res.json({ exists: false, progress: null });
+  try {
+    const result = runtimeExecutionService.getPipelineProgress(String(req.params.pipelineId));
+    if (!result.exists) {
+      return res.json({ exists: false, progress: null });
+    }
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  res.json(result);
 }));
 
 router.post("/sequential-build/:pipelineId/next", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.getNextPipelineStep(String(req.params.pipelineId));
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.getNextPipelineStep(String(req.params.pipelineId));
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/sequential-build/:pipelineId/complete", asyncHandler(async (req: Request, res: Response) => {
-  const { stepId, code, qualityScore, healthPassed } = req.body;
-  if (!stepId || !code) {
-    return res.status(400).json({ error: "stepId and code are required" });
+  try {
+    const { stepId, code, qualityScore, healthPassed } = req.body;
+    if (!stepId || !code) {
+      return res.status(400).json({ error: "stepId and code are required" });
+    }
+    const pipeline = runtimeExecutionService.completePipelineStep(String(req.params.pipelineId), stepId, {
+      code, qualityScore, healthPassed,
+    });
+    if (!pipeline) {
+      return res.status(404).json({ error: "Pipeline or step not found" });
+    }
+    res.json(pipeline);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const pipeline = runtimeExecutionService.completePipelineStep(String(req.params.pipelineId), stepId, {
-    code, qualityScore, healthPassed,
-  });
-  if (!pipeline) {
-    return res.status(404).json({ error: "Pipeline or step not found" });
-  }
-  res.json(pipeline);
 }));
 
 router.post("/sequential-build/:pipelineId/fail", asyncHandler(async (req: Request, res: Response) => {
-  const { stepId, error } = req.body;
-  if (!stepId || !error) {
-    return res.status(400).json({ error: "stepId and error are required" });
+  try {
+    const { stepId, error } = req.body;
+    if (!stepId || !error) {
+      return res.status(400).json({ error: "stepId and error are required" });
+    }
+    const pipeline = runtimeExecutionService.failPipelineStep(String(req.params.pipelineId), stepId, error);
+    if (!pipeline) {
+      return res.status(404).json({ error: "Pipeline or step not found" });
+    }
+    res.json(pipeline);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const pipeline = runtimeExecutionService.failPipelineStep(String(req.params.pipelineId), stepId, error);
-  if (!pipeline) {
-    return res.status(404).json({ error: "Pipeline or step not found" });
-  }
-  res.json(pipeline);
 }));
 
 router.post("/context-reduce/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { targetFile, userMessage, relatedFiles, maxTokenBudget } = req.body;
-  if (!targetFile || !userMessage || !Array.isArray(relatedFiles)) {
-    return res.status(400).json({ error: "targetFile, userMessage, and relatedFiles array are required" });
+  try {
+    const { targetFile, userMessage, relatedFiles, maxTokenBudget } = req.body;
+    if (!targetFile || !userMessage || !Array.isArray(relatedFiles)) {
+      return res.status(400).json({ error: "targetFile, userMessage, and relatedFiles array are required" });
+    }
+    const reduction = runtimeExecutionService.reduceContext(String(req.params.projectId), targetFile, userMessage, relatedFiles, maxTokenBudget);
+    res.json(reduction);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const reduction = runtimeExecutionService.reduceContext(String(req.params.projectId), targetFile, userMessage, relatedFiles, maxTokenBudget);
-  res.json(reduction);
 }));
 
 router.get("/hooks/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const hooks = runtimeExecutionService.getHooks(String(req.params.projectId));
-  res.json(hooks);
+  try {
+    const hooks = runtimeExecutionService.getHooks(String(req.params.projectId));
+    res.json(hooks);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/hooks/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const { event, action } = req.body;
-  if (!event || !action) {
-    return res.status(400).json({ error: "event and action are required" });
+  try {
+    const { event, action } = req.body;
+    if (!event || !action) {
+      return res.status(400).json({ error: "event and action are required" });
+    }
+    const hook = runtimeExecutionService.addHook(String(req.params.projectId), event, action);
+    res.json(hook);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const hook = runtimeExecutionService.addHook(String(req.params.projectId), event, action);
-  res.json(hook);
 }));
 
 router.delete("/hooks/:projectId/:hookId", asyncHandler(async (req: Request, res: Response) => {
-  const removed = runtimeExecutionService.removeHook(String(req.params.projectId), String(req.params.hookId));
-  res.json({ removed });
+  try {
+    const removed = runtimeExecutionService.removeHook(String(req.params.projectId), String(req.params.hookId));
+    res.json({ removed });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.post("/hooks/:projectId/toggle", asyncHandler(async (req: Request, res: Response) => {
-  const { hookId, enabled } = req.body;
-  if (!hookId || typeof enabled !== "boolean") {
-    return res.status(400).json({ error: "hookId and enabled (boolean) are required" });
+  try {
+    const { hookId, enabled } = req.body;
+    if (!hookId || typeof enabled !== "boolean") {
+      return res.status(400).json({ error: "hookId and enabled (boolean) are required" });
+    }
+    const toggled = runtimeExecutionService.toggleHook(String(req.params.projectId), hookId, enabled);
+    res.json({ toggled });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const toggled = runtimeExecutionService.toggleHook(String(req.params.projectId), hookId, enabled);
-  res.json({ toggled });
 }));
 
 router.post("/hooks/:projectId/fire", asyncHandler(async (req: Request, res: Response) => {
-  const { event, context } = req.body;
-  if (!event) {
-    return res.status(400).json({ error: "event is required" });
+  try {
+    const { event, context } = req.body;
+    if (!event) {
+      return res.status(400).json({ error: "event is required" });
+    }
+    const result = await runtimeExecutionService.fireHooks(String(req.params.projectId), event, context);
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
   }
-  const result = await runtimeExecutionService.fireHooks(String(req.params.projectId), event, context);
-  res.json(result);
 }));
 
 router.get("/hooks/:projectId/history", asyncHandler(async (req: Request, res: Response) => {
-  const limit = parseInt(String(req.query.limit || "20"), 10);
-  const history = runtimeExecutionService.getHookHistory(String(req.params.projectId), limit);
-  res.json({ history });
+  try {
+    const limit = parseInt(String(req.query.limit || "20"), 10);
+    const history = runtimeExecutionService.getHookHistory(String(req.params.projectId), limit);
+    res.json({ history });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.get("/pipelines/:projectId", asyncHandler(async (req: Request, res: Response) => {
-  const result = runtimeExecutionService.getActivePipeline(String(req.params.projectId));
-  res.json(result);
+  try {
+    const result = runtimeExecutionService.getActivePipeline(String(req.params.projectId));
+    res.json(result);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 router.get("/model-stats", asyncHandler(async (_req, res) => {
-  const stats = runtimeExecutionService.getModelStats();
-  res.json(stats);
+  try {
+    const stats = runtimeExecutionService.getModelStats();
+    res.json(stats);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
 }));
 
 export default router;

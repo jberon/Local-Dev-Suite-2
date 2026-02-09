@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../lib/errors";
 import type { Express, Request, Response } from "express";
 import OpenAI from "openai";
 import { chatStorage } from "./storage";
@@ -15,7 +16,7 @@ export function registerChatRoutes(app: Express): void {
       const conversations = await chatStorage.getAllConversations();
       res.json(conversations);
     } catch (error) {
-      logger.error("Error fetching conversations", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error fetching conversations", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to fetch conversations" });
     }
   });
@@ -30,7 +31,7 @@ export function registerChatRoutes(app: Express): void {
       const messages = await chatStorage.getMessagesByConversation(id);
       res.json({ ...conversation, messages });
     } catch (error) {
-      logger.error("Error fetching conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error fetching conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to fetch conversation" });
     }
   });
@@ -41,7 +42,7 @@ export function registerChatRoutes(app: Express): void {
       const conversation = await chatStorage.createConversation(title || "New Chat");
       res.status(201).json(conversation);
     } catch (error) {
-      logger.error("Error creating conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error creating conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to create conversation" });
     }
   });
@@ -52,7 +53,7 @@ export function registerChatRoutes(app: Express): void {
       await chatStorage.deleteConversation(id);
       res.status(204).send();
     } catch (error) {
-      logger.error("Error deleting conversation", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error deleting conversation", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       res.status(500).json({ error: "Failed to delete conversation" });
     }
   });
@@ -71,17 +72,23 @@ export function registerChatRoutes(app: Express): void {
       }));
 
       const sse = createSSEConnection(req, res, "chat-stream");
+      const abortController = new AbortController();
+
+      sse.onClose(() => {
+        abortController.abort();
+      });
 
       const stream = await openai.chat.completions.create({
         model: "gpt-5.1",
         messages: chatMessages,
         stream: true,
         max_completion_tokens: 2048,
-      });
+      }, { signal: abortController.signal });
 
       let fullResponse = "";
 
       for await (const chunk of stream) {
+        if (!sse.isConnected()) break;
         const content = chunk.choices[0]?.delta?.content || "";
         if (content) {
           fullResponse += content;
@@ -94,7 +101,7 @@ export function registerChatRoutes(app: Express): void {
       sse.sendData({ done: true });
       sse.close();
     } catch (error) {
-      logger.error("Error sending message", {}, error instanceof Error ? error : new Error(String(error)));
+      logger.error("Error sending message", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       if (res.headersSent) {
         res.write(`data: ${JSON.stringify({ error: "Failed to send message" })}\n\n`);
         res.end();

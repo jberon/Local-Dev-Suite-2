@@ -1,4 +1,6 @@
+import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { LLM } from "../lib/constants";
 import { modelPoolManager } from "./model-pool-manager.service";
 import { lazyService } from "../lib/lazy-service";
 
@@ -281,7 +283,7 @@ class SpeculativeGenerationService extends BaseService {
       this.logError("Speculative generation failed", {
         sessionId,
         error:
-          error instanceof Error ? error.message : String(error),
+          getErrorMessage(error),
       });
       throw error;
     }
@@ -398,7 +400,7 @@ class SpeculativeGenerationService extends BaseService {
         } catch (err) {
           checkout.release();
           this.logWarn("Pool slot generation failed, trying direct fetch", {
-            error: err instanceof Error ? err.message : String(err),
+            error: getErrorMessage(err),
           });
         }
       }
@@ -411,7 +413,7 @@ class SpeculativeGenerationService extends BaseService {
 
       try {
         const response = await fetch(
-          "http://localhost:1234/v1/chat/completions",
+          `${LLM.DEFAULT_ENDPOINT}/chat/completions`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -457,14 +459,14 @@ class SpeculativeGenerationService extends BaseService {
         clearTimeout(timeout);
         this.logWarn("Direct LLM fetch error", {
           error:
-            fetchErr instanceof Error ? fetchErr.message : String(fetchErr),
+            getErrorMessage(fetchErr),
         });
         return { code: "", tokensUsed: 0, durationMs: Date.now() - startTime };
       }
     } catch (outerErr) {
       this.logError("generateCode unexpected error", {
         error:
-          outerErr instanceof Error ? outerErr.message : String(outerErr),
+          getErrorMessage(outerErr),
       });
       return { code: "", tokensUsed: 0, durationMs: Date.now() - startTime };
     }

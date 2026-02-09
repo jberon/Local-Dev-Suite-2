@@ -1,8 +1,9 @@
-import { BaseService } from "../lib/base-service";
+import { getErrorMessage } from "../lib/errors";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { llmConnectionPool } from "../lib/llm-connection-pool";
 import OpenAI from "openai";
 import { lazyService } from "../lib/lazy-service";
-import { TIMING } from "../lib/constants";
+import { TIMING, LLM } from "../lib/constants";
 
 export interface ModelSlot {
   id: string;
@@ -59,7 +60,7 @@ export interface PoolStats {
 }
 
 const DEFAULT_CONFIG: PoolConfig = {
-  endpoints: ["http://localhost:1234/v1"],
+  endpoints: [LLM.DEFAULT_ENDPOINT],
   maxSlotsPerModel: 3,
   slotTimeoutMs: TIMING.SLOT_TIMEOUT_MS,
   discoveryIntervalMs: TIMING.KEEPALIVE_INTERVAL_MS,
@@ -68,10 +69,10 @@ const DEFAULT_CONFIG: PoolConfig = {
 
 class ModelPoolManagerService extends BaseService {
   private static instance: ModelPoolManagerService;
-  private slots: Map<string, ModelSlot> = new Map();
+  private slots!: ManagedMap<string, ModelSlot>;
   private config: PoolConfig = { ...DEFAULT_CONFIG };
   private discoveryTimer: ReturnType<typeof setInterval> | null = null;
-  private discoveredModels: Map<string, DiscoveredModel[]> = new Map();
+  private discoveredModels!: ManagedMap<string, DiscoveredModel[]>;
   private waitQueue: Array<{
     resolve: (checkout: SlotCheckout) => void;
     role: "planner" | "builder" | "reviewer" | "any";
@@ -82,6 +83,8 @@ class ModelPoolManagerService extends BaseService {
 
   private constructor() {
     super("ModelPoolManager");
+    this.slots = this.createManagedMap<string, ModelSlot>({ maxSize: 100, strategy: "lru" });
+    this.discoveredModels = this.createManagedMap<string, DiscoveredModel[]>({ maxSize: 50, strategy: "lru" });
   }
 
   static getInstance(): ModelPoolManagerService {
@@ -120,13 +123,16 @@ class ModelPoolManagerService extends BaseService {
         llmConnectionPool.markUnhealthy(endpoint);
         this.logWarn("Model discovery failed", {
           endpoint,
-          error: error instanceof Error ? error.message : String(error),
+          error: getErrorMessage(error),
         });
         results.set(endpoint, []);
       }
     }
 
-    this.discoveredModels = results;
+    this.discoveredModels.clear();
+    for (const [key, value] of results.entries()) {
+      this.discoveredModels.set(key, value);
+    }
     await this.syncSlots();
     return results;
   }
@@ -408,7 +414,7 @@ class ModelPoolManagerService extends BaseService {
     return Array.from(this.slots.values());
   }
 
-  getDiscoveredModels(): Map<string, DiscoveredModel[]> {
+  getDiscoveredModels(): ManagedMap<string, DiscoveredModel[]> {
     return this.discoveredModels;
   }
 

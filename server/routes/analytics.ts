@@ -7,6 +7,7 @@ import type { AnalyticsEventType } from "@shared/schema";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { logger } from "../lib/logger";
+import { LLM } from "../lib/constants";
 
 const router = Router();
 
@@ -96,7 +97,7 @@ router.post("/generate-insights", asyncHandler(async (req, res) => {
   const positivePrompts = await analyticsStorage.getPositiveFeedbacks();
   
   const openai = createLLMClient({
-    endpoint: settings.endpoint || "http://localhost:1234/v1",
+    endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
     model: settings.model,
     temperature: LLM_DEFAULTS.temperature.builder,
   });
@@ -191,7 +192,7 @@ router.post("/query", asyncHandler(async (req, res) => {
   const overview = await analyticsStorage.getOverview();
   
   const openai = createLLMClient({
-    endpoint: settings.endpoint || "http://localhost:1234/v1",
+    endpoint: settings.endpoint || LLM.DEFAULT_ENDPOINT,
     model: settings.model,
     temperature: LLM_DEFAULTS.temperature.planner,
   });

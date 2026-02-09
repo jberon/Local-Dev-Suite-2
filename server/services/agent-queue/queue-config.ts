@@ -1,0 +1,18 @@
+export const QUEUE_CONFIG = {
+  ringBufferCapacity: 500,
+  maxRetries: 3,
+  maxStreamChunks: 200,
+  streamChunkTruncateAt: 100,
+  completionTimesHistory: 50,
+  defaultPriority: 5,
+  maxPriority: 10,
+  memoryThresholds: { gb128: 8, gb64: 6, gb48: 4, gb32: 3, gb16: 2, default: 1 },
+  retryBackoffBaseMs: 1000,
+  retryBackoffMaxMs: 30000,
+  sseDebounceMemoryDeltaGB: 0.5,
+  sseDebounceGpuDeltaPercent: 5,
+  sseJobRateLimit: 10,
+  sseHeartbeatIntervalMs: 15000,
+  sseResourcePollIntervalMs: 5000,
+  sseResourceMinIntervalMs: 3000,
+};

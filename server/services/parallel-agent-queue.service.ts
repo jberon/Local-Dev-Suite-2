@@ -1,0 +1,418 @@
+import logger from "../lib/logger";
+import { generationTracker, GenerationStatus } from "./generation-tracker.service";
+import { modelPoolManager } from "./model-pool-manager.service";
+import * as os from "os";
+
+export interface AgentJob {
+  id: string;
+  projectId: string;
+  projectName: string;
+  prompt: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  priority: number;
+  queuedAt: number;
+  startedAt: number | null;
+  completedAt: number | null;
+  slotId: string | null;
+  model: string | null;
+  error: string | null;
+  tokensUsed: number;
+  streamChunks: string[];
+  phase: string;
+  estimatedTimeMs: number | null;
+  progress: number;
+}
+
+export interface AgentEvent {
+  id: string;
+  timestamp: number;
+  projectId: string;
+  projectName: string;
+  type: "queued" | "started" | "progress" | "completed" | "failed" | "cancelled" | "knowledge_shared" | "resource_warning";
+  message: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ResourceInfo {
+  totalMemoryGB: number;
+  freeMemoryGB: number;
+  cpuCores: number;
+  cpuUsagePercent: number;
+  maxConcurrentAgents: number;
+  currentConcurrentAgents: number;
+  queuedAgents: number;
+  modelSlots: {
+    total: number;
+    busy: number;
+    available: number;
+  };
+  platform: string;
+  arch: string;
+}
+
+export interface QueueStats {
+  totalJobs: number;
+  runningJobs: number;
+  queuedJobs: number;
+  completedJobs: number;
+  failedJobs: number;
+  avgCompletionTimeMs: number;
+  throughputPerHour: number;
+}
+
+class ParallelAgentQueueService {
+  private jobs = new Map<string, AgentJob>();
+  private events: AgentEvent[] = [];
+  private maxEvents = 500;
+  private completionTimes: number[] = [];
+  private maxConcurrentOverride: number | null = null;
+  private lastCpuUsage: { idle: number; total: number } | null = null;
+
+  getMaxConcurrentAgents(): number {
+    if (this.maxConcurrentOverride !== null) {
+      return this.maxConcurrentOverride;
+    }
+    const totalMemGB = os.totalmem() / (1024 * 1024 * 1024);
+    const cpuCores = os.cpus().length;
+    if (totalMemGB >= 128) return Math.min(8, cpuCores);
+    if (totalMemGB >= 64) return Math.min(6, cpuCores);
+    if (totalMemGB >= 48) return Math.min(4, cpuCores);
+    if (totalMemGB >= 32) return Math.min(3, cpuCores);
+    if (totalMemGB >= 16) return 2;
+    return 1;
+  }
+
+  setMaxConcurrent(max: number): void {
+    this.maxConcurrentOverride = Math.max(1, Math.min(max, 10));
+    logger.info(`Max concurrent agents set to ${this.maxConcurrentOverride}`);
+  }
+
+  enqueue(projectId: string, projectName: string, prompt: string, priority: number = 5): AgentJob {
+    const existing = this.getRunningJob(projectId);
+    if (existing) {
+      throw new Error(`Project ${projectId} already has an active job`);
+    }
+
+    const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const job: AgentJob = {
+      id,
+      projectId,
+      projectName,
+      prompt,
+      status: "queued",
+      priority,
+      queuedAt: Date.now(),
+      startedAt: null,
+      completedAt: null,
+      slotId: null,
+      model: null,
+      error: null,
+      tokensUsed: 0,
+      streamChunks: [],
+      phase: "Queued",
+      estimatedTimeMs: this.estimateTime(),
+      progress: 0,
+    };
+
+    this.jobs.set(id, job);
+    this.addEvent(projectId, projectName, "queued", `Project "${projectName}" added to build queue`);
+    generationTracker.start(projectId, prompt);
+    generationTracker.updatePhase(projectId, "Queued - waiting for model slot");
+
+    logger.info(`Agent job enqueued`, { jobId: id, projectId, projectName, priority });
+
+    this.processQueue();
+    return job;
+  }
+
+  enqueueBatch(items: Array<{ projectId: string; projectName: string; prompt: string }>): AgentJob[] {
+    const jobs: AgentJob[] = [];
+    for (let i = 0; i < items.length; i++) {
+      try {
+        const job = this.enqueue(items[i].projectId, items[i].projectName, items[i].prompt, 5 - i * 0.1);
+        jobs.push(job);
+      } catch (err) {
+        logger.warn(`Batch enqueue skipped project ${items[i].projectId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return jobs;
+  }
+
+  cancel(jobId: string): boolean {
+    const job = this.jobs.get(jobId);
+    if (!job) return false;
+    if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") return false;
+
+    job.status = "cancelled";
+    job.completedAt = Date.now();
+    job.phase = "Cancelled";
+    this.addEvent(job.projectId, job.projectName, "cancelled", `Build cancelled for "${job.projectName}"`);
+    generationTracker.fail(job.projectId, "Cancelled by user");
+
+    if (job.slotId) {
+      modelPoolManager.releaseSlot(job.slotId, job.tokensUsed, `cancelled:${job.projectName}`);
+      job.slotId = null;
+    }
+
+    this.processQueue();
+    return true;
+  }
+
+  cancelByProject(projectId: string): boolean {
+    const job = this.getActiveJob(projectId);
+    if (!job) return false;
+    return this.cancel(job.id);
+  }
+
+  updateJobProgress(jobId: string, phase: string, progress: number, chunk?: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "running") return;
+
+    job.phase = phase;
+    job.progress = Math.min(100, Math.max(0, progress));
+    if (chunk) {
+      job.streamChunks.push(chunk);
+      if (job.streamChunks.length > 200) {
+        job.streamChunks = job.streamChunks.slice(-100);
+      }
+    }
+    generationTracker.updatePhase(job.projectId, phase);
+  }
+
+  completeJob(jobId: string, tokensUsed: number = 0): void {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "running") return;
+
+    const duration = Date.now() - (job.startedAt || Date.now());
+
+    job.status = "completed";
+    job.completedAt = Date.now();
+    job.tokensUsed = tokensUsed;
+    job.progress = 100;
+    job.phase = "Completed";
+    this.completionTimes.push(duration);
+    if (this.completionTimes.length > 50) this.completionTimes = this.completionTimes.slice(-50);
+
+    this.addEvent(job.projectId, job.projectName, "completed",
+      `"${job.projectName}" build completed in ${Math.round(duration / 1000)}s`,
+      { tokensUsed, durationMs: duration }
+    );
+
+    generationTracker.complete(job.projectId);
+
+    if (job.slotId) {
+      modelPoolManager.releaseSlot(job.slotId, tokensUsed, job.projectName);
+      job.slotId = null;
+    }
+
+    this.processQueue();
+  }
+
+  failJob(jobId: string, error: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job || (job.status !== "running" && job.status !== "queued")) return;
+
+    job.status = "failed";
+    job.completedAt = Date.now();
+    job.error = error;
+    job.phase = "Failed";
+
+    this.addEvent(job.projectId, job.projectName, "failed",
+      `"${job.projectName}" build failed: ${error.slice(0, 100)}`
+    );
+
+    generationTracker.fail(job.projectId, error);
+
+    if (job.slotId) {
+      modelPoolManager.releaseSlot(job.slotId, job.tokensUsed, `failed:${job.projectName}`);
+      job.slotId = null;
+    }
+
+    this.processQueue();
+  }
+
+  markJobRunning(jobId: string, slotId: string, model: string): void {
+    const job = this.jobs.get(jobId);
+    if (!job || job.status !== "queued") return;
+
+    job.status = "running";
+    job.startedAt = Date.now();
+    job.slotId = slotId;
+    job.model = model;
+    job.phase = "Starting generation...";
+    job.progress = 5;
+
+    this.addEvent(job.projectId, job.projectName, "started",
+      `"${job.projectName}" started building with ${model}`,
+      { slotId, model }
+    );
+
+    generationTracker.updatePhase(job.projectId, "Building...");
+  }
+
+  private processQueue(): void {
+    const maxConcurrent = this.getMaxConcurrentAgents();
+    const running = this.getRunningJobs();
+
+    if (running.length >= maxConcurrent) return;
+
+    const queued = this.getQueuedJobs();
+    if (queued.length === 0) return;
+
+    queued.sort((a, b) => b.priority - a.priority || a.queuedAt - b.queuedAt);
+
+    const slotsAvailable = maxConcurrent - running.length;
+    for (let i = 0; i < Math.min(slotsAvailable, queued.length); i++) {
+      const job = queued[i];
+      generationTracker.updatePhase(job.projectId, "Waiting for model slot...");
+    }
+  }
+
+  private estimateTime(): number | null {
+    if (this.completionTimes.length === 0) return null;
+    const avg = this.completionTimes.reduce((a, b) => a + b, 0) / this.completionTimes.length;
+    return Math.round(avg);
+  }
+
+  private addEvent(projectId: string, projectName: string, type: AgentEvent["type"], message: string, metadata?: Record<string, unknown>): void {
+    const event: AgentEvent = {
+      id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: Date.now(),
+      projectId,
+      projectName,
+      type,
+      message,
+      metadata,
+    };
+    this.events.push(event);
+    if (this.events.length > this.maxEvents) {
+      this.events = this.events.slice(-this.maxEvents);
+    }
+  }
+
+  addKnowledgeEvent(projectId: string, projectName: string, message: string): void {
+    this.addEvent(projectId, projectName, "knowledge_shared", message);
+  }
+
+  getJob(jobId: string): AgentJob | undefined {
+    return this.jobs.get(jobId);
+  }
+
+  getActiveJob(projectId: string): AgentJob | undefined {
+    return Array.from(this.jobs.values()).find(
+      j => j.projectId === projectId && (j.status === "queued" || j.status === "running")
+    );
+  }
+
+  getRunningJob(projectId: string): AgentJob | undefined {
+    return Array.from(this.jobs.values()).find(
+      j => j.projectId === projectId && (j.status === "queued" || j.status === "running")
+    );
+  }
+
+  getRunningJobs(): AgentJob[] {
+    return Array.from(this.jobs.values()).filter(j => j.status === "running");
+  }
+
+  getQueuedJobs(): AgentJob[] {
+    return Array.from(this.jobs.values()).filter(j => j.status === "queued");
+  }
+
+  getAllJobs(): AgentJob[] {
+    return Array.from(this.jobs.values())
+      .sort((a, b) => b.queuedAt - a.queuedAt);
+  }
+
+  getRecentJobs(limit: number = 20): AgentJob[] {
+    return this.getAllJobs().slice(0, limit);
+  }
+
+  getEvents(sinceTimestamp?: number, projectId?: string, limit: number = 100): AgentEvent[] {
+    let filtered = this.events;
+    if (sinceTimestamp) {
+      filtered = filtered.filter(e => e.timestamp > sinceTimestamp);
+    }
+    if (projectId) {
+      filtered = filtered.filter(e => e.projectId === projectId);
+    }
+    return filtered.slice(-limit);
+  }
+
+  getResourceInfo(): ResourceInfo {
+    const poolStats = modelPoolManager.getStats();
+    const cpuUsage = this.getCpuUsage();
+
+    return {
+      totalMemoryGB: Math.round(os.totalmem() / (1024 * 1024 * 1024) * 10) / 10,
+      freeMemoryGB: Math.round(os.freemem() / (1024 * 1024 * 1024) * 10) / 10,
+      cpuCores: os.cpus().length,
+      cpuUsagePercent: cpuUsage,
+      maxConcurrentAgents: this.getMaxConcurrentAgents(),
+      currentConcurrentAgents: this.getRunningJobs().length,
+      queuedAgents: this.getQueuedJobs().length,
+      modelSlots: {
+        total: poolStats.totalSlots,
+        busy: poolStats.busySlots,
+        available: poolStats.availableSlots,
+      },
+      platform: os.platform(),
+      arch: os.arch(),
+    };
+  }
+
+  getQueueStats(): QueueStats {
+    const all = Array.from(this.jobs.values());
+    const completed = all.filter(j => j.status === "completed");
+    const avgTime = this.completionTimes.length > 0
+      ? Math.round(this.completionTimes.reduce((a, b) => a + b, 0) / this.completionTimes.length)
+      : 0;
+
+    const oneHourAgo = Date.now() - 3600000;
+    const recentCompleted = completed.filter(j => j.completedAt && j.completedAt > oneHourAgo);
+
+    return {
+      totalJobs: all.length,
+      runningJobs: all.filter(j => j.status === "running").length,
+      queuedJobs: all.filter(j => j.status === "queued").length,
+      completedJobs: completed.length,
+      failedJobs: all.filter(j => j.status === "failed").length,
+      avgCompletionTimeMs: avgTime,
+      throughputPerHour: recentCompleted.length,
+    };
+  }
+
+  private getCpuUsage(): number {
+    const cpus = os.cpus();
+    let totalIdle = 0;
+    let totalTick = 0;
+    for (const cpu of cpus) {
+      totalIdle += cpu.times.idle;
+      totalTick += cpu.times.user + cpu.times.nice + cpu.times.sys + cpu.times.idle + cpu.times.irq;
+    }
+
+    if (this.lastCpuUsage) {
+      const idleDiff = totalIdle - this.lastCpuUsage.idle;
+      const totalDiff = totalTick - this.lastCpuUsage.total;
+      this.lastCpuUsage = { idle: totalIdle, total: totalTick };
+      if (totalDiff > 0) {
+        return Math.round((1 - idleDiff / totalDiff) * 100);
+      }
+    }
+
+    this.lastCpuUsage = { idle: totalIdle, total: totalTick };
+    return 0;
+  }
+
+  clearCompleted(): number {
+    let count = 0;
+    for (const [id, job] of Array.from(this.jobs.entries())) {
+      if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+        this.jobs.delete(id);
+        count++;
+      }
+    }
+    return count;
+  }
+}
+
+export const parallelAgentQueue = new ParallelAgentQueueService();

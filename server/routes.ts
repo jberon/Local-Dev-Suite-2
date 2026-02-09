@@ -20,6 +20,7 @@ import templateRoutes from "./routes/templates";
 import parallelRoutes from "./routes/parallel";
 import intelligenceV2Routes from "./routes/intelligence-v2";
 import gitPublishingRoutes from "./routes/git-publishing";
+import agentQueueRoutes from "./routes/agent-queue";
 import { apiRateLimiter } from "./middleware/rate-limit";
 
 export async function registerRoutes(
@@ -64,6 +65,8 @@ export async function registerRoutes(
   app.use("/api/intelligence-v2", apiRateLimiter, intelligenceV2Routes);
 
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
+
+  app.use("/api/agent-queue", apiRateLimiter, agentQueueRoutes);
 
   return httpServer;
 }

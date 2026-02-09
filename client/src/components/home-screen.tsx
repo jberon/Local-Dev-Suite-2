@@ -51,6 +51,7 @@ import {
 import { DocumentationPage } from "@/components/documentation-page";
 import { GitPublishingPanel } from "@/components/git-publishing-panel";
 import { ProjectsOverview } from "@/components/projects-overview";
+import { AgentControlCenter } from "@/components/agent-control-center";
 import { ProjectCompare } from "@/components/project-compare";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { Project } from "@shared/schema";
@@ -176,7 +177,7 @@ export function HomeScreen({
             <ThemeToggle />
           </div>
           <div className="flex-1 overflow-y-auto">
-            <ProjectsOverview
+            <AgentControlCenter
               onSelectProject={onSelectProject}
               onCreateProject={onCreateProject}
               onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}
@@ -483,7 +484,7 @@ export function HomeScreen({
               allProjects={projects.map(p => ({ id: p.id, name: p.name }))}
             />
           ) : activeNav === "Projects" ? (
-            <ProjectsOverview
+            <AgentControlCenter
               onSelectProject={onSelectProject}
               onCreateProject={onCreateProject}
               onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}

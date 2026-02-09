@@ -32,7 +32,7 @@ import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 
 export interface SSEWriter {
-  write(data: Record<string, any>): void;
+  write(data: Record<string, unknown>): void;
   isConnected(): boolean;
 }
 
@@ -134,7 +134,7 @@ function analyzeAndDecompose(
     const manifest = initializerService.generateManifest(projectId, content);
     sse.write({
       type: "feature_manifest",
-      features: manifest.features.map((f: any) => ({ name: f.name, status: f.status })),
+      features: manifest.features.map((f: { name: string; status: string }) => ({ name: f.name, status: f.status })),
       totalFeatures: manifest.features.length,
     });
 
@@ -167,15 +167,23 @@ function analyzeAndDecompose(
   return { decomposedPrompt, buildPipelineId };
 }
 
+interface RefinementClassification {
+  type: 'style' | 'add-feature' | 'modify-behavior' | 'fix-bug' | 'remove' | 'restructure' | 'full-regeneration';
+  confidence: number;
+  targetElements: string[];
+  description: string;
+  suggestedApproach: 'surgical' | 'section-rewrite' | 'full-rewrite';
+}
+
 interface RefinementContext {
   systemMessage: string;
-  refinementClassification: any;
+  refinementClassification: RefinementClassification | null;
 }
 
 function buildRefinementContext(
   projectId: string,
   content: string,
-  project: any,
+  project: { generatedCode?: string; generatedFiles?: unknown },
   baseSystemMessage: string,
   sse: SSEWriter
 ): RefinementContext {
@@ -222,7 +230,7 @@ function buildRefinementContext(
 }
 
 async function streamLLMResponse(
-  openai: any,
+  openai: { chat: { completions: { create: (params: Record<string, unknown>) => Promise<AsyncIterable<Record<string, unknown>>> } } },
   isCloud: boolean,
   model: string,
   messages: Array<{ role: string; content: string }>,
@@ -255,7 +263,7 @@ async function streamLLMResponse(
 interface CodeProcessingResult {
   cleanedCode: string;
   limitations: string[];
-  qualityReport: any;
+  qualityReport: { overallScore: number; totalIssuesFixed: number; fixedCode: string; passResults: Array<{ issuesFound: Array<{ fixed: boolean; message: string }> }>; summary: string };
   wasAutoFixed: boolean;
   retryCount: number;
   isValid: boolean;
@@ -290,7 +298,7 @@ async function processAndValidateCode(
   }
 
   if (qualityReport.overallScore < 50) {
-    sse.write({ type: "quality_report", report: { score: qualityReport.overallScore, issues: qualityReport.passResults.flatMap((p: any) => p.issuesFound.filter((i: any) => !i.fixed).map((i: any) => i.message)), summary: qualityReport.summary } });
+    sse.write({ type: "quality_report", report: { score: qualityReport.overallScore, issues: qualityReport.passResults.flatMap((p: { issuesFound: Array<{ fixed: boolean; message: string }> }) => p.issuesFound.filter((i: { fixed: boolean; message: string }) => !i.fixed).map((i: { fixed: boolean; message: string }) => i.message)), summary: qualityReport.summary } });
   }
 
   const validation = validateCodeSyntax(cleanedCode);
@@ -343,14 +351,14 @@ async function handleSuccessfulGeneration(
   startTime: number,
   generationStartTime: number,
   builderConfig: { model: string; temperature: number },
-  qualityReport: any,
+  qualityReport: { overallScore: number; totalIssuesFixed: number; fixedCode: string; passResults: Array<{ issuesFound: Array<{ fixed: boolean; message: string }> }>; summary: string },
   wasAutoFixed: boolean,
   retryCount: number,
   limitations: string[],
-  refinementClassification: any,
+  refinementClassification: RefinementClassification | null,
   existingCode: string | undefined,
   buildPipelineId: string | null,
-  openai: any,
+  openai: { chat: { completions: { create: (params: Record<string, unknown>) => Promise<Record<string, unknown>> } } },
   isCloud: boolean,
   sse: SSEWriter
 ): Promise<void> {
@@ -533,7 +541,7 @@ async function handleEmptyResponse(
 
 async function performPreRefinementHealthCheck(
   projectId: string,
-  project: any,
+  project: { generatedCode?: string },
   builderConfig: { model: string; temperature: number },
   sse: SSEWriter
 ): Promise<void> {
@@ -592,7 +600,7 @@ async function performPreRefinementHealthCheck(
 function buildRefineUserContent(
   projectId: string,
   refinement: string,
-  project: any,
+  project: { generatedCode?: string; generatedFiles?: unknown },
   sse: SSEWriter
 ): string {
   let refinementUserContent = `EXISTING CODE:\n\`\`\`jsx\n${project.generatedCode}\n\`\`\`\n\nMODIFICATION REQUEST: ${refinement}`;
@@ -607,13 +615,13 @@ function buildRefineUserContent(
 
     const contextReduction = twoPassContextService.reduceContext(
       projectId, targetFile, refinement,
-      files.map((f: any) => ({ path: f.path, content: f.content })),
+      files.map((f: { path: string; content: string }) => ({ path: f.path, content: f.content })),
       3000
     );
 
     if (contextReduction.reducedFiles.length > 0) {
       const contextBlock = contextReduction.reducedFiles
-        .map((rf: any) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
+        .map((rf: { path: string; relevanceScore: number; summary?: string; content?: string }) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
         .join("\n\n");
       refinementUserContent = refinementUserContent + "\n\nRELATED FILES CONTEXT:\n" + contextBlock;
       sse.write({ type: "status", message: `Context reduced: ${contextReduction.originalTokens} -> ${contextReduction.reducedTokens} tokens (${contextReduction.reducedFiles.length} files)` });

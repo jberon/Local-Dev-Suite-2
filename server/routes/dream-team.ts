@@ -5,6 +5,7 @@ import { CORE_DREAM_TEAM } from "@shared/schema";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
@@ -111,12 +112,7 @@ router.post("/business-case/generate", async (req, res) => {
 
   const { projectId, userRequest, context, endpoint, model, temperature } = parsed.data;
   
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-
-  let clientDisconnected = false;
-  req.on("close", () => { clientDisconnected = true; });
+  const sse = createSSEConnection(req, res, "business-case-generate");
 
   const service = createDreamTeamService({
     endpoint,
@@ -130,22 +126,22 @@ router.post("/business-case/generate", async (req, res) => {
       userRequest,
       context,
       (chunk) => {
-        if (!clientDisconnected) {
-          res.write(`data: ${JSON.stringify({ type: "thinking", content: chunk })}\n\n`);
+        if (sse.isConnected()) {
+          sse.sendData({ type: "thinking", content: chunk });
         }
       }
     );
 
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "complete", businessCase })}\n\n`);
-      res.write("data: [DONE]\n\n");
+    if (sse.isConnected()) {
+      sse.sendData({ type: "complete", businessCase });
+      sse.sendData("[DONE]" as any);
     }
-    res.end();
+    sse.close();
   } catch (error: unknown) {
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
+    if (sse.isConnected()) {
+      sse.sendData({ type: "error", message: getErrorMessage(error) });
     }
-    res.end();
+    sse.close();
   }
 });
 
@@ -157,12 +153,7 @@ router.post("/specialists/analyze", async (req, res) => {
 
   const { projectId, endpoint, model, temperature } = parsed.data;
   
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-
-  let clientDisconnected = false;
-  req.on("close", () => { clientDisconnected = true; });
+  const sse = createSSEConnection(req, res, "specialists-analyze");
 
   const service = createDreamTeamService({
     endpoint,
@@ -173,8 +164,8 @@ router.post("/specialists/analyze", async (req, res) => {
   try {
     const businessCase = await service.getBusinessCase(projectId);
     if (!businessCase) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: "No business case found for this project" })}\n\n`);
-      res.end();
+      sse.sendData({ type: "error", message: "No business case found for this project" });
+      sse.close();
       return;
     }
 
@@ -182,22 +173,22 @@ router.post("/specialists/analyze", async (req, res) => {
       projectId,
       businessCase,
       (chunk) => {
-        if (!clientDisconnected) {
-          res.write(`data: ${JSON.stringify({ type: "thinking", content: chunk })}\n\n`);
+        if (sse.isConnected()) {
+          sse.sendData({ type: "thinking", content: chunk });
         }
       }
     );
 
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "complete", specialists })}\n\n`);
-      res.write("data: [DONE]\n\n");
+    if (sse.isConnected()) {
+      sse.sendData({ type: "complete", specialists });
+      sse.sendData("[DONE]" as any);
     }
-    res.end();
+    sse.close();
   } catch (error: unknown) {
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
+    if (sse.isConnected()) {
+      sse.sendData({ type: "error", message: getErrorMessage(error) });
     }
-    res.end();
+    sse.close();
   }
 });
 
@@ -215,12 +206,7 @@ router.post("/readme/generate", async (req, res) => {
 
   const { projectId, endpoint, model } = parsed.data;
   
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-
-  let clientDisconnected = false;
-  req.on("close", () => { clientDisconnected = true; });
+  const sse = createSSEConnection(req, res, "readme-generate");
 
   const service = createDreamTeamService({
     endpoint,
@@ -230,8 +216,8 @@ router.post("/readme/generate", async (req, res) => {
   try {
     const businessCase = await service.getBusinessCase(projectId);
     if (!businessCase) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: "No business case found" })}\n\n`);
-      res.end();
+      sse.sendData({ type: "error", message: "No business case found" });
+      sse.close();
       return;
     }
 
@@ -239,22 +225,22 @@ router.post("/readme/generate", async (req, res) => {
       projectId,
       businessCase,
       (chunk) => {
-        if (!clientDisconnected) {
-          res.write(`data: ${JSON.stringify({ type: "thinking", content: chunk })}\n\n`);
+        if (sse.isConnected()) {
+          sse.sendData({ type: "thinking", content: chunk });
         }
       }
     );
 
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "complete", readme })}\n\n`);
-      res.write("data: [DONE]\n\n");
+    if (sse.isConnected()) {
+      sse.sendData({ type: "complete", readme });
+      sse.sendData("[DONE]" as any);
     }
-    res.end();
+    sse.close();
   } catch (error: unknown) {
-    if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: "error", message: getErrorMessage(error) })}\n\n`);
+    if (sse.isConnected()) {
+      sse.sendData({ type: "error", message: getErrorMessage(error) });
     }
-    res.end();
+    sse.close();
   }
 });
 

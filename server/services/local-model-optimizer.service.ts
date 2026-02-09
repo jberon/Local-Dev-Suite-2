@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { estimateTokensTight } from "../lib/token-estimator";
 
 export interface ModelProfile {
   id: string;
@@ -511,7 +512,7 @@ class LocalModelOptimizerService extends BaseService {
   }
 
   estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
+    return estimateTokensTight(text);
   }
 
   getRecommendedModelPairing(): { planner: string; builder: string; reviewer: string } {

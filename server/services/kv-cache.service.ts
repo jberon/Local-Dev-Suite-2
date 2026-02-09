@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import * as crypto from "crypto";
 import { lazyService } from "../lib/lazy-service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface CacheEntry {
   id: string;
@@ -114,10 +115,6 @@ class KVCacheService extends BaseService {
     modelName: string
   ): string {
     return `${projectId}:${modelName}:${systemPromptHash}:${contextHash}`;
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
   }
 
   private serializeContext(context: ConversationContext): string {
@@ -241,7 +238,7 @@ class KVCacheService extends BaseService {
         const current = `${messages[i].role}:${messages[i].content.slice(0, 500)}`;
         
         if (cached === current) {
-          overlapTokens += this.estimateTokens(messages[i].content);
+          overlapTokens += estimateTokens(messages[i].content);
         } else {
           break;
         }
@@ -279,8 +276,8 @@ class KVCacheService extends BaseService {
       projectId,
     };
 
-    const tokenCount = this.estimateTokens(systemPrompt) + 
-      messages.reduce((sum, m) => sum + this.estimateTokens(m.content), 0);
+    const tokenCount = estimateTokens(systemPrompt) + 
+      messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
 
     if (tokenCount > this.config.maxTokensPerEntry) {
       this.logWarn("Context too large for cache", { tokenCount, max: this.config.maxTokensPerEntry });

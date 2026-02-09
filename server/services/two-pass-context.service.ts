@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { estimateTokens } from "../lib/token-estimator";
 
 interface ContextReduction {
   projectId: string;
@@ -69,7 +70,7 @@ class TwoPassContextService extends BaseService {
     relatedFiles: { path: string; content: string }[],
     maxTokenBudget: number = 3000
   ): ContextReduction {
-    const originalTokenEstimate = this.estimateTokens(
+    const originalTokenEstimate = estimateTokens(
       relatedFiles.map(f => f.content).join("\n")
     );
 
@@ -86,7 +87,7 @@ class TwoPassContextService extends BaseService {
       relevantSnippets
     );
 
-    const reducedTokenEstimate = this.estimateTokens(focusedSummary);
+    const reducedTokenEstimate = estimateTokens(focusedSummary);
 
     const reduction: ContextReduction = {
       projectId,
@@ -214,7 +215,7 @@ class TwoPassContextService extends BaseService {
     let tokenBudget = maxTokenBudget;
 
     for (const snippet of snippets) {
-      const snippetTokens = this.estimateTokens(snippet.snippet);
+      const snippetTokens = estimateTokens(snippet.snippet);
       if (snippetTokens > tokenBudget) break;
       tokenBudget -= snippetTokens;
       result.push({ file: snippet.file, snippet: snippet.snippet, reason: snippet.reason });
@@ -330,10 +331,6 @@ class TwoPassContextService extends BaseService {
     return text.toLowerCase()
       .split(/[^a-z0-9]+/)
       .filter(w => w.length > 2 && !stopwords.has(w));
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 4);
   }
 
   destroy(): void {

@@ -4,9 +4,9 @@ import path from "path";
 import logger from "../lib/logger";
 
 interface QueuedTask {
-  resolve: (value: any) => void;
-  reject: (reason: any) => void;
-  data: any;
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+  data: unknown;
 }
 
 interface WorkerEntry {
@@ -79,7 +79,7 @@ export class WorkerPool {
     return this.workers.find((w) => !w.busy) || null;
   }
 
-  async execute<T>(data: any): Promise<T> {
+  async execute<T>(data: unknown): Promise<T> {
     if (!this.initialized) {
       this.initWorkers();
     }
@@ -94,7 +94,7 @@ export class WorkerPool {
     });
   }
 
-  private runTask(entry: WorkerEntry, task: QueuedTask & { data: any }): void {
+  private runTask(entry: WorkerEntry, task: QueuedTask): void {
     const { data } = task;
     entry.busy = true;
 
@@ -105,7 +105,7 @@ export class WorkerPool {
       this.processQueue();
     }, 30000);
 
-    const onMessage = (result: any) => {
+    const onMessage = (result: { success: boolean; result?: unknown; error?: string }) => {
       cleanup();
       entry.busy = false;
       if (result.success) {

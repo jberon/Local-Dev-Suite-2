@@ -11,6 +11,7 @@ import {
 import type { OrchestratorEvent, ProductionEvent } from "./index";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
+import { createSSEConnection } from "../../lib/sse";
 
 const dreamTeamRequestSchema = z.object({
   content: z.string().min(1, "Request is required"),
@@ -45,58 +46,53 @@ export function registerTeamRoutes(router: Router): void {
         content,
       });
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-      res.flushHeaders();
-
-      let isClientConnected = true;
-      req.on("close", () => {
-        isClientConnected = false;
-        orchestrator?.abort();
-      });
+      const sse = createSSEConnection(req, res, "dream-team");
 
       const orchestrator = createOrchestrator(settings, (event: OrchestratorEvent) => {
-        if (!isClientConnected) return;
+        if (!sse.isConnected()) return;
         
         switch (event.type) {
           case "phase_change":
-            res.write(`data: ${JSON.stringify({ type: "phase", phase: event.phase, message: event.message })}\n\n`);
+            sse.sendData({ type: "phase", phase: event.phase, message: event.message });
             break;
           case "thinking":
-            res.write(`data: ${JSON.stringify({ type: "thinking", model: event.model, content: event.content })}\n\n`);
+            sse.sendData({ type: "thinking", model: event.model, content: event.content });
             break;
           case "code_chunk":
-            res.write(`data: ${JSON.stringify({ type: "chunk", content: event.content })}\n\n`);
+            sse.sendData({ type: "chunk", content: event.content });
             break;
           case "task_start":
-            res.write(`data: ${JSON.stringify({ type: "task_start", task: event.task })}\n\n`);
+            sse.sendData({ type: "task_start", task: event.task });
             break;
           case "task_complete":
-            res.write(`data: ${JSON.stringify({ type: "task_complete", task: event.task })}\n\n`);
+            sse.sendData({ type: "task_complete", task: event.task });
             break;
           case "tasks_updated":
-            res.write(`data: ${JSON.stringify({ type: "tasks_updated", tasks: event.tasks, completedCount: event.completedCount, totalCount: event.totalCount })}\n\n`);
+            sse.sendData({ type: "tasks_updated", tasks: event.tasks, completedCount: event.completedCount, totalCount: event.totalCount });
             break;
           case "search_result":
-            res.write(`data: ${JSON.stringify({ type: "search", query: event.query, count: event.resultCount })}\n\n`);
+            sse.sendData({ type: "search", query: event.query, count: event.resultCount });
             break;
           case "validation":
-            res.write(`data: ${JSON.stringify({ type: "validation", valid: event.valid, errors: event.errors })}\n\n`);
+            sse.sendData({ type: "validation", valid: event.valid, errors: event.errors });
             break;
           case "fix_attempt":
-            res.write(`data: ${JSON.stringify({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts })}\n\n`);
+            sse.sendData({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts });
             break;
           case "status":
-            res.write(`data: ${JSON.stringify({ type: "status", message: event.message })}\n\n`);
+            sse.sendData({ type: "status", message: event.message });
             break;
           case "complete":
             break;
           case "error":
-            res.write(`data: ${JSON.stringify({ type: "error", message: event.message })}\n\n`);
+            sse.sendData({ type: "error", message: event.message });
             break;
         }
       }, projectId);
+
+      sse.onClose(() => {
+        orchestrator?.abort();
+      });
 
       const result = await orchestrator.run(content, project.generatedCode || undefined);
 
@@ -126,8 +122,8 @@ export function registerTeamRoutes(router: Router): void {
       }
 
       const finalProject = await storage.getProject(projectId);
-      res.write(`data: ${JSON.stringify({ type: "done", project: finalProject, success: result.success })}\n\n`);
-      res.end();
+      sse.sendData({ type: "done", project: finalProject, success: result.success });
+      sse.close();
       
     } catch (error: unknown) {
       logger.error("Dream Team error", {}, error instanceof Error ? error : new Error(String(error)));
@@ -158,57 +154,52 @@ export function registerTeamRoutes(router: Router): void {
         content: `[Production Mode] ${content}`,
       });
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-      res.flushHeaders();
+      const sse = createSSEConnection(req, res, "production");
 
-      let isClientConnected = true;
       let orchestrator: ReturnType<typeof createProductionOrchestrator> | null = null;
       
-      req.on("close", () => {
-        isClientConnected = false;
+      sse.onClose(() => {
         orchestrator?.abort();
       });
 
       orchestrator = createProductionOrchestrator(settings, (event: ProductionEvent) => {
-        if (!isClientConnected) return;
+        if (!sse.isConnected()) return;
         
         switch (event.type) {
           case "phase_change":
-            res.write(`data: ${JSON.stringify({ type: "phase", phase: event.phase, message: event.message })}\n\n`);
+            sse.sendData({ type: "phase", phase: event.phase, message: event.message });
             break;
           case "thinking":
-            res.write(`data: ${JSON.stringify({ type: "thinking", model: event.model, content: event.content })}\n\n`);
+            sse.sendData({ type: "thinking", model: event.model, content: event.content });
             break;
           case "file_start":
-            res.write(`data: ${JSON.stringify({ type: "file_start", file: event.file, purpose: event.purpose })}\n\n`);
+            sse.sendData({ type: "file_start", file: event.file, purpose: event.purpose });
             break;
           case "file_complete":
-            res.write(`data: ${JSON.stringify({ type: "file_complete", file: event.file, size: event.size })}\n\n`);
+            sse.sendData({ type: "file_complete", file: event.file, size: event.size });
             break;
           case "file_chunk":
-            res.write(`data: ${JSON.stringify({ type: "file_chunk", file: event.file, content: event.content })}\n\n`);
+            sse.sendData({ type: "file_chunk", file: event.file, content: event.content });
             break;
           case "test_result":
-            res.write(`data: ${JSON.stringify({ type: "test_result", file: event.file, passed: event.passed, error: event.error })}\n\n`);
+            sse.sendData({ type: "test_result", file: event.file, passed: event.passed, error: event.error });
             break;
           case "quality_issue":
-            res.write(`data: ${JSON.stringify({ type: "quality_issue", issue: event.issue })}\n\n`);
+            sse.sendData({ type: "quality_issue", issue: event.issue });
             break;
           case "quality_score":
-            res.write(`data: ${JSON.stringify({ type: "quality_score", score: event.score, passed: event.passed })}\n\n`);
+            sse.sendData({ type: "quality_score", score: event.score, passed: event.passed });
             break;
           case "search_result":
-            res.write(`data: ${JSON.stringify({ type: "search", query: event.query, count: event.resultCount })}\n\n`);
+            sse.sendData({ type: "search", query: event.query, count: event.resultCount });
             break;
           case "fix_attempt":
-            res.write(`data: ${JSON.stringify({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts, reason: event.reason })}\n\n`);
+            sse.sendData({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts, reason: event.reason });
             break;
           case "complete":
             break;
           case "error":
-            res.write(`data: ${JSON.stringify({ type: "error", message: event.message })}\n\n`);
+            sse.sendData({ type: "error", message: event.message });
             break;
         }
       });
@@ -247,14 +238,14 @@ export function registerTeamRoutes(router: Router): void {
       }
 
       const finalProject = await storage.getProject(projectId);
-      res.write(`data: ${JSON.stringify({ 
+      sse.sendData({ 
         type: "done", 
         project: finalProject, 
         success: result.success,
         files: result.files,
         qualityScore: result.qualityScore
-      })}\n\n`);
-      res.end();
+      });
+      sse.close();
       
     } catch (error: unknown) {
       logger.error("Production mode error", {}, error instanceof Error ? error : new Error(String(error)));

@@ -32,8 +32,14 @@ interface RefinementRecord {
   timestamp: number;
 }
 
+interface ProjectFeature {
+  name?: string;
+  feature?: string;
+  completed?: boolean;
+}
+
 interface ProjectState {
-  features: any[];
+  features: ProjectFeature[];
   healthHistory: HealthEntry[];
   generations: GenerationRecord[];
   refinements: RefinementRecord[];
@@ -67,12 +73,12 @@ export function ProjectDashboardPanel({ open, onOpenChange, projectId }: Project
         const generations = data.generations || [];
         const refinements = data.refinements || [];
         const healthHistory = data.healthHistory || [];
-        const successfulGens = generations.filter((g: any) => g.success).length;
-        const successfulRefs = refinements.filter((r: any) => r.success).length;
+        const successfulGens = generations.filter((g: GenerationRecord) => g.success).length;
+        const successfulRefs = refinements.filter((r: RefinementRecord) => r.success).length;
         const totalOps = generations.length + refinements.length;
         const successOps = successfulGens + successfulRefs;
 
-        const allLocs = [...generations, ...refinements].map((r: any) => r.linesOfCode || 0).filter((l: number) => l > 0);
+        const allLocs = [...generations, ...refinements].map((r: GenerationRecord | RefinementRecord) => r.linesOfCode || 0).filter((l: number) => l > 0);
 
         setState({
           features: data.features || [],
@@ -238,7 +244,7 @@ export function ProjectDashboardPanel({ open, onOpenChange, projectId }: Project
                     <div>
                       <span className="text-sm font-medium">Features ({state.features.length})</span>
                       <div className="flex flex-wrap gap-1.5 mt-2">
-                        {state.features.map((f: any, idx: number) => (
+                        {state.features.map((f: ProjectFeature, idx: number) => (
                           <Badge
                             key={idx}
                             variant={f.completed ? "secondary" : "outline"}
@@ -287,7 +293,7 @@ export function ProjectDashboardPanel({ open, onOpenChange, projectId }: Project
               <div className="space-y-2">
                 {[...state.generations, ...state.refinements]
                   .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-                  .map((record: any, idx: number) => {
+                  .map((record: GenerationRecord | RefinementRecord, idx: number) => {
                     const isGeneration = "prompt" in record && !("refinement" in record);
                     return (
                       <Card key={idx} className="p-3">

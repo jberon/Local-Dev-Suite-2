@@ -4,6 +4,7 @@ import { eq, and } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { estimateTokens } from "../lib/token-estimator";
 
 function getDb() {
   if (!dbInstance) {
@@ -353,7 +354,7 @@ class CodeIndexService extends BaseService {
         symbols,
       };
       
-      const fileTokens = this.estimateTokens(JSON.stringify(fileContext));
+      const fileTokens = estimateTokens(JSON.stringify(fileContext));
       if (tokensUsed + fileTokens > maxTokens * 0.8) break;
       
       relevantFiles.push(fileContext);
@@ -362,7 +363,7 @@ class CodeIndexService extends BaseService {
 
     const structure = await this.getProjectStructure(projectId);
     const projectContext = `Project has ${structure.files.length} files. Entry points: ${structure.entryPoints.join(", ")}. Shared modules: ${structure.sharedModules.slice(0, 5).join(", ")}`;
-    tokensUsed += this.estimateTokens(projectContext);
+    tokensUsed += estimateTokens(projectContext);
 
     return { relevantFiles, projectContext, tokensUsed };
   }
@@ -541,10 +542,6 @@ class CodeIndexService extends BaseService {
       hash = hash & hash;
     }
     return hash.toString(16);
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 4);
   }
 
   private resolveImport(fromPath: string, importPath: string): string {

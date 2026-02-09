@@ -2,34 +2,13 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { runtimeExecutionService, type SSEWriter } from "../services/runtime-execution.service";
 import { asyncHandler } from "../lib/async-handler";
+import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
 function parseQueryString(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) return value[0];
   return value;
-}
-
-function createSSEWriter(res: Response, req: Request): SSEWriter {
-  let isClientConnected = true;
-  req.on("close", () => { isClientConnected = false; });
-
-  return {
-    write(data: Record<string, any>): void {
-      if (isClientConnected) {
-        res.write(`data: ${JSON.stringify(data)}\n\n`);
-      }
-    },
-    isConnected(): boolean {
-      return isClientConnected;
-    },
-  };
-}
-
-function setupSSEHeaders(res: Response): void {
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
 }
 
 const reportErrorSchema = z.object({
@@ -190,10 +169,13 @@ router.post("/auto-heal/:projectId", asyncHandler(async (req: Request, res: Resp
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
-  setupSSEHeaders(res);
-  const sse = createSSEWriter(res, req);
-  await runtimeExecutionService.autoHeal(String(req.params.projectId), parsed.data.code, parsed.data.errors, parsed.data.settings, sse);
-  res.end();
+  const sse = createSSEConnection(req, res, "auto-heal");
+  const writer: SSEWriter = {
+    write(data: Record<string, any>): void { sse.sendData(data); },
+    isConnected(): boolean { return sse.isConnected(); },
+  };
+  await runtimeExecutionService.autoHeal(String(req.params.projectId), parsed.data.code, parsed.data.errors, parsed.data.settings, writer);
+  sse.close();
 }));
 
 router.post("/test-suite/:projectId", asyncHandler(async (req: Request, res: Response) => {

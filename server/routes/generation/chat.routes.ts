@@ -9,36 +9,12 @@ import { chatRateLimit } from "../../middleware/rate-limiter";
 import { chatGenerationService, SSEWriter } from "../../services/chat-generation.service";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
+import { createSSEConnection } from "../../lib/sse";
 
 const refineRequestSchema = z.object({
   refinement: z.string().min(1),
   settings: llmSettingsSchema,
 });
-
-function createSSEWriter(res: any, req: any): SSEWriter {
-  let isClientConnected = true;
-  req.on("close", () => {
-    isClientConnected = false;
-  });
-
-  return {
-    write(data: Record<string, any>): void {
-      if (isClientConnected) {
-        res.write(`data: ${JSON.stringify(data)}\n\n`);
-      }
-    },
-    isConnected(): boolean {
-      return isClientConnected;
-    },
-  };
-}
-
-function setupSSEHeaders(res: any): void {
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-  res.flushHeaders();
-}
 
 export function registerChatRoutes(router: Router): void {
   router.post("/:id/chat", chatRateLimit, asyncHandler(async (req, res) => {
@@ -50,17 +26,20 @@ export function registerChatRoutes(router: Router): void {
     const { content, settings } = parsed.data;
     const projectId = String(req.params.id);
 
-    setupSSEHeaders(res);
-    const sse = createSSEWriter(res, req);
+    const sse = createSSEConnection(req, res, "chat");
+    const writer: SSEWriter = {
+      write(data: Record<string, any>): void { sse.sendData(data); },
+      isConnected(): boolean { return sse.isConnected(); },
+    };
 
     try {
-      await chatGenerationService.handleChat(projectId, content, settings, sse);
+      await chatGenerationService.handleChat(projectId, content, settings, writer);
     } catch (error: unknown) {
       logger.error("Chat error", {}, error instanceof Error ? error : new Error(String(error)));
-      sse.write({ type: "error", error: getErrorMessage(error) });
+      writer.write({ type: "error", error: getErrorMessage(error) });
     }
 
-    res.end();
+    sse.close();
   }));
 
   router.post("/:id/refine", chatRateLimit, asyncHandler(async (req, res) => {
@@ -72,16 +51,19 @@ export function registerChatRoutes(router: Router): void {
     const { refinement, settings } = parsed.data;
     const projectId = String(req.params.id);
 
-    setupSSEHeaders(res);
-    const sse = createSSEWriter(res, req);
+    const sse = createSSEConnection(req, res, "refine");
+    const writer: SSEWriter = {
+      write(data: Record<string, any>): void { sse.sendData(data); },
+      isConnected(): boolean { return sse.isConnected(); },
+    };
 
     try {
-      await chatGenerationService.handleRefine(projectId, refinement, settings, sse);
+      await chatGenerationService.handleRefine(projectId, refinement, settings, writer);
     } catch (error: unknown) {
       logger.error("Refinement error", {}, error instanceof Error ? error : new Error(String(error)));
-      sse.write({ type: "error", error: getErrorMessage(error) });
+      writer.write({ type: "error", error: getErrorMessage(error) });
     }
 
-    res.end();
+    sse.close();
   }));
 }

@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface Message {
   role: "user" | "assistant" | "system";
@@ -149,11 +150,7 @@ class ConversationCompressorService extends BaseService {
   }
 
   private estimateTotalTokens(messages: Message[]): number {
-    return messages.reduce((sum, m) => sum + this.estimateTokens(m.content), 0);
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
+    return messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
   }
 
   private segmentConversation(messages: Message[]): ConversationSegment[] {

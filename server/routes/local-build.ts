@@ -6,6 +6,7 @@ import { logger } from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import type { GeneratedFile } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
+import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
@@ -124,40 +125,23 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
     return res.status(400).json({ error: "Invalid project ID" });
   }
 
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-
-  let closed = false;
-
-  const sendEvent = (event: string, data: any) => {
-    if (!closed) {
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    }
-  };
-
-  const cleanup = () => {
-    closed = true;
-    localProjectBuilder.off("log", onLog);
-    localProjectBuilder.off("statusUpdate", onStatus);
-    localProjectBuilder.off("serverReady", onReady);
-  };
+  const sse = createSSEConnection(req, res, `build-stream:${projectId}`);
 
   const onLog = ({ projectId: logProjectId, message }: { projectId: string; message: string }) => {
     if (logProjectId === projectId) {
-      sendEvent("log", { message });
+      sse.send("log", { message });
     }
   };
 
   const onStatus = ({ projectId: statusProjectId, status, port, error }: any) => {
     if (statusProjectId === projectId) {
-      sendEvent("status", { status, port, error });
+      sse.send("status", { status, port, error });
     }
   };
 
   const onReady = ({ projectId: readyProjectId, port }: { projectId: string; port: number }) => {
     if (readyProjectId === projectId) {
-      sendEvent("ready", { port, url: `http://localhost:${port}` });
+      sse.send("ready", { port, url: `http://localhost:${port}` });
     }
   };
 
@@ -165,21 +149,23 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
   localProjectBuilder.on("statusUpdate", onStatus);
   localProjectBuilder.on("serverReady", onReady);
 
-  req.on("close", cleanup);
+  sse.onClose(() => {
+    localProjectBuilder.off("log", onLog);
+    localProjectBuilder.off("statusUpdate", onStatus);
+    localProjectBuilder.off("serverReady", onReady);
+  });
 
   const project = await storage.getProject(projectId);
   if (!project) {
-    sendEvent("error", { message: "Project not found" });
-    cleanup();
-    res.end();
+    sse.send("error", { message: "Project not found" });
+    sse.close();
     return;
   }
 
   const projectFiles = project.generatedFiles;
   if (!projectFiles || projectFiles.length === 0) {
-    sendEvent("error", { message: "No files found for this project" });
-    cleanup();
-    res.end();
+    sse.send("error", { message: "No files found for this project" });
+    sse.close();
     return;
   }
 
@@ -193,7 +179,7 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
     files
   );
 
-  sendEvent("start", { fileCount: scaffoldedFiles.length });
+  sse.send("start", { fileCount: scaffoldedFiles.length });
 
   try {
     const { port, projectPath } = await localProjectBuilder.buildAndRun(
@@ -202,13 +188,11 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
       scaffoldedFiles
     );
 
-    sendEvent("complete", { port, projectPath, url: `http://localhost:${port}` });
-    cleanup();
-    res.end();
+    sse.send("complete", { port, projectPath, url: `http://localhost:${port}` });
+    sse.close();
   } catch (error: unknown) {
-    sendEvent("error", { message: getErrorMessage(error) });
-    cleanup();
-    res.end();
+    sse.send("error", { message: getErrorMessage(error) });
+    sse.close();
   }
 });
 

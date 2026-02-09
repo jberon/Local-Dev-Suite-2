@@ -19,6 +19,7 @@ import { generateRateLimit } from "../../middleware/rate-limiter";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
+import { createSSEConnection } from "../../lib/sse";
 
 const generateRequestSchema = z.object({
   projectName: z.string().min(1),
@@ -97,14 +98,7 @@ export function registerPlanBuildRoutes(router: Router): void {
         temperature: plannerConfig.temperature,
       });
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-
-      let isClientConnected = true;
-      req.on("close", () => {
-        isClientConnected = false;
-      });
+      const sse = createSSEConnection(req, res, "plan");
 
       try {
         const stream = await openai.chat.completions.create({
@@ -121,12 +115,12 @@ export function registerPlanBuildRoutes(router: Router): void {
         const planChunks: string[] = [];
 
         for await (const chunk of stream) {
-          if (!isClientConnected) break;
+          if (!sse.isConnected()) break;
           
           const content = chunk.choices[0]?.delta?.content || "";
           if (content) {
             planChunks.push(content);
-            res.write(`data: ${JSON.stringify({ type: "chunk", content })}\n\n`);
+            sse.sendData({ type: "chunk", content });
           }
         }
         
@@ -169,13 +163,13 @@ export function registerPlanBuildRoutes(router: Router): void {
 
         await storage.updateProject(id, { plan: fullPlan });
 
-        res.write(`data: ${JSON.stringify({ type: "plan", plan: fullPlan })}\n\n`);
-        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
-        res.end();
+        sse.sendData({ type: "plan", plan: fullPlan });
+        sse.sendData({ type: "done" });
+        sse.close();
 
       } catch (error: unknown) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
-        res.end();
+        sse.sendData({ type: "error", error: getErrorMessage(error) });
+        sse.close();
       }
     } catch (error: unknown) {
       logger.error("Plan error", {}, error instanceof Error ? error : new Error(String(error)));
@@ -239,14 +233,7 @@ export function registerPlanBuildRoutes(router: Router): void {
         plan: { ...project.plan, status: "building" as const }
       });
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-
-      let isClientConnected = true;
-      req.on("close", () => {
-        isClientConnected = false;
-      });
+      const sse = createSSEConnection(req, res, "build");
 
       const buildPrompt = `Based on this implementation plan, generate a complete, working React application:
 
@@ -272,12 +259,12 @@ Generate complete, working code that implements this plan. Follow the file struc
         const codeChunks: string[] = [];
 
         for await (const chunk of stream) {
-          if (!isClientConnected) break;
+          if (!sse.isConnected()) break;
           
           const content = chunk.choices[0]?.delta?.content || "";
           if (content) {
             codeChunks.push(content);
-            res.write(`data: ${JSON.stringify({ type: "chunk", content })}\n\n`);
+            sse.sendData({ type: "chunk", content });
           }
         }
         
@@ -290,7 +277,7 @@ Generate complete, working code that implements this plan. Follow the file struc
         const qualityReport = await codeQualityPipelineService.analyzeAndFix(cleanedCode);
         if (qualityReport.totalIssuesFixed > 0) {
           cleanedCode = qualityReport.fixedCode;
-          res.write(`data: ${JSON.stringify({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) (quality: ${qualityReport.overallScore}/100)` })}\n\n`);
+          sse.sendData({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) (quality: ${qualityReport.overallScore}/100)` });
         }
 
         const validation = validateGeneratedCode([{ path: "App.jsx", content: cleanedCode }]);
@@ -311,17 +298,17 @@ Generate complete, working code that implements this plan. Follow the file struc
         });
 
 
-        res.write(`data: ${JSON.stringify({ type: "code", code: cleanedCode })}\n\n`);
-        res.write(`data: ${JSON.stringify({ type: "validation", validation })}\n\n`);
-        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
-        res.end();
+        sse.sendData({ type: "code", code: cleanedCode });
+        sse.sendData({ type: "validation", validation });
+        sse.sendData({ type: "done" });
+        sse.close();
 
       } catch (error: unknown) {
         await storage.updateProject(id, { 
           plan: { ...project.plan, status: "failed" as const }
         });
-        res.write(`data: ${JSON.stringify({ type: "error", error: getErrorMessage(error) })}\n\n`);
-        res.end();
+        sse.sendData({ type: "error", error: getErrorMessage(error) });
+        sse.close();
       }
     } catch (error: unknown) {
       logger.error("Build error", {}, error instanceof Error ? error : new Error(String(error)));

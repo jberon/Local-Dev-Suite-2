@@ -2,6 +2,7 @@ import { BaseService, ManagedMap } from "../lib/base-service";
 import { generateCompletion, streamCompletion, createLLMClient, getLLMConfig } from "../llm-client";
 import { localModelOptimizerService, ModelFamily } from "./local-model-optimizer.service";
 import { lazyService } from "../lib/lazy-service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface SpeculativeConfig {
   draftModel: string;
@@ -253,7 +254,7 @@ class SpeculativeDecodingService extends BaseService {
     }
 
     const draftTimeMs = Date.now() - draftStartTime;
-    const draftTokens = this.estimateTokens(draftContent);
+    const draftTokens = estimateTokens(draftContent);
 
     options?.onProgress?.({ stage: "verify", content: "Verifying and refining with primary model..." });
 
@@ -282,7 +283,7 @@ class SpeculativeDecodingService extends BaseService {
       );
 
       const verification = this.verifyDraft(draftContent, finalContent);
-      acceptedTokens = this.estimateTokens(verification.acceptedContent);
+      acceptedTokens = estimateTokens(verification.acceptedContent);
       rejectedTokens = draftTokens - acceptedTokens;
 
       if (verification.confidence >= this.config.verificationThreshold) {
@@ -456,10 +457,6 @@ IMPORTANT: Output ONLY the final code. Do not explain changes.`
       userPrompt,
       maxTokens || 4096
     );
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
   }
 
   private updatePerformanceStats(modelKey: string, speedup: number): void {

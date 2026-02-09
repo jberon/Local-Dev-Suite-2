@@ -16,7 +16,7 @@ import { BaseService } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
 
 export interface SSEWriter {
-  write(data: Record<string, any>): void;
+  write(data: Record<string, unknown>): void;
   isConnected(): boolean;
 }
 
@@ -84,7 +84,7 @@ class RuntimeExecutionService extends BaseService {
   reportLog(projectId: string, data: {
     level?: string;
     message: string;
-    args?: any;
+    args?: unknown;
     source?: string;
   }) {
     const log = runtimeFeedbackService.reportLog(projectId, {
@@ -152,7 +152,7 @@ class RuntimeExecutionService extends BaseService {
     };
   }
 
-  async analyzeUi(files: any[]) {
+  async analyzeUi(files: Array<{ path: string; content: string; language?: string }>) {
     return uiuxAgentService.analyzeFiles(files);
   }
 
@@ -302,7 +302,7 @@ Output ONLY the fixed code, no explanations.`;
     return envDetectionService.detectEnvVars(code);
   }
 
-  buildDependencyGraph(projectId: string, files: any[]) {
+  buildDependencyGraph(projectId: string, files: Array<{ path: string; content: string }>) {
     if (!Array.isArray(files) || files.length === 0) {
       return { nodes: [], entryPoints: [] };
     }
@@ -320,7 +320,7 @@ Output ONLY the fixed code, no explanations.`;
     return { nodes, entryPoints: graph.entryPoints };
   }
 
-  getDependencyContext(projectId: string, targetFile: string, files: any[], maxTokens?: number) {
+  getDependencyContext(projectId: string, targetFile: string, files: Array<{ path: string; content: string }>, maxTokens?: number) {
     if (!Array.isArray(files) || !targetFile) {
       return { primaryFile: targetFile, contextFiles: [], totalTokenEstimate: 0 };
     }
@@ -407,7 +407,7 @@ Output ONLY the fixed code, no explanations.`;
     return { exists: true, manifest };
   }
 
-  createBuildPipeline(projectId: string, prompt: string, steps: any[]) {
+  createBuildPipeline(projectId: string, prompt: string, steps: Array<{ description: string; prompt: string; category: string }>) {
     return sequentialBuildService.createPipeline(projectId, prompt, steps);
   }
 
@@ -444,7 +444,7 @@ Output ONLY the fixed code, no explanations.`;
     return sequentialBuildService.failStep(pipelineId, stepId, error);
   }
 
-  reduceContext(projectId: string, targetFile: string, userMessage: string, relatedFiles: any[], maxTokenBudget?: number) {
+  reduceContext(projectId: string, targetFile: string, userMessage: string, relatedFiles: Array<{ path: string; content: string }>, maxTokenBudget?: number) {
     return twoPassContextService.reduceContext(
       projectId,
       targetFile,
@@ -458,8 +458,8 @@ Output ONLY the fixed code, no explanations.`;
     return hooksService.getHooks(projectId);
   }
 
-  addHook(projectId: string, event: string, action: any) {
-    return hooksService.addHook(projectId, event as any, action);
+  addHook(projectId: string, event: string, action: { type: string; description: string; config?: Record<string, unknown> }) {
+    return hooksService.addHook(projectId, event as "post-generation" | "post-refinement" | "pre-deploy" | "post-test" | "on-error" | "pre-generation", action as { type: "validate" | "check-todos" | "regenerate-tests" | "custom-check" | "log" | "health-check" | "auto-fix"; description: string; config?: Record<string, unknown> });
   }
 
   removeHook(projectId: string, hookId: string) {
@@ -470,8 +470,8 @@ Output ONLY the fixed code, no explanations.`;
     return hooksService.toggleHook(projectId, hookId, enabled);
   }
 
-  async fireHooks(projectId: string, event: string, context: any) {
-    const results = await hooksService.fireHooks(projectId, event as any, context || {});
+  async fireHooks(projectId: string, event: string, context: Record<string, unknown>) {
+    const results = await hooksService.fireHooks(projectId, event as "post-generation" | "post-refinement" | "pre-deploy" | "post-test" | "on-error" | "pre-generation", context || {});
     return { results, count: results.length };
   }
 

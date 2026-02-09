@@ -5,6 +5,7 @@ import { z } from "zod";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
@@ -29,28 +30,20 @@ router.post("/message", async (req: Request, res: Response) => {
 
     const contextMessages = discussionModeService.buildContextMessages(session.id);
 
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
+    const sse = createSSEConnection(req, res, "discussion");
 
-    let clientDisconnected = false;
-    req.on("close", () => { clientDisconnected = true; });
-
-    res.write(`data: ${JSON.stringify({ type: "session", sessionId: session.id })}\n\n`);
-    res.write(`data: ${JSON.stringify({ type: "intent", ...intentClassification })}\n\n`);
+    sse.sendData({ type: "session", sessionId: session.id });
+    sse.sendData({ type: "intent", ...intentClassification });
 
     try {
       const llmResult = getActiveLLMClient();
 
       if (!llmResult) {
         const fallbackResponse = generateFallbackResponse(message, intentClassification.intent);
-        res.write(`data: ${JSON.stringify({ type: "chunk", content: fallbackResponse })}\n\n`);
+        sse.sendData({ type: "chunk", content: fallbackResponse });
         discussionModeService.addMessage(session.id, "assistant", fallbackResponse);
-        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
-        res.end();
+        sse.sendData({ type: "done" });
+        sse.close();
         return;
       }
 
@@ -70,15 +63,15 @@ router.post("/message", async (req: Request, res: Response) => {
       let fullResponse = "";
 
       for await (const chunk of stream) {
-        if (clientDisconnected) break;
+        if (!sse.isConnected()) break;
         const content = chunk.choices?.[0]?.delta?.content;
         if (content) {
           fullResponse += content;
-          res.write(`data: ${JSON.stringify({ type: "chunk", content })}\n\n`);
+          sse.sendData({ type: "chunk", content });
         }
       }
 
-      if (!clientDisconnected) {
+      if (sse.isConnected()) {
         const analysis = discussionModeService.analyzeConversation(session.id);
         const canApply = analysis.hasActionableIdeas;
 
@@ -88,32 +81,32 @@ router.post("/message", async (req: Request, res: Response) => {
         });
 
         if (intentClassification.intent === "build" && intentClassification.confidence > 0.7) {
-          res.write(`data: ${JSON.stringify({
+          sse.sendData({
             type: "suggestion",
             action: "switch_to_build",
             message: "It sounds like you're ready to build! Switch to Build mode to start implementing.",
             suggestedPrompt: analysis.suggestedPrompt,
-          })}\n\n`);
+          });
         }
 
-        res.write(`data: ${JSON.stringify({
+        sse.sendData({
           type: "analysis",
           ...analysis,
-        })}\n\n`);
+        });
 
-        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        sse.sendData({ type: "done" });
       }
     } catch (llmError: unknown) {
       logger.error("Discussion LLM error", { error: getErrorMessage(llmError) });
-      if (!clientDisconnected) {
+      if (sse.isConnected()) {
         const fallbackResponse = generateFallbackResponse(message, intentClassification.intent);
-        res.write(`data: ${JSON.stringify({ type: "chunk", content: fallbackResponse })}\n\n`);
+        sse.sendData({ type: "chunk", content: fallbackResponse });
         discussionModeService.addMessage(session.id, "assistant", fallbackResponse);
-        res.write(`data: ${JSON.stringify({ type: "done" })}\n\n`);
+        sse.sendData({ type: "done" });
       }
     }
 
-    res.end();
+    sse.close();
   } catch (error: unknown) {
     logger.error("Discussion message error", { error: getErrorMessage(error) });
     if (!res.headersSent) {

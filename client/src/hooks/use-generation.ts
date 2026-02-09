@@ -21,9 +21,9 @@ interface UseGenerationOptions {
 interface UseGenerationReturn extends GenerationState {
   cancelGeneration: () => void;
   resetState: () => void;
-  generateWithDreamTeam: (projectId: string, content: string) => Promise<any>;
-  generateProduction: (projectId: string, content: string) => Promise<any>;
-  generateStandard: (projectId: string, content: string, effectiveSettings: LLMSettings) => Promise<any>;
+  generateWithDreamTeam: (projectId: string, content: string) => Promise<Record<string, unknown> | null>;
+  generateProduction: (projectId: string, content: string) => Promise<Record<string, unknown> | null>;
+  generateStandard: (projectId: string, content: string, effectiveSettings: LLMSettings) => Promise<Record<string, unknown> | null>;
 }
 
 const initialState: GenerationState = {
@@ -55,7 +55,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
     setState(initialState);
   }, []);
 
-  const processSSEEvent = useCallback((data: any) => {
+  const processSSEEvent = useCallback((data: Record<string, unknown>) => {
     if (data.type === "phase") {
       setState((prev) => ({
         ...prev,
@@ -89,7 +89,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
       setState((prev) => ({
         ...prev,
         orchestratorTasks: {
-          tasks: data.tasks.map((t: any) => ({
+          tasks: (data.tasks as Array<{ id: string; title: string; description: string; status: string }>).map((t) => ({
             id: t.id,
             title: t.title,
             description: t.description,
@@ -126,7 +126,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
   }, []);
 
   const streamFromEndpoint = useCallback(
-    async (url: string, body: any): Promise<any> => {
+    async (url: string, body: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
@@ -137,7 +137,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
         orchestratorTasks: { tasks: [], completedCount: 0, totalCount: 0 },
       }));
 
-      let result: any = null;
+      let result: Record<string, unknown> | null = null;
       let buffer = "";
 
       try {

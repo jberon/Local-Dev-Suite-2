@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface StreamingMetrics {
   tokenCount: number;
@@ -201,7 +202,7 @@ class StreamingSession {
 
   processChunk(chunk: string): StreamingBudget {
     this.content += chunk;
-    this.tokenCount += this.estimateTokens(chunk);
+    this.tokenCount += estimateTokens(chunk);
     this.updateRecentContent(chunk);
     this.updateNgrams(chunk);
 
@@ -229,10 +230,6 @@ class StreamingSession {
       adjustmentFactor,
       recommendation,
     };
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
   }
 
   private updateRecentContent(chunk: string): void {

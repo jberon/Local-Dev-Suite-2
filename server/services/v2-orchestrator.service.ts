@@ -17,6 +17,7 @@ import { errorLearningService } from "./error-learning.service";
 import { contextBudgetService } from "./context-budget.service";
 import { closedLoopAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./closed-loop-autofix.service";
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface V2Config {
   speculativeDecoding: boolean;
@@ -359,7 +360,7 @@ class V2OrchestratorService extends BaseService {
         sessionId,
         semanticContext: semanticContext.length > 0 ? semanticContext : undefined,
         metrics: {
-          contextTokens: this.estimateTokens(optimizedContext),
+          contextTokens: estimateTokens(optimizedContext),
           budgetAllocation,
           hardwareProfile: hwProfile?.platform || "unknown",
           quantizationType,
@@ -469,10 +470,6 @@ class V2OrchestratorService extends BaseService {
       review: "review",
     };
     return mapping[taskType] || "coding";
-  }
-
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
   }
 
   // ============================================================================

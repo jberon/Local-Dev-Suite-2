@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { estimateTokens } from "../lib/token-estimator";
 
 interface FileInfo {
   path: string;
@@ -162,7 +163,7 @@ class AutoContextInjectionService extends BaseService {
     let totalTokens = 0;
 
     const targetContent = files.find(f => f.path === targetFile)?.content || "";
-    const targetTokens = this.estimateTokens(targetContent);
+    const targetTokens = estimateTokens(targetContent);
     totalTokens += targetTokens;
 
     if (graph) {
@@ -174,7 +175,7 @@ class AutoContextInjectionService extends BaseService {
           f.path.includes(dep.replace(/^.*\//, ""))
         );
         if (file) {
-          const tokens = this.estimateTokens(file.content);
+          const tokens = estimateTokens(file.content);
           if (totalTokens + tokens <= limit) {
             relevantFiles.push({
               path: file.path,
@@ -190,8 +191,8 @@ class AutoContextInjectionService extends BaseService {
       const dependents = graph.reverseNodes.get(targetFile) || new Set();
       for (const dep of Array.from(dependents)) {
         const file = files.find(f => f.path === dep);
-        if (file && totalTokens + this.estimateTokens(file.content) <= limit * 0.8) {
-          const tokens = this.estimateTokens(file.content);
+        if (file && totalTokens + estimateTokens(file.content) <= limit * 0.8) {
+          const tokens = estimateTokens(file.content);
           relevantFiles.push({
             path: file.path,
             content: file.content,
@@ -206,7 +207,7 @@ class AutoContextInjectionService extends BaseService {
     const sharedTypes = this.findSharedTypes(targetContent, files);
     for (const file of sharedTypes) {
       if (!relevantFiles.find(f => f.path === file.path)) {
-        const tokens = this.estimateTokens(file.content);
+        const tokens = estimateTokens(file.content);
         if (totalTokens + tokens <= limit) {
           relevantFiles.push({
             path: file.path,
@@ -221,7 +222,7 @@ class AutoContextInjectionService extends BaseService {
 
     const schemaFile = files.find(f => f.path.includes("schema.ts") || f.path.includes("types.ts"));
     if (schemaFile && !relevantFiles.find(f => f.path === schemaFile.path)) {
-      const tokens = this.estimateTokens(schemaFile.content);
+      const tokens = estimateTokens(schemaFile.content);
       if (totalTokens + tokens <= limit) {
         relevantFiles.push({
           path: schemaFile.path,
@@ -283,10 +284,6 @@ class AutoContextInjectionService extends BaseService {
         file.content.includes(`export { ${type}`)
       );
     });
-  }
-
-  private estimateTokens(content: string): number {
-    return Math.ceil(content.length / 4);
   }
 
   private generateContextSummary(files: ContextFile[]): string {

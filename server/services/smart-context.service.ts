@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { contextPruningService, Message } from "./context-pruning.service";
+import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 
 export interface ConversationMemory {
   projectId: string;
@@ -592,7 +593,7 @@ class SmartContextService extends BaseService {
       return {
         ...file,
         relevanceScore: adjustedScore,
-        estimatedTokens: this.estimateTokens(file.content)
+        estimatedTokens: estimateTokens(file.content)
       };
     });
     
@@ -627,7 +628,7 @@ class SmartContextService extends BaseService {
   }
 
   compressCode(code: string, maxTokens: number): string {
-    const estimatedTokens = this.estimateTokens(code);
+    const estimatedTokens = estimateTokens(code);
     if (estimatedTokens <= maxTokens) return code;
     
     const lines = code.split('\n');
@@ -686,10 +687,6 @@ class SmartContextService extends BaseService {
     return 2;
   }
 
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 3.5);
-  }
-
   private summarizeConversation(messages: Message[], tokenBudget: number): string {
     if (messages.length === 0) return '';
 
@@ -698,7 +695,7 @@ class SmartContextService extends BaseService {
       .map(m => `${m.role}: ${m.content.substring(0, 200)}`)
       .join('\n');
 
-    const tokens = this.estimateTokens(summary);
+    const tokens = estimateTokens(summary);
     if (tokens > tokenBudget) {
       const ratio = tokenBudget / tokens;
       summary = summary.substring(0, Math.floor(summary.length * ratio));
@@ -734,11 +731,11 @@ class SmartContextService extends BaseService {
     
     const selectedFiles = this.selectRelevantFiles(files, query, fileBudget, activeFile);
     const fileTokens = selectedFiles.reduce(
-      (sum, f) => sum + this.estimateTokens(f.content), 0
+      (sum, f) => sum + estimateTokens(f.content), 0
     );
     
     let summarizedHistory = this.summarizeConversation(chatHistory, historyBudget);
-    const historyTokens = this.estimateTokens(summarizedHistory);
+    const historyTokens = estimateTokens(summarizedHistory);
     
     const memory = this.getProjectMemory(projectId);
     let relevantMemory = '';
@@ -760,12 +757,12 @@ class SmartContextService extends BaseService {
       
       relevantMemory = memoryParts.join('\n\n');
       
-      if (this.estimateTokens(relevantMemory) > memoryBudget) {
-        const ratio = memoryBudget / this.estimateTokens(relevantMemory);
+      if (estimateTokens(relevantMemory) > memoryBudget) {
+        const ratio = memoryBudget / estimateTokens(relevantMemory);
         relevantMemory = relevantMemory.slice(0, Math.floor(relevantMemory.length * ratio));
       }
     }
-    const memoryTokens = this.estimateTokens(relevantMemory);
+    const memoryTokens = estimateTokens(relevantMemory);
     
     return {
       selectedFiles: selectedFiles.map(f => ({ path: f.path, content: f.content })),

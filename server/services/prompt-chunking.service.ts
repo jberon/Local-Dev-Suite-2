@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { estimateTokens } from "../lib/token-estimator";
 
 interface ChunkingConfig {
   maxChunkTokens: number;
@@ -85,10 +86,6 @@ class PromptChunkingService extends BaseService {
     this.log("PromptChunkingService shutting down");
   }
 
-  private estimateTokens(text: string): number {
-    return Math.ceil(text.length / 4);
-  }
-
   analyzeComplexity(prompt: string): ChunkAnalysis {
     const cached = this.analysisCache.get(prompt);
     if (cached) return cached;
@@ -150,7 +147,7 @@ class PromptChunkingService extends BaseService {
         order: 0,
         prompt,
         dependencies: [],
-        estimatedTokens: this.estimateTokens(prompt),
+        estimatedTokens: estimateTokens(prompt),
         contextSummary: "",
         chunkType: "component",
       };
@@ -322,7 +319,7 @@ class PromptChunkingService extends BaseService {
         order: i,
         prompt: chunkPrompt,
         dependencies,
-        estimatedTokens: this.estimateTokens(chunkPrompt),
+        estimatedTokens: estimateTokens(chunkPrompt),
         contextSummary: contextSummary || (chunks.length > 0
           ? `Previously generated: ${chunks.map(c => `${c.chunkType} (${c.id})`).join(", ")}`
           : ""),

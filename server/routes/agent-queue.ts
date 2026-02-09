@@ -11,6 +11,7 @@ import { agentQueueJobsRateLimit, agentQueueBatchRateLimit } from "../middleware
 import { deadLetterQueue } from "../services/agent-queue/dead-letter-queue";
 import { webhookService } from "../services/agent-queue/webhook-service";
 import { getErrorMessage } from "../lib/errors";
+import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
@@ -18,27 +19,12 @@ const writeRateLimiter = new RateLimiter(30, 5);
 const writeRateLimit = rateLimitMiddleware(writeRateLimiter);
 
 router.get("/stream", (req, res) => {
-  res.writeHead(200, {
-    "Content-Type": "text/event-stream",
-    "Cache-Control": "no-cache",
-    Connection: "keep-alive",
-    "X-Accel-Buffering": "no",
-  });
-  res.write("data: {\"type\":\"connected\"}\n\n");
+  const sse = createSSEConnection(req, res, "agent-queue-stream");
+  sse.sendData({ type: "connected" });
 
-  const safeSend = (data: string) => {
-    if (!res.destroyed) {
-      try {
-        res.write(data);
-      } catch (err) {
-        // Client disconnected
-      }
-    }
-  };
-
-  let lastResourceData: any = null;
+  let lastResourceData: { freeMemoryGB: number; cpuUsagePercent: number } | null = null;
   let lastResourceBroadcast = 0;
-  const resourceChanged = (newData: any) => {
+  const resourceChanged = (newData: { freeMemoryGB: number; cpuUsagePercent: number }) => {
     if (!lastResourceData) return true;
     const memDelta = Math.abs(newData.freeMemoryGB - lastResourceData.freeMemoryGB);
     const cpuDelta = Math.abs(newData.cpuUsagePercent - lastResourceData.cpuUsagePercent);
@@ -60,22 +46,22 @@ router.get("/stream", (req, res) => {
     const stats = parallelAgentQueue.getQueueStats();
     const resources = parallelAgentQueue.getResourceInfo();
     const events = parallelAgentQueue.getEvents(undefined, undefined, 50);
-    safeSend(`data: ${JSON.stringify({ type: "initial:state", data: { jobs, stats, resources, events } })}\n\n`);
+    sse.sendData({ type: "initial:state", data: { jobs, stats, resources, events } });
   } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
 
-  const onJobUpdate = (job: any) => {
+  const onJobUpdate = (job: { id: string; [key: string]: unknown }) => {
     if (shouldSendJobUpdate(job.id)) {
-      safeSend(`data: ${JSON.stringify({ type: "job:update", data: job })}\n\n`);
+      sse.sendData({ type: "job:update", data: job });
     }
   };
-  const onResourceUpdate = (resources: any) => {
-    safeSend(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+  const onResourceUpdate = (resources: Record<string, unknown>) => {
+    sse.sendData({ type: "resource:update", data: resources });
   };
-  const onNewEvent = (event: any) => {
-    safeSend(`data: ${JSON.stringify({ type: "event:new", data: event })}\n\n`);
+  const onNewEvent = (event: Record<string, unknown>) => {
+    sse.sendData({ type: "event:new", data: event });
   };
-  const onStatsUpdate = (stats: any) => {
-    safeSend(`data: ${JSON.stringify({ type: "stats:update", data: stats })}\n\n`);
+  const onStatsUpdate = (stats: Record<string, unknown>) => {
+    sse.sendData({ type: "stats:update", data: stats });
   };
 
   parallelAgentQueue.on("job:update", onJobUpdate);
@@ -83,29 +69,24 @@ router.get("/stream", (req, res) => {
   parallelAgentQueue.on("event:new", onNewEvent);
   parallelAgentQueue.on("stats:update", onStatsUpdate);
 
-  const heartbeat = setInterval(() => {
-    safeSend(": heartbeat\n\n");
-  }, 15000);
-
   const resourceInterval = setInterval(() => {
     try {
       const now = Date.now();
       const resources = parallelAgentQueue.getResourceInfo();
       const elapsed = now - lastResourceBroadcast;
       if (elapsed >= 3000 || resourceChanged(resources)) {
-        safeSend(`data: ${JSON.stringify({ type: "resource:update", data: resources })}\n\n`);
+        sse.sendData({ type: "resource:update", data: resources });
         lastResourceData = resources;
         lastResourceBroadcast = now;
       }
     } catch (err) { logger.warn("Failed to broadcast resource update", { error: err instanceof Error ? getErrorMessage(err) : String(err) }); }
   }, 5000);
 
-  req.on("close", () => {
+  sse.onClose(() => {
     parallelAgentQueue.off("job:update", onJobUpdate);
     parallelAgentQueue.off("resource:update", onResourceUpdate);
     parallelAgentQueue.off("event:new", onNewEvent);
     parallelAgentQueue.off("stats:update", onStatsUpdate);
-    clearInterval(heartbeat);
     clearInterval(resourceInterval);
   });
 });
@@ -222,7 +203,7 @@ router.post("/enqueue", writeRateLimit, agentQueueJobsRateLimit, asyncHandler(as
     );
 
     if (parsed.data.successCriteria) {
-      (job as any).successCriteria = parsed.data.successCriteria;
+      (job as Record<string, unknown>).successCriteria = parsed.data.successCriteria;
     }
 
     if (parsed.data.idempotencyKey) {
@@ -556,7 +537,7 @@ router.delete("/webhooks/:id", asyncHandler(async (req, res) => {
 }));
 
 router.get("/health", asyncHandler(async (_req, res) => {
-  const checks: Record<string, { status: string; details?: any }> = {};
+  const checks: Record<string, { status: string; details?: unknown }> = {};
   let overallHealthy = true;
 
   try {

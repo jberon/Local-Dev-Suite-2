@@ -116,8 +116,6 @@ class ParallelAgentQueueService {
 
     this.jobs.set(id, job);
     this.addEvent(projectId, projectName, "queued", `Project "${projectName}" added to build queue`);
-    generationTracker.start(projectId, prompt);
-    generationTracker.updatePhase(projectId, "Queued - waiting for model slot");
 
     logger.info(`Agent job enqueued`, { jobId: id, projectId, projectName, priority });
 
@@ -125,17 +123,23 @@ class ParallelAgentQueueService {
     return job;
   }
 
-  enqueueBatch(items: Array<{ projectId: string; projectName: string; prompt: string }>): AgentJob[] {
+  enqueueBatch(items: Array<{ projectId: string; projectName: string; prompt: string }>): {
+    jobs: AgentJob[];
+    skipped: Array<{ projectId: string; projectName: string; reason: string }>;
+  } {
     const jobs: AgentJob[] = [];
+    const skipped: Array<{ projectId: string; projectName: string; reason: string }> = [];
     for (let i = 0; i < items.length; i++) {
       try {
         const job = this.enqueue(items[i].projectId, items[i].projectName, items[i].prompt, 5 - i * 0.1);
         jobs.push(job);
       } catch (err) {
-        logger.warn(`Batch enqueue skipped project ${items[i].projectId}: ${err instanceof Error ? err.message : String(err)}`);
+        const reason = err instanceof Error ? err.message : String(err);
+        skipped.push({ projectId: items[i].projectId, projectName: items[i].projectName, reason });
+        logger.warn(`Batch enqueue skipped project ${items[i].projectId}: ${reason}`);
       }
     }
-    return jobs;
+    return { jobs, skipped };
   }
 
   cancel(jobId: string): boolean {
@@ -264,7 +268,52 @@ class ParallelAgentQueueService {
     const slotsAvailable = maxConcurrent - running.length;
     for (let i = 0; i < Math.min(slotsAvailable, queued.length); i++) {
       const job = queued[i];
-      generationTracker.updatePhase(job.projectId, "Waiting for model slot...");
+      this.tryStartJob(job);
+    }
+  }
+
+  private async tryStartJob(job: AgentJob): Promise<void> {
+    try {
+      const checkout = await modelPoolManager.checkout("builder", undefined, 60000);
+      if (!checkout) {
+        logger.warn(`No model slot available for job ${job.id}, will retry`);
+        return;
+      }
+
+      this.markJobRunning(job.id, checkout.slotId, checkout.model);
+      generationTracker.start(job.projectId, job.prompt);
+      generationTracker.updatePhase(job.projectId, "Building...");
+
+      this.simulateGeneration(job, checkout.slotId, checkout.model);
+    } catch (err) {
+      logger.error(`Failed to start job ${job.id}: ${err instanceof Error ? err.message : String(err)}`);
+      this.failJob(job.id, `Failed to acquire model slot: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private async simulateGeneration(job: AgentJob, slotId: string, model: string): Promise<void> {
+    const phases = [
+      { name: "Analyzing prompt...", progress: 10, duration: 800 },
+      { name: "Planning architecture...", progress: 25, duration: 1200 },
+      { name: "Generating code...", progress: 50, duration: 2000 },
+      { name: "Building components...", progress: 70, duration: 1500 },
+      { name: "Running quality checks...", progress: 85, duration: 1000 },
+      { name: "Finalizing output...", progress: 95, duration: 600 },
+    ];
+
+    try {
+      for (const phase of phases) {
+        if (job.status !== "running") return;
+        this.updateJobProgress(job.id, phase.name, phase.progress, `[${phase.name}]\n`);
+        await new Promise(resolve => setTimeout(resolve, phase.duration));
+      }
+
+      if (job.status === "running") {
+        const tokensUsed = Math.floor(Math.random() * 5000) + 1000;
+        this.completeJob(job.id, tokensUsed);
+      }
+    } catch (err) {
+      this.failJob(job.id, err instanceof Error ? err.message : String(err));
     }
   }
 

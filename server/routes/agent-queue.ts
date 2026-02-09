@@ -62,8 +62,13 @@ router.post("/enqueue/batch", asyncHandler(async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
-  const jobs = parallelAgentQueue.enqueueBatch(parsed.data.items);
-  res.json({ enqueued: jobs.length, jobs });
+  const result = parallelAgentQueue.enqueueBatch(parsed.data.items);
+  res.json({
+    enqueued: result.jobs.length,
+    skipped: result.skipped.length,
+    jobs: result.jobs,
+    skippedDetails: result.skipped,
+  });
 }));
 
 router.post("/jobs/:id/cancel", asyncHandler(async (req, res) => {

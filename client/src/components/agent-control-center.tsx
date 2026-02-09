@@ -70,6 +70,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -192,6 +203,10 @@ export function AgentControlCenter({
   const [filterStatus, setFilterStatus] = useState<"all" | "generating" | "has-code" | "empty">("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [expandedJob, setExpandedJob] = useState<string | null>(null);
+  const [batchWizardOpen, setBatchWizardOpen] = useState(false);
+  const [batchSelectedProjects, setBatchSelectedProjects] = useState<Set<string>>(new Set());
+  const [batchPrompt, setBatchPrompt] = useState("");
+  const [batchSearchFilter, setBatchSearchFilter] = useState("");
   const activityEndRef = useRef<HTMLDivElement>(null);
 
   const { data: projects = [] } = useQuery<ProjectSummary[]>({
@@ -282,6 +297,63 @@ export function AgentControlCenter({
       toast({ title: `Cleared ${data.cleared} completed jobs` });
     },
   });
+
+  const batchEnqueueMutation = useMutation({
+    mutationFn: async (items: Array<{ projectId: string; projectName: string; prompt: string }>) => {
+      const res = await apiRequest("POST", "/api/agent-queue/enqueue/batch", { items });
+      return res.json();
+    },
+    onSuccess: (data: { enqueued: number; skipped: number; skippedDetails?: Array<{ projectName: string; reason: string }> }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects/status/generations"] });
+      if (data.skipped > 0 && data.skippedDetails) {
+        const skippedNames = data.skippedDetails.map(s => s.projectName).join(", ");
+        toast({
+          title: `Launched ${data.enqueued} agents`,
+          description: `${data.skipped} skipped (already active): ${skippedNames}`,
+        });
+      } else {
+        toast({ title: `Launched ${data.enqueued} agents` });
+      }
+      setBatchWizardOpen(false);
+      setBatchSelectedProjects(new Set());
+      setBatchPrompt("");
+      setBatchSearchFilter("");
+      setActiveTab("agents");
+    },
+    onError: () => {
+      toast({ title: "Failed to launch batch", variant: "destructive" });
+    },
+  });
+
+  const handleBatchLaunch = () => {
+    if (batchSelectedProjects.size === 0 || !batchPrompt.trim()) return;
+    const items = Array.from(batchSelectedProjects).map(projectId => {
+      const project = projects.find(p => p.id === projectId);
+      return {
+        projectId,
+        projectName: project?.name || "Unknown",
+        prompt: batchPrompt.trim(),
+      };
+    });
+    batchEnqueueMutation.mutate(items);
+  };
+
+  const handleBatchProjectToggle = (projectId: string) => {
+    setBatchSelectedProjects(prev => {
+      const next = new Set(prev);
+      if (next.has(projectId)) next.delete(projectId);
+      else if (next.size < 10) next.add(projectId);
+      return next;
+    });
+  };
+
+  const batchFilteredProjects = useMemo(() => {
+    if (!batchSearchFilter.trim()) return projects;
+    const q = batchSearchFilter.toLowerCase();
+    return projects.filter(p => p.name.toLowerCase().includes(q));
+  }, [projects, batchSearchFilter]);
 
   useEffect(() => {
     if (compareSelection.length === 2 && onCompareProjects) {
@@ -970,6 +1042,12 @@ export function AgentControlCenter({
               {!isMobile && "Compare"}
             </Button>
           )}
+          {projects.length >= 2 && (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setBatchWizardOpen(true)} data-testid="button-batch-launch">
+              <Rocket className="h-3.5 w-3.5" />
+              {!isMobile && "Batch Launch"}
+            </Button>
+          )}
           <Button variant="default" size="sm" className="gap-1.5" onClick={onCreateProject} data-testid="button-new-project">
             <Plus className="h-3.5 w-3.5" />
             New Project
@@ -1024,6 +1102,143 @@ export function AgentControlCenter({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={batchWizardOpen} onOpenChange={(open) => {
+        setBatchWizardOpen(open);
+        if (!open) {
+          setBatchSelectedProjects(new Set());
+          setBatchPrompt("");
+          setBatchSearchFilter("");
+        }
+      }}>
+        <DialogContent className="max-w-lg" data-testid="dialog-batch-launch">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Rocket className="h-5 w-5 text-primary" />
+              Batch Launch Agents
+            </DialogTitle>
+            <DialogDescription>
+              Select projects and provide a prompt to launch multiple AI agents simultaneously.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs font-medium mb-1.5 block">Select Projects ({batchSelectedProjects.size}/10)</Label>
+              <div className="relative mb-2">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Filter projects..."
+                  value={batchSearchFilter}
+                  onChange={(e) => setBatchSearchFilter(e.target.value)}
+                  className="pl-9 h-8 text-xs"
+                  data-testid="input-batch-search"
+                />
+              </div>
+              <div className="border rounded-md max-h-[200px] overflow-y-auto">
+                {batchFilteredProjects.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground">No projects found</div>
+                ) : (
+                  batchFilteredProjects.map(project => (
+                    <label
+                      key={project.id}
+                      className="flex items-center gap-3 px-3 py-2 hover-elevate cursor-pointer border-b border-border/20 last:border-b-0"
+                      data-testid={`batch-project-${project.id}`}
+                    >
+                      <Checkbox
+                        checked={batchSelectedProjects.has(project.id)}
+                        onCheckedChange={() => handleBatchProjectToggle(project.id)}
+                        disabled={!batchSelectedProjects.has(project.id) && batchSelectedProjects.size >= 10}
+                        data-testid={`checkbox-batch-${project.id}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="text-sm font-medium text-foreground truncate block">{project.name}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          {project.fileCount > 0 ? `${project.fileCount} files` : "No files"}
+                          {project.messageCount > 0 && ` | ${project.messageCount} messages`}
+                        </span>
+                      </div>
+                      {statusMap.get(project.id)?.status === "generating" && (
+                        <Badge variant="secondary" className="text-[10px] shrink-0 bg-blue-500/10 text-blue-500 border-blue-500/20 border">
+                          Active
+                        </Badge>
+                      )}
+                    </label>
+                  ))
+                )}
+              </div>
+              {batchSelectedProjects.size > 0 && (
+                <div className="flex items-center gap-1 mt-1.5 flex-wrap">
+                  {Array.from(batchSelectedProjects).map(id => {
+                    const p = projects.find(proj => proj.id === id);
+                    return p ? (
+                      <Badge
+                        key={id}
+                        variant="secondary"
+                        className="text-[10px] cursor-pointer gap-1"
+                        onClick={() => handleBatchProjectToggle(id)}
+                        data-testid={`badge-batch-selected-${id}`}
+                      >
+                        {p.name}
+                        <XCircle className="h-2.5 w-2.5" />
+                      </Badge>
+                    ) : null;
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <Label className="text-xs font-medium mb-1.5 block">Prompt for all agents</Label>
+              <Textarea
+                value={batchPrompt}
+                onChange={(e) => setBatchPrompt(e.target.value)}
+                placeholder="Describe what each agent should build or refine..."
+                className="resize-none text-sm min-h-[80px]"
+                data-testid="textarea-batch-prompt"
+              />
+              <p className="text-[10px] text-muted-foreground mt-1">
+                This prompt will be sent to each selected project&apos;s agent.
+              </p>
+            </div>
+
+            {resources && (
+              <Card className="p-3 bg-muted/30">
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Gauge className="h-3.5 w-3.5" />
+                  <span>
+                    {resources.maxConcurrentAgents - resources.currentConcurrentAgents} agent slots available.
+                    {batchSelectedProjects.size > (resources.maxConcurrentAgents - resources.currentConcurrentAgents) && (
+                      <span className="text-amber-500 ml-1">
+                        {batchSelectedProjects.size - (resources.maxConcurrentAgents - resources.currentConcurrentAgents)} will be queued.
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </Card>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchWizardOpen(false)} data-testid="button-batch-cancel">
+              Cancel
+            </Button>
+            <Button
+              onClick={handleBatchLaunch}
+              disabled={batchSelectedProjects.size === 0 || !batchPrompt.trim() || batchEnqueueMutation.isPending}
+              className="gap-1.5"
+              data-testid="button-batch-go"
+            >
+              {batchEnqueueMutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Rocket className="h-3.5 w-3.5" />
+              )}
+              Launch {batchSelectedProjects.size} Agent{batchSelectedProjects.size !== 1 ? "s" : ""}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

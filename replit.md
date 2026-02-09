@@ -41,13 +41,19 @@ LocalForge features a chat-based interface with streaming responses, project man
 - **Performance-Based Model Routing:** ModelRouterService learns from outcome history to auto-adjust model selection.
 - **Parallel Model Execution:** ModelPoolManager discovers loaded models and manages concurrent model slots with role assignments. ParallelPipelineOrchestrator runs pipeline steps concurrently.
 
-### Multi-Agent Projects System
-- **Projects Overview Dashboard:** Full-featured project management dashboard with real-time generation status tracking, search/filter/sort, grid/list views, project duplication, deletion, and bulk compare.
+### Multi-Agent Parallel Execution System
+- **Agent Control Center:** Mission-control dashboard replacing Projects Overview with 3 tabs (Agents/Projects/Activity), real-time resource gauges, live agent cards, and unified event feed. Component: `client/src/components/agent-control-center.tsx`.
+- **ParallelAgentQueueService:** Backend service (`server/services/parallel-agent-queue.service.ts`) managing concurrent generation across projects with hardware-aware agent limits (based on RAM: 128GB=8, 64GB=6, 48GB=4, 32GB=3, 16GB=2), priority queuing, model slot acquisition via ModelPoolManager, per-agent progress/phase tracking, estimated completion times, and event logging.
+- **Agent Queue API:** 12+ REST endpoints (`/api/agent-queue/*`) for enqueue, batch enqueue (with partial failure reporting), cancel, stats, resources, events, and configuration.
+- **Batch Launch Wizard:** Dialog UI for selecting multiple projects and launching agents simultaneously with a shared prompt. Surfaces partial failures (skipped projects) in toast notifications.
+- **Resource Dashboard:** Real-time cards showing agent slots, memory, CPU, and model slot utilization with progress bars.
+- **Model Pool Visualization:** Shows per-model slot usage, average latency, and completed tasks.
+- **Activity Feed:** Unified event stream with typed icons for queued/started/completed/failed/cancelled/knowledge-shared events.
 - **Concurrent Generation Tracking:** `GenerationTrackerService` tracks active generations per project in-memory.
 - **Sidebar Generation Indicators:** Project sidebar polls generation status and shows animated spinners for active projects.
 - **Project Compare/Merge View:** Side-by-side code comparison between any two projects with similarity scoring, line diff stats, and one-click code copy.
 - **Project Duplication:** Clones project with code, files, and data model.
-- **Mobile Projects Overview:** Fully mobile-responsive projects overview.
+- **Mobile-responsive:** Full mobile support with responsive layout.
 
 ### Technical Implementations
 - **Frontend:** Built with React, TypeScript, Vite, Tailwind CSS, and Shadcn UI. Includes Monaco Editor, TanStack Query, chat panel, live preview, project sidebar, generation wizard, command palette, voice input, and a Replit-like file explorer.

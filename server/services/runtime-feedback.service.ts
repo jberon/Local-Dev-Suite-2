@@ -1,7 +1,6 @@
 import { logger } from "../lib/logger";
 import { EventEmitter } from "events";
-import { ManagedMap } from "../lib/base-service";
-import { serviceRegistry } from "../lib/service-registry";
+import { BaseService, ManagedMap } from "../lib/base-service";
 
 export interface RuntimeError {
   id: string;
@@ -63,19 +62,37 @@ export interface ErrorPattern {
   extractDetails: (message: string, stack?: string) => Partial<RuntimeError>;
 }
 
-class RuntimeFeedbackService extends EventEmitter {
+class RuntimeFeedbackService extends BaseService {
   private static instance: RuntimeFeedbackService;
+  private readonly emitter = new EventEmitter();
   private activeSessions: ManagedMap<string, RuntimeSession>;
   private errorPatterns: ErrorPattern[] = [];
   private maxLogsPerSession = 500;
   private maxErrorsPerSession = 100;
 
   private constructor() {
-    super();
+    super("RuntimeFeedbackService");
     this.activeSessions = new ManagedMap<string, RuntimeSession>({ maxSize: 200, strategy: "lru" });
     this.initializeErrorPatterns();
-    serviceRegistry.register("RuntimeFeedbackService", this);
-    logger.info("RuntimeFeedbackService initialized");
+  }
+
+  emit(event: string | symbol, ...args: any[]): boolean {
+    return this.emitter.emit(event, ...args);
+  }
+
+  on(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.on(event, listener);
+    return this;
+  }
+
+  off(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.off(event, listener);
+    return this;
+  }
+
+  removeAllListeners(event?: string | symbol): this {
+    this.emitter.removeAllListeners(event);
+    return this;
   }
 
   static getInstance(): RuntimeFeedbackService {

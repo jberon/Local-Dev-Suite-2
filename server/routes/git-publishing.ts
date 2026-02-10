@@ -4,12 +4,13 @@ import { z } from "zod";
 import { gitPublishingService } from "../services/git-publishing.service";
 import { fileStorageService } from "../services/file-storage.service";
 import logger from "../lib/logger";
+import { asyncHandler } from "../lib/async-handler";
 
 const router = Router();
 
 const providerSchema = z.enum(["github", "gitlab", "bitbucket"]);
 
-router.post("/validate-token", async (req: Request, res: Response) => {
+router.post("/validate-token", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { provider, token } = req.body;
     const validProvider = providerSchema.parse(provider);
@@ -23,9 +24,9 @@ router.post("/validate-token", async (req: Request, res: Response) => {
     logger.error("Git validate-token error", { error: msg });
     res.status(400).json({ error: msg });
   }
-});
+}));
 
-router.post("/repos", async (req: Request, res: Response) => {
+router.post("/repos", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { provider, token } = req.body;
     const validProvider = providerSchema.parse(provider);
@@ -37,9 +38,9 @@ router.post("/repos", async (req: Request, res: Response) => {
     logger.error("Git list-repos error", { error: msg });
     res.status(400).json({ error: msg });
   }
-});
+}));
 
-router.post("/create-repo", async (req: Request, res: Response) => {
+router.post("/create-repo", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { provider, token, name, isPrivate } = req.body;
     const validProvider = providerSchema.parse(provider);
@@ -52,9 +53,9 @@ router.post("/create-repo", async (req: Request, res: Response) => {
     logger.error("Git create-repo error", { error: msg });
     res.status(400).json({ error: msg });
   }
-});
+}));
 
-router.post("/push", async (req: Request, res: Response) => {
+router.post("/push", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { provider, token, owner, repo, projectId, commitMessage, branch } = req.body;
     const validProvider = providerSchema.parse(provider);
@@ -81,9 +82,9 @@ router.post("/push", async (req: Request, res: Response) => {
     logger.error("Git push error", { error: msg });
     res.status(500).json({ success: false, error: msg });
   }
-});
+}));
 
-router.post("/config", async (req: Request, res: Response) => {
+router.post("/config", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { projectId, config } = req.body;
     if (!projectId || !config) return res.status(400).json({ error: "Missing projectId or config" });
@@ -93,9 +94,9 @@ router.post("/config", async (req: Request, res: Response) => {
     const msg = getErrorMessage(err);
     res.status(400).json({ error: msg });
   }
-});
+}));
 
-router.get("/config/:projectId", async (req: Request, res: Response) => {
+router.get("/config/:projectId", asyncHandler(async (req: Request, res: Response) => {
   try {
     const projectId = req.params.projectId as string;
     const config = gitPublishingService.getConfig(projectId);
@@ -104,6 +105,6 @@ router.get("/config/:projectId", async (req: Request, res: Response) => {
     const msg = getErrorMessage(err);
     res.status(400).json({ error: msg });
   }
-});
+}));
 
 export default router;

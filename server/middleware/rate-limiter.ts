@@ -85,3 +85,17 @@ export const agentQueueBatchRateLimit = rateLimiter({
   maxRequests: 2,
   message: "Too many batch requests, please try again later",
 });
+
+export const dreamTeamRateLimit = rateLimiter({
+  name: "dream-team",
+  windowMs: 60_000,
+  maxRequests: 10,
+  message: "Too many Dream Team requests, please try again later",
+});
+
+export const discussionRateLimit = rateLimiter({
+  name: "discussion",
+  windowMs: 60_000,
+  maxRequests: 15,
+  message: "Too many discussion requests, please try again later",
+});

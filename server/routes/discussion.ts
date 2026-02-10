@@ -6,6 +6,7 @@ import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
 import { createSSEConnection } from "../lib/sse";
+import { discussionRateLimit } from "../middleware/rate-limiter";
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const discussMessageSchema = z.object({
   sessionId: z.string().optional(),
 });
 
-router.post("/message", async (req: Request, res: Response) => {
+router.post("/message", discussionRateLimit, asyncHandler(async (req: Request, res: Response) => {
   try {
     const body = discussMessageSchema.parse(req.body);
     const { projectId, message } = body;
@@ -118,7 +119,7 @@ router.post("/message", async (req: Request, res: Response) => {
       res.status(400).json({ error: getErrorMessage(error) || "Failed to process discussion message" });
     }
   }
-});
+}));
 
 router.get("/session/:projectId", asyncHandler((req: Request, res: Response) => {
   const projectId = req.params.projectId as string;

@@ -10,7 +10,7 @@ import { createSSEConnection } from "../lib/sse";
 
 const router = Router();
 
-router.post("/:projectId/build", async (req: Request, res: Response) => {
+router.post("/:projectId/build", asyncHandler(async (req: Request, res: Response) => {
   try {
     const projectId = String(req.params.projectId);
     if (!projectId) {
@@ -66,7 +66,7 @@ router.post("/:projectId/build", async (req: Request, res: Response) => {
       logs: localProjectBuilder.getStatus(projectId)?.logs || [],
     });
   }
-});
+}));
 
 router.get("/:projectId/build-status", asyncHandler(async (req: Request, res: Response) => {
   const projectId = String(req.params.projectId);
@@ -119,7 +119,7 @@ router.get("/running", asyncHandler(async (_req: Request, res: Response) => {
   res.json({ projects: running });
 }));
 
-router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
+router.post("/:projectId/build-stream", asyncHandler(async (req: Request, res: Response) => {
   const projectId = String(req.params.projectId);
   if (!projectId) {
     return res.status(400).json({ error: "Invalid project ID" });
@@ -194,6 +194,6 @@ router.post("/:projectId/build-stream", async (req: Request, res: Response) => {
     sse.send("error", { message: getErrorMessage(error) });
     sse.close();
   }
-});
+}));
 
 export default router;

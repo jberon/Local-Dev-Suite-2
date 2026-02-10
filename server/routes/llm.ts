@@ -94,7 +94,7 @@ RULES:
 
 CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
 
-router.post("/status", async (req, res) => {
+router.post("/status", asyncHandler(async (req, res) => {
   try {
     const { endpoint } = req.body;
     const result = await checkConnection(endpoint || LLM.DEFAULT_ENDPOINT);
@@ -105,7 +105,7 @@ router.post("/status", async (req, res) => {
       error: getErrorMessage(error) 
     });
   }
-});
+}));
 
 router.get("/queue-status", (_req, res) => {
   const extendedQueue = getExtendedQueueTelemetry();
@@ -387,7 +387,7 @@ router.post("/cloud-settings", (req, res) => {
   res.json({ success: true });
 });
 
-router.get("/active-provider", async (_req, res) => {
+router.get("/active-provider", asyncHandler(async (_req, res) => {
   const cloudActive = isCloudProviderActive();
   const settings = getCloudSettings();
   
@@ -408,9 +408,9 @@ router.get("/active-provider", async (_req, res) => {
       error: localStatus.error,
     });
   }
-});
+}));
 
-router.get("/test-mode/status", async (_req, res) => {
+router.get("/test-mode/status", asyncHandler(async (_req, res) => {
   const available = isReplitIntegrationAvailable();
   const settings = getCloudSettings();
   const isActive = settings.provider === "replit";
@@ -431,9 +431,9 @@ router.get("/test-mode/status", async (_req, res) => {
     error,
     model: isActive ? (settings.model || "gpt-4o-mini") : null,
   });
-});
+}));
 
-router.post("/test-mode/enable", async (req, res) => {
+router.post("/test-mode/enable", asyncHandler(async (req, res) => {
   if (!isReplitIntegrationAvailable()) {
     return res.status(400).json({ 
       success: false, 
@@ -463,7 +463,7 @@ router.post("/test-mode/enable", async (req, res) => {
       ? "Test mode enabled! Using Replit AI Integrations (OpenAI)." 
       : "Test mode enabled but connection failed.",
   });
-});
+}));
 
 router.post("/test-mode/disable", (_req, res) => {
   setCloudSettings({ provider: "none" });

@@ -1,8 +1,7 @@
 import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { EventEmitter } from "events";
-import { ManagedMap } from "../lib/base-service";
-import { serviceRegistry } from "../lib/service-registry";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 import { TIMING, LIMITS } from "../lib/constants";
 
@@ -61,8 +60,9 @@ interface ActiveOperation {
   timeout?: NodeJS.Timeout;
 }
 
-class PerformanceProfilerService extends EventEmitter {
+class PerformanceProfilerService extends BaseService {
   private static instance: PerformanceProfilerService;
+  private readonly emitter = new EventEmitter();
   private metrics: PerformanceMetric[] = [];
   private activeOperations: ManagedMap<string, ActiveOperation> = new ManagedMap({ maxSize: 200, strategy: "lru" });
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
@@ -70,9 +70,27 @@ class PerformanceProfilerService extends EventEmitter {
   private operationTimeout = TIMING.LLM_REQUEST_TIMEOUT_MS;
 
   private constructor() {
-    super();
-    serviceRegistry.register("PerformanceProfilerService", this);
+    super("PerformanceProfilerService");
     this.startCleanupInterval();
+  }
+
+  emit(event: string | symbol, ...args: any[]): boolean {
+    return this.emitter.emit(event, ...args);
+  }
+
+  on(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.on(event, listener);
+    return this;
+  }
+
+  off(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.off(event, listener);
+    return this;
+  }
+
+  removeAllListeners(event?: string | symbol): this {
+    this.emitter.removeAllListeners(event);
+    return this;
   }
 
   static getInstance(): PerformanceProfilerService {

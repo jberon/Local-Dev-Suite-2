@@ -1,6 +1,6 @@
 import { EventEmitter } from "events";
 import logger from "../lib/logger";
-import { serviceRegistry } from "../lib/service-registry";
+import { BaseService } from "../lib/base-service";
 import { modelProviderService } from "./model-provider.service";
 import { resilienceService } from "./resilience.service";
 
@@ -40,8 +40,9 @@ export interface HealthStatus {
   lastUpdated: number;
 }
 
-export class HealthAlertsService extends EventEmitter {
+export class HealthAlertsService extends BaseService {
   private static instance: HealthAlertsService;
+  private readonly emitter = new EventEmitter();
   
   private alerts: HealthAlert[] = [];
   private maxAlerts = 100;
@@ -54,9 +55,27 @@ export class HealthAlertsService extends EventEmitter {
   private queueCriticalThreshold = 10;
 
   private constructor() {
-    super();
-    serviceRegistry.register("HealthAlertsService", this);
+    super("HealthAlertsService");
     this.startMonitoring();
+  }
+
+  emit(event: string | symbol, ...args: any[]): boolean {
+    return this.emitter.emit(event, ...args);
+  }
+
+  on(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.on(event, listener);
+    return this;
+  }
+
+  off(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.off(event, listener);
+    return this;
+  }
+
+  removeAllListeners(event?: string | symbol): this {
+    this.emitter.removeAllListeners(event);
+    return this;
   }
 
   static getInstance(): HealthAlertsService {

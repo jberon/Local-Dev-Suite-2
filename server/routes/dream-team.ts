@@ -7,6 +7,7 @@ import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
 import { createSSEConnection } from "../lib/sse";
+import { dreamTeamRateLimit } from "../middleware/rate-limiter";
 
 const router = Router();
 
@@ -105,7 +106,7 @@ router.get("/projects/:projectId/readme", asyncHandler(async (req, res) => {
   res.json({ readme });
 }));
 
-router.post("/business-case/generate", async (req, res) => {
+router.post("/business-case/generate", dreamTeamRateLimit, asyncHandler(async (req, res) => {
   const parsed = generateBusinessCaseSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
@@ -150,9 +151,9 @@ router.post("/business-case/generate", async (req, res) => {
     }
     sse.close();
   }
-});
+}));
 
-router.post("/specialists/analyze", async (req, res) => {
+router.post("/specialists/analyze", dreamTeamRateLimit, asyncHandler(async (req, res) => {
   const parsed = analyzeSpecialistsSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
@@ -203,9 +204,9 @@ router.post("/specialists/analyze", async (req, res) => {
     }
     sse.close();
   }
-});
+}));
 
-router.post("/readme/generate", async (req, res) => {
+router.post("/readme/generate", dreamTeamRateLimit, asyncHandler(async (req, res) => {
   const schema = z.object({
     projectId: z.string(),
     endpoint: z.string(),
@@ -261,9 +262,9 @@ router.post("/readme/generate", async (req, res) => {
     }
     sse.close();
   }
-});
+}));
 
-router.post("/discuss", asyncHandler(async (req, res) => {
+router.post("/discuss", dreamTeamRateLimit, asyncHandler(async (req, res) => {
   const parsed = dreamTeamDiscussionSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });

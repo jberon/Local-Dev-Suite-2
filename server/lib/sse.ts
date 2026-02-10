@@ -13,35 +13,61 @@ export interface SSEConnection {
 }
 
 const MAX_SSE_CONNECTIONS = 100;
+const MAX_SSE_PER_USER = 10;
 const STALE_CHECK_INTERVAL_MS = 60_000;
 const STALE_THRESHOLD_MS = 10 * 60 * 1000;
 
 let connectionIdCounter = 0;
 
 class SSEConnectionManager {
-  private connections = new Map<string, { connectedAt: number; lastActivity: number; label?: string; close: () => void }>();
+  private connections = new Map<string, { connectedAt: number; lastActivity: number; label?: string; userKey?: string; close: () => void }>();
+  private userConnectionCounts = new Map<string, number>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.cleanupTimer = setInterval(() => this.cleanupStale(), STALE_CHECK_INTERVAL_MS);
   }
 
-  register(id: string, label: string | undefined, closeFn: () => void): boolean {
+  register(id: string, label: string | undefined, closeFn: () => void, userKey?: string): boolean {
+    if (userKey) {
+      const userCount = this.userConnectionCounts.get(userKey) || 0;
+      if (userCount >= MAX_SSE_PER_USER) {
+        logger.warn(`SSE per-user limit reached for ${userKey} (${userCount}/${MAX_SSE_PER_USER}), rejecting: ${label}`);
+        return false;
+      }
+    }
+
     if (this.connections.size >= MAX_SSE_CONNECTIONS) {
       const oldest = this.getOldestInactive();
       if (oldest) {
         logger.info(`SSE evicting stale connection: ${oldest}`);
         const conn = this.connections.get(oldest);
         conn?.close();
-        this.connections.delete(oldest);
+        this.removeConnection(oldest);
       } else {
         return false;
       }
     }
 
     const now = Date.now();
-    this.connections.set(id, { connectedAt: now, lastActivity: now, label, close: closeFn });
+    this.connections.set(id, { connectedAt: now, lastActivity: now, label, userKey, close: closeFn });
+    if (userKey) {
+      this.userConnectionCounts.set(userKey, (this.userConnectionCounts.get(userKey) || 0) + 1);
+    }
     return true;
+  }
+
+  private removeConnection(id: string): void {
+    const conn = this.connections.get(id);
+    if (conn?.userKey) {
+      const count = this.userConnectionCounts.get(conn.userKey) || 0;
+      if (count <= 1) {
+        this.userConnectionCounts.delete(conn.userKey);
+      } else {
+        this.userConnectionCounts.set(conn.userKey, count - 1);
+      }
+    }
+    this.connections.delete(id);
   }
 
   recordActivity(id: string): void {
@@ -50,7 +76,7 @@ class SSEConnectionManager {
   }
 
   unregister(id: string): void {
-    this.connections.delete(id);
+    this.removeConnection(id);
   }
 
   getStats(): { active: number; max: number } {
@@ -74,12 +100,16 @@ class SSEConnectionManager {
 
   private cleanupStale(): void {
     const now = Date.now();
+    const staleIds: string[] = [];
     for (const [id, conn] of this.connections) {
       if (now - conn.lastActivity > STALE_THRESHOLD_MS) {
         logger.info(`SSE cleaning up stale connection ${id} (label: ${conn.label})`);
         try { conn.close(); } catch {}
-        this.connections.delete(id);
+        staleIds.push(id);
       }
+    }
+    for (const id of staleIds) {
+      this.removeConnection(id);
     }
   }
 
@@ -100,6 +130,7 @@ export const sseConnectionManager = new SSEConnectionManager();
 
 export function createSSEConnection(req: Request, res: Response, label?: string): SSEConnection {
   const id = `sse_${++connectionIdCounter}_${Date.now()}`;
+  const userKey = req.ip || "unknown";
 
   let connected = true;
   const closeCallbacks: Array<() => void> = [];
@@ -112,8 +143,8 @@ export function createSSEConnection(req: Request, res: Response, label?: string)
     res.end();
   };
 
-  if (!sseConnectionManager.register(id, label, closeFn)) {
-    logger.warn(`SSE connection limit reached (${MAX_SSE_CONNECTIONS}), rejecting: ${label}`);
+  if (!sseConnectionManager.register(id, label, closeFn, userKey)) {
+    logger.warn(`SSE connection limit reached, rejecting: ${label} (user: ${userKey})`);
     res.writeHead(503, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Too many active streaming connections" }));
     return {

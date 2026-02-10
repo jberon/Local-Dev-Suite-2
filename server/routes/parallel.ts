@@ -3,10 +3,11 @@ import { modelPoolManager } from "../services/model-pool-manager.service";
 import { parallelPipelineService } from "../services/parallel-pipeline.service";
 import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
+import { asyncHandler } from "../lib/async-handler";
 
 const router = Router();
 
-router.get("/pool/discover", async (_req: Request, res: Response) => {
+router.get("/pool/discover", asyncHandler(async (_req: Request, res: Response) => {
   try {
     const models = await modelPoolManager.discoverModels();
     const result: Record<string, unknown[]> = {};
@@ -20,7 +21,7 @@ router.get("/pool/discover", async (_req: Request, res: Response) => {
       error: getErrorMessage(error),
     });
   }
-});
+}));
 
 router.get("/pool/stats", (_req: Request, res: Response) => {
   res.json(modelPoolManager.getStats());
@@ -87,7 +88,7 @@ router.get("/pipeline/state", (_req: Request, res: Response) => {
   res.json(parallelPipelineService.getExecutionState());
 });
 
-router.get("/orchestrator/status", async (_req: Request, res: Response) => {
+router.get("/orchestrator/status", asyncHandler(async (_req: Request, res: Response) => {
   try {
     const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
     const activePipelines = parallelPipelineOrchestrator.getActivePipelines();
@@ -96,9 +97,9 @@ router.get("/orchestrator/status", async (_req: Request, res: Response) => {
     logger.debug("Failed to fetch orchestrator status", { error: getErrorMessage(e) });
     res.json({ active: 0, pipelines: [] });
   }
-});
+}));
 
-router.post("/orchestrator/cancel/:pipelineId", async (req: Request, res: Response) => {
+router.post("/orchestrator/cancel/:pipelineId", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { parallelPipelineOrchestrator } = await import("../services/parallel-pipeline-orchestrator.service");
     parallelPipelineOrchestrator.cancelPipeline(String(req.params.pipelineId));
@@ -107,9 +108,9 @@ router.post("/orchestrator/cancel/:pipelineId", async (req: Request, res: Respon
     logger.warn("Failed to cancel pipeline", { pipelineId: req.params.pipelineId, error: getErrorMessage(e) });
     res.status(500).json({ error: "Failed to cancel pipeline" });
   }
-});
+}));
 
-router.get("/performance/stats", async (_req: Request, res: Response) => {
+router.get("/performance/stats", asyncHandler(async (_req: Request, res: Response) => {
   try {
     const { performanceModelRouting } = await import("../services/performance-model-routing.service");
     res.json(performanceModelRouting.getAllStats());
@@ -117,9 +118,9 @@ router.get("/performance/stats", async (_req: Request, res: Response) => {
     logger.debug("Failed to fetch performance stats", { error: getErrorMessage(e) });
     res.json({ models: [] });
   }
-});
+}));
 
-router.get("/performance/best-model", async (req: Request, res: Response) => {
+router.get("/performance/best-model", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { performanceModelRouting } = await import("../services/performance-model-routing.service");
     const role = (req.query.role as string) || "any";
@@ -136,6 +137,6 @@ router.get("/performance/best-model", async (req: Request, res: Response) => {
     logger.debug("Failed to find best model", { error: getErrorMessage(e) });
     res.json({ model: null });
   }
-});
+}));
 
 export default router;

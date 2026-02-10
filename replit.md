@@ -26,7 +26,7 @@ LocalForge features a chat-based interface with streaming responses, project man
 - **Budget Controls:** Per-project token/cost limits with warning levels (80% warning, 95% critical, 100% exceeded).
 - **Monitoring and Analytics:** Success Metrics Dashboard, Resource Dashboard, Cost Transparency.
 - **User Experience:** Responsive UI with Tailwind CSS and Shadcn UI, Monaco Editor, command palette, voice input, file explorer, unified onboarding, skeleton loading, accessibility features. Progressive disclosure via experience level system.
-- **Operational Resilience:** PostgreSQL persistence for critical data, unified circuit breaker, graceful shutdown, enhanced health checks, webhook retry queue with exponential backoff, rate limiting.
+- **Operational Resilience:** PostgreSQL persistence for critical data, unified circuit breaker, graceful shutdown, enhanced health checks, webhook retry queue with exponential backoff, rate limiting, per-user SSE connection limits.
 
 **Technical Implementations:**
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Shadcn UI, Monaco Editor, TanStack Query, wouter for routing.

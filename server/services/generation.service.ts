@@ -1,4 +1,5 @@
 import { getErrorMessage } from "../lib/errors";
+import { BaseService } from "../lib/base-service";
 import { LLM } from "../lib/constants";
 import { IStorage } from "../storage";
 import { createLogger, CorrelationLogger } from "../lib/correlation-logger";
@@ -28,15 +29,19 @@ export interface GenerationProgress {
   progress?: number;
 }
 
-export class GenerationService {
+export class GenerationService extends BaseService {
   private storage: IStorage;
   private settings: LLMSettings;
   private logger: CorrelationLogger;
 
   constructor(storage: IStorage, settings: LLMSettings, correlationId?: string) {
+    super("GenerationService");
     this.storage = storage;
     this.settings = settings;
     this.logger = createLogger(correlationId);
+  }
+
+  destroy(): void {
   }
 
   async checkConnection(): Promise<{ connected: boolean; error?: string }> {

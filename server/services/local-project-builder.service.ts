@@ -4,8 +4,7 @@ import * as path from "path";
 import * as os from "os";
 import { EventEmitter } from "events";
 import { logger } from "../lib/logger";
-import { serviceRegistry } from "../lib/service-registry";
-import { ManagedMap } from "../lib/base-service";
+import { BaseService, ManagedMap } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
 
 export interface ProjectFile {
@@ -34,18 +33,36 @@ interface RunningProject {
   projectPath: string;
 }
 
-class LocalProjectBuilderService extends EventEmitter {
+class LocalProjectBuilderService extends BaseService {
+  private readonly emitter = new EventEmitter();
   private runningProjects: ManagedMap<string, RunningProject> = new ManagedMap({ maxSize: 50, strategy: "lru" });
   private basePort = 3001;
   private usedPorts: Set<number> = new Set();
   private localForgeDir: string;
 
   constructor() {
-    super();
+    super("LocalProjectBuilderService");
     this.localForgeDir = path.join(os.homedir(), "LocalForge", "projects");
     this.ensureDirectoryExists(this.localForgeDir);
-    serviceRegistry.register("LocalProjectBuilderService", this);
-    logger.info("LocalProjectBuilderService initialized", { projectsDir: this.localForgeDir });
+  }
+
+  emit(event: string | symbol, ...args: any[]): boolean {
+    return this.emitter.emit(event, ...args);
+  }
+
+  on(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.on(event, listener);
+    return this;
+  }
+
+  off(event: string | symbol, listener: (...args: any[]) => void): this {
+    this.emitter.off(event, listener);
+    return this;
+  }
+
+  removeAllListeners(event?: string | symbol): this {
+    this.emitter.removeAllListeners(event);
+    return this;
   }
 
   private ensureDirectoryExists(dir: string): void {

@@ -1,0 +1,431 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Cpu, HardDrive, Zap, Monitor, RefreshCw, Loader2, Check, Sparkles, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+
+interface HardwareData {
+  detected: {
+    totalMemoryGB: number;
+    freeMemoryGB: number;
+    cpuCores: number;
+    platform: string;
+    arch: string;
+    isAppleSilicon: boolean;
+    cpuModel: string;
+    chip: {
+      chip: string;
+      gpuCores: number;
+      neuralEngineCores: number;
+      memoryBandwidthGBps: number;
+      maxUnifiedMemoryGB: number;
+    } | null;
+  };
+  config: {
+    hardware: {
+      cpuCores: number;
+      performanceCores: number;
+      efficiencyCores: number;
+      gpuCores: number;
+      neuralEngineCores: number;
+      unifiedMemoryGB: number;
+      memoryBandwidthGBps: number;
+      chipName: string;
+      architecture: string;
+    };
+    lmStudio: {
+      gpuLayers: number;
+      contextLength: number;
+      batchSize: number;
+      threads: number;
+      flashAttention: boolean;
+      gpuOffloadPercent: number;
+    };
+    memory: {
+      maxModelSizeMB: number;
+      llmPoolSizeMB: number;
+      totalAvailableMB: number;
+    };
+  };
+  recommended: {
+    planner: {
+      model: ModelInfo;
+      temperature: number;
+      contextLength: number;
+    };
+    builder: {
+      model: ModelInfo;
+      temperature: number;
+      contextLength: number;
+    };
+    alternatives: ModelInfo[];
+  };
+  catalog: ModelInfo[];
+}
+
+interface ModelInfo {
+  id: string;
+  name: string;
+  role: "planner" | "builder" | "both";
+  parameterSize: string;
+  quantization: string;
+  memoryGB: number;
+  strengths: string[];
+  lmStudioSearchTerm: string;
+}
+
+interface ModelMatch {
+  model: ModelInfo;
+  loadedId: string;
+  score?: number;
+}
+
+interface RecommendResult {
+  loadedModels: string[];
+  matches: {
+    plannerMatch: { model: ModelInfo; loadedId: string } | null;
+    builderMatch: { model: ModelInfo; loadedId: string } | null;
+    allMatches: ModelMatch[];
+  };
+  hardwareSummary: {
+    totalMemoryGB: number;
+    chip: string | null;
+  };
+}
+
+interface HardwareTabProps {
+  endpoint: string;
+  onApplyRecommended: (settings: {
+    plannerModel: string;
+    builderModel: string;
+    plannerTemperature: number;
+    builderTemperature: number;
+  }) => void;
+}
+
+function StatItem({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium" data-testid={`text-hw-${label.toLowerCase().replace(/\s/g, "-")}`}>{value}</p>
+      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
+    </div>
+  );
+}
+
+function ModelCard({ model, role, isRecommended, matchedId }: { model: ModelInfo; role: string; isRecommended?: boolean; matchedId?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3 p-3 rounded-md border bg-muted/30">
+      <div className="space-y-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="text-sm font-medium" data-testid={`text-model-${model.id}`}>{model.name}</p>
+          {isRecommended && (
+            <Badge variant="default" className="text-xs">
+              <Sparkles className="w-3 h-3 mr-1" />
+              Best Pick
+            </Badge>
+          )}
+          {matchedId && (
+            <Badge variant="outline" className="text-xs text-green-600 border-green-600/30">
+              <Check className="w-3 h-3 mr-1" />
+              Loaded
+            </Badge>
+          )}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Badge variant="outline" className="text-xs">{model.parameterSize}</Badge>
+          <Badge variant="outline" className="text-xs">{model.quantization}</Badge>
+          <Badge variant="outline" className="text-xs">{model.memoryGB} GB RAM</Badge>
+          <Badge variant="secondary" className="text-xs">{role}</Badge>
+        </div>
+        {matchedId && (
+          <p className="text-xs text-muted-foreground font-mono">{matchedId}</p>
+        )}
+        <div className="flex flex-wrap gap-1 mt-1">
+          {model.strengths.map((s, i) => (
+            <span key={i} className="text-xs text-muted-foreground">{i > 0 ? " · " : ""}{s}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) {
+  const [applied, setApplied] = useState(false);
+
+  const { data: hardware, isLoading, error: hwError, refetch, isRefetching } = useQuery<HardwareData>({
+    queryKey: ["/api/llm/hardware"],
+    retry: 3,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    staleTime: 60_000,
+  });
+
+  const { data: recommend, isLoading: isLoadingModels, refetch: refetchModels, isRefetching: isRefetchingModels } = useQuery<RecommendResult>({
+    queryKey: ["/api/llm/models/recommend", endpoint],
+    queryFn: async () => {
+      const res = await fetch(`/api/llm/models/recommend?endpoint=${encodeURIComponent(endpoint)}`);
+      if (!res.ok) throw new Error("Failed to fetch model recommendations");
+      return res.json();
+    },
+    retry: 3,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
+    staleTime: 60_000,
+  });
+
+  const handleRetryAll = () => {
+    refetch();
+    refetchModels();
+  };
+
+  const handleApply = () => {
+    if (!hardware) return;
+
+    const plannerModel = recommend?.matches?.plannerMatch?.loadedId
+      || hardware.recommended.planner.model.lmStudioSearchTerm;
+    const builderModel = recommend?.matches?.builderMatch?.loadedId
+      || hardware.recommended.builder.model.lmStudioSearchTerm;
+
+    onApplyRecommended({
+      plannerModel,
+      builderModel,
+      plannerTemperature: hardware.recommended.planner.temperature,
+      builderTemperature: hardware.recommended.builder.temperature,
+    });
+    setApplied(true);
+    setTimeout(() => setApplied(false), 3000);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12" data-testid="section-hardware-loading">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        <span className="ml-2 text-sm text-muted-foreground">Detecting hardware...</span>
+      </div>
+    );
+  }
+
+  if (!hardware) {
+    const errorMsg = hwError instanceof Error ? hwError.message : "Could not detect hardware information.";
+    return (
+      <div className="text-center py-12 text-muted-foreground" data-testid="section-hardware-error">
+        <p className="text-sm">{errorMsg}</p>
+        <p className="text-xs mt-1 opacity-70">Check that the server is running and try again.</p>
+        <Button variant="outline" onClick={handleRetryAll} disabled={isRefetching} className="mt-4" data-testid="button-retry-hardware">
+          <RefreshCw className={`w-4 h-4 mr-2 ${isRefetching ? "animate-spin" : ""}`} />
+          {isRefetching ? "Retrying..." : "Retry"}
+        </Button>
+      </div>
+    );
+  }
+
+  const { detected, config, recommended } = hardware;
+  const chipName = detected.chip?.chip || config.hardware.chipName;
+
+  const plannerMatchId = recommend?.matches.plannerMatch?.loadedId;
+  const builderMatchId = recommend?.matches.builderMatch?.loadedId;
+
+  return (
+    <div className="space-y-4" data-testid="section-hardware">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Cpu className="w-4 h-4" />
+              Detected Hardware
+            </CardTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => { refetch(); refetchModels(); }}
+              disabled={isRefetching || isRefetchingModels}
+              data-testid="button-refresh-hardware"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefetching || isRefetchingModels ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+          <CardDescription>
+            Auto-detected system specs used to optimize model selection and performance.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <StatItem label="Processor" value={chipName} sub={detected.cpuModel} />
+            <StatItem label="Total Memory" value={`${detected.totalMemoryGB} GB`} sub={`${detected.freeMemoryGB} GB free`} />
+            <StatItem label="CPU Cores" value={config.hardware.cpuCores} sub={`${config.hardware.performanceCores}P + ${config.hardware.efficiencyCores}E`} />
+            <StatItem label="GPU Cores" value={config.hardware.gpuCores} sub={detected.isAppleSilicon ? "Metal" : "N/A"} />
+            <StatItem label="Neural Engine" value={config.hardware.neuralEngineCores > 0 ? `${config.hardware.neuralEngineCores} cores` : "N/A"} />
+            <StatItem label="Memory Bandwidth" value={`${config.hardware.memoryBandwidthGBps} GB/s`} />
+          </div>
+
+          {detected.isAppleSilicon && (
+            <>
+              <Separator className="my-4" />
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-xs">
+                  <Zap className="w-3 h-3 mr-1" />
+                  Apple Silicon Optimized
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  Full GPU offload enabled · Flash Attention active · Unified Memory detected
+                </span>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Search className="w-4 h-4" />
+              Loaded Models
+            </CardTitle>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => refetchModels()}
+              disabled={isRefetchingModels}
+              data-testid="button-refresh-loaded-models"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefetchingModels ? "animate-spin" : ""}`} />
+            </Button>
+          </div>
+          <CardDescription>
+            Models currently loaded in your LM Studio instance, with compatibility indicators.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoadingModels ? (
+            <div className="flex items-center gap-2 py-4" data-testid="text-loading-models">
+              <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+              <span className="text-sm text-muted-foreground">Scanning LM Studio...</span>
+            </div>
+          ) : !recommend || recommend.loadedModels.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2" data-testid="text-no-loaded-models">
+              No models loaded. Start LM Studio and load a model to see compatibility info here.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                {recommend.loadedModels.length} model{recommend.loadedModels.length !== 1 ? "s" : ""} detected
+              </p>
+              <div className="flex flex-wrap gap-1">
+                {recommend.loadedModels.map(m => {
+                  const isMatched = recommend.matches.allMatches.some(match => match.loadedId === m);
+                  return (
+                    <Badge
+                      key={m}
+                      variant={isMatched ? "default" : "outline"}
+                      className={`text-xs font-mono ${isMatched ? "" : ""}`}
+                      data-testid={`badge-loaded-model-${m}`}
+                    >
+                      {isMatched && <Check className="w-3 h-3 mr-1" />}
+                      {m}
+                    </Badge>
+                  );
+                })}
+              </div>
+              {recommend.matches.plannerMatch && (
+                <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                  <Sparkles className="w-3 h-3 text-purple-500" />
+                  <span>Best planner match: <strong className="text-foreground">{recommend.matches.plannerMatch.model.name}</strong> ({recommend.matches.plannerMatch.loadedId})</span>
+                </div>
+              )}
+              {recommend.matches.builderMatch && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Sparkles className="w-3 h-3 text-orange-500" />
+                  <span>Best builder match: <strong className="text-foreground">{recommend.matches.builderMatch.model.name}</strong> ({recommend.matches.builderMatch.loadedId})</span>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Monitor className="w-4 h-4" />
+            LM Studio Settings
+          </CardTitle>
+          <CardDescription>
+            Optimized inference settings based on your hardware profile.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <StatItem label="GPU Layers" value={config.lmStudio.gpuLayers === -1 ? "All (offloaded)" : String(config.lmStudio.gpuLayers)} />
+            <StatItem label="Context Length" value={config.lmStudio.contextLength.toLocaleString()} sub="tokens" />
+            <StatItem label="Batch Size" value={config.lmStudio.batchSize} />
+            <StatItem label="Threads" value={config.lmStudio.threads} />
+            <StatItem label="Flash Attention" value={config.lmStudio.flashAttention ? "Enabled" : "Disabled"} />
+            <StatItem label="GPU Offload" value={`${config.lmStudio.gpuOffloadPercent}%`} />
+          </div>
+          <Separator className="my-4" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <StatItem label="Max Model Size" value={`${Math.round(config.memory.maxModelSizeMB / 1024)} GB`} />
+            <StatItem label="LLM Memory Pool" value={`${Math.round(config.memory.llmPoolSizeMB / 1024)} GB`} />
+            <StatItem label="Total Available" value={`${Math.round(config.memory.totalAvailableMB / 1024)} GB`} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <HardDrive className="w-4 h-4" />
+              Recommended Models
+            </CardTitle>
+            <Button
+              onClick={handleApply}
+              disabled={applied}
+              data-testid="button-apply-recommended"
+            >
+              {applied ? (
+                <>
+                  <Check className="w-4 h-4 mr-2" />
+                  Applied
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 mr-2" />
+                  Apply Recommended
+                </>
+              )}
+            </Button>
+          </div>
+          <CardDescription>
+            Best model picks for your {detected.totalMemoryGB} GB system. Click "Apply Recommended" to auto-configure your planner and builder models.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <ModelCard model={recommended.planner.model} role="Planner" isRecommended matchedId={plannerMatchId} />
+          <ModelCard model={recommended.builder.model} role="Builder" isRecommended matchedId={builderMatchId} />
+
+          {recommended.alternatives.length > 0 && (
+            <>
+              <Separator className="my-3" />
+              <p className="text-xs font-medium text-muted-foreground mb-2">Other Compatible Models</p>
+              {recommended.alternatives.map(alt => {
+                const altMatch = recommend?.matches.allMatches.find(m => m.model.id === alt.id);
+                return (
+                  <ModelCard
+                    key={alt.id}
+                    model={alt}
+                    role={alt.role === "both" ? "Planner & Builder" : alt.role === "planner" ? "Planner" : "Builder"}
+                    matchedId={altMatch?.loadedId}
+                  />
+                );
+              })}
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

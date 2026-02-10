@@ -25,6 +25,15 @@ import { enhancePromptRateLimit } from "../middleware/rate-limiter";
 import logger from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import {
+  detectedHardware,
+  detectedChip,
+  M4_PRO_OPTIMIZED,
+  getOptimalConfig,
+  getRecommendedModels,
+  matchLoadedModels,
+  MODEL_CATALOG,
+} from "../lib/m4-pro-config";
 
 const router = Router();
 
@@ -149,6 +158,71 @@ router.get("/models", asyncHandler(async (req, res) => {
       endpoint,
     });
   }
+}));
+
+router.get("/hardware", asyncHandler(async (_req, res) => {
+  const optimalConfig = getOptimalConfig();
+  const { planner, builder, alternatives } = getRecommendedModels();
+
+  res.json({
+    detected: {
+      ...detectedHardware,
+      chip: detectedChip,
+    },
+    config: {
+      hardware: optimalConfig.hardware,
+      lmStudio: optimalConfig.lmStudio,
+      memory: optimalConfig.memory,
+    },
+    recommended: {
+      planner: {
+        model: planner,
+        temperature: optimalConfig.recommended.plannerTemperature,
+        contextLength: optimalConfig.recommended.plannerContextLength,
+      },
+      builder: {
+        model: builder,
+        temperature: optimalConfig.recommended.builderTemperature,
+        contextLength: optimalConfig.recommended.builderContextLength,
+      },
+      alternatives,
+    },
+    catalog: MODEL_CATALOG,
+  });
+}));
+
+router.get("/models/recommend", asyncHandler(async (req, res) => {
+  const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
+
+  let loadedModelIds: string[] = [];
+  try {
+    const result = await checkConnection(endpoint);
+    if (result.connected && result.models) {
+      loadedModelIds = result.models;
+    }
+  } catch {
+    // LM Studio may not be running
+  }
+
+  const { planner, builder, alternatives } = getRecommendedModels();
+  const matches = matchLoadedModels(loadedModelIds);
+
+  res.json({
+    loadedModels: loadedModelIds,
+    recommended: { planner, builder, alternatives },
+    matches: {
+      plannerMatch: matches.plannerMatch,
+      builderMatch: matches.builderMatch,
+      allMatches: matches.allMatches,
+    },
+    hardwareSummary: {
+      totalMemoryGB: detectedHardware.totalMemoryGB,
+      freeMemoryGB: detectedHardware.freeMemoryGB,
+      isAppleSilicon: detectedHardware.isAppleSilicon,
+      chip: detectedChip?.chip || null,
+      gpuCores: detectedChip?.gpuCores || M4_PRO_OPTIMIZED.hardware.gpuCores,
+    },
+  });
 }));
 
 const enhancePromptSchema = z.object({

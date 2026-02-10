@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ArrowLeft, Wifi, Brain, Cloud, Monitor, Shield } from "lucide-react";
+import { ArrowLeft, Wifi, Brain, Cloud, Monitor, Shield, Cpu } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
@@ -13,6 +13,7 @@ import { CloudTab, PROVIDER_INFO, DEFAULT_CLOUD_SETTINGS } from "@/components/se
 import type { CloudProvider, CloudProviderConfig, CloudSettings } from "@/components/settings/cloud-tab";
 import { InterfaceTab } from "@/components/settings/interface-tab";
 import { PrivacyTab } from "@/components/settings/privacy-tab";
+import { HardwareTab } from "@/components/settings/hardware-tab";
 
 const SETTINGS_STORAGE_KEY = "localforge-llm-settings";
 const DUAL_MODEL_STORAGE_KEY = "localforge-dual-model-settings";
@@ -200,7 +201,7 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="connection" className="w-full">
-          <TabsList className="grid w-full grid-cols-5 mb-6" data-testid="settings-tabs">
+          <TabsList className="grid w-full grid-cols-6 mb-6" data-testid="settings-tabs">
             <TabsTrigger value="connection" data-testid="tab-connection">
               <Wifi className="w-4 h-4 mr-2" />
               Connection
@@ -208,6 +209,10 @@ export default function SettingsPage() {
             <TabsTrigger value="models" data-testid="tab-models">
               <Brain className="w-4 h-4 mr-2" />
               Models
+            </TabsTrigger>
+            <TabsTrigger value="hardware" data-testid="tab-hardware">
+              <Cpu className="w-4 h-4 mr-2" />
+              Hardware
             </TabsTrigger>
             <TabsTrigger value="cloud" data-testid="tab-cloud">
               <Cloud className="w-4 h-4 mr-2" />
@@ -240,6 +245,24 @@ export default function SettingsPage() {
               dualModel={dualModel}
               setDualModel={setDualModel}
               saveModelSettings={saveModelSettings}
+            />
+          </TabsContent>
+
+          <TabsContent value="hardware">
+            <HardwareTab
+              endpoint={dualModel.planner.endpoint || settings.endpoint}
+              onApplyRecommended={(rec) => {
+                setDualModel(prev => {
+                  const updated = {
+                    ...prev,
+                    planner: { ...prev.planner, model: rec.plannerModel, temperature: rec.plannerTemperature },
+                    builder: { ...prev.builder, model: rec.builderModel, temperature: rec.builderTemperature },
+                  };
+                  localStorage.setItem(DUAL_MODEL_STORAGE_KEY, JSON.stringify(updated));
+                  return updated;
+                });
+                toast({ title: "Recommended settings applied", description: `Planner: ${rec.plannerModel} · Builder: ${rec.builderModel}` });
+              }}
             />
           </TabsContent>
 

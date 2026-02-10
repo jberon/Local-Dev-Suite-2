@@ -8,6 +8,167 @@ interface DetectedHardware {
   arch: string;
   isAppleSilicon: boolean;
   freeMemoryGB: number;
+  cpuModel: string;
+}
+
+interface AppleSiliconChipInfo {
+  chip: string;
+  gpuCores: number;
+  neuralEngineCores: number;
+  memoryBandwidthGBps: number;
+  maxUnifiedMemoryGB: number;
+}
+
+const APPLE_SILICON_CHIPS: Record<string, AppleSiliconChipInfo> = {
+  "m1": { chip: "M1", gpuCores: 8, neuralEngineCores: 16, memoryBandwidthGBps: 68, maxUnifiedMemoryGB: 16 },
+  "m1-pro": { chip: "M1 Pro", gpuCores: 16, neuralEngineCores: 16, memoryBandwidthGBps: 200, maxUnifiedMemoryGB: 32 },
+  "m1-max": { chip: "M1 Max", gpuCores: 32, neuralEngineCores: 16, memoryBandwidthGBps: 400, maxUnifiedMemoryGB: 64 },
+  "m1-ultra": { chip: "M1 Ultra", gpuCores: 64, neuralEngineCores: 32, memoryBandwidthGBps: 800, maxUnifiedMemoryGB: 128 },
+  "m2": { chip: "M2", gpuCores: 10, neuralEngineCores: 16, memoryBandwidthGBps: 100, maxUnifiedMemoryGB: 24 },
+  "m2-pro": { chip: "M2 Pro", gpuCores: 19, neuralEngineCores: 16, memoryBandwidthGBps: 200, maxUnifiedMemoryGB: 32 },
+  "m2-max": { chip: "M2 Max", gpuCores: 38, neuralEngineCores: 16, memoryBandwidthGBps: 400, maxUnifiedMemoryGB: 96 },
+  "m2-ultra": { chip: "M2 Ultra", gpuCores: 76, neuralEngineCores: 32, memoryBandwidthGBps: 800, maxUnifiedMemoryGB: 192 },
+  "m3": { chip: "M3", gpuCores: 10, neuralEngineCores: 16, memoryBandwidthGBps: 100, maxUnifiedMemoryGB: 24 },
+  "m3-pro": { chip: "M3 Pro", gpuCores: 18, neuralEngineCores: 16, memoryBandwidthGBps: 150, maxUnifiedMemoryGB: 36 },
+  "m3-max": { chip: "M3 Max", gpuCores: 40, neuralEngineCores: 16, memoryBandwidthGBps: 400, maxUnifiedMemoryGB: 128 },
+  "m4": { chip: "M4", gpuCores: 10, neuralEngineCores: 16, memoryBandwidthGBps: 120, maxUnifiedMemoryGB: 32 },
+  "m4-pro": { chip: "M4 Pro", gpuCores: 20, neuralEngineCores: 16, memoryBandwidthGBps: 273, maxUnifiedMemoryGB: 64 },
+  "m4-max": { chip: "M4 Max", gpuCores: 40, neuralEngineCores: 16, memoryBandwidthGBps: 546, maxUnifiedMemoryGB: 128 },
+};
+
+export interface ModelRecommendation {
+  id: string;
+  name: string;
+  role: "planner" | "builder" | "both";
+  parameterSize: string;
+  quantization: string;
+  memoryGB: number;
+  strengths: string[];
+  lmStudioSearchTerm: string;
+}
+
+const MODEL_CATALOG: ModelRecommendation[] = [
+  {
+    id: "qwen2.5-coder-32b",
+    name: "Qwen 2.5 Coder 32B Instruct",
+    role: "builder",
+    parameterSize: "32B",
+    quantization: "Q4_K_M",
+    memoryGB: 20,
+    strengths: ["Top-tier code generation", "Multi-language support", "Large context window"],
+    lmStudioSearchTerm: "qwen2.5-coder-32b",
+  },
+  {
+    id: "qwen2.5-coder-14b",
+    name: "Qwen 2.5 Coder 14B Instruct",
+    role: "builder",
+    parameterSize: "14B",
+    quantization: "Q4_K_M",
+    memoryGB: 10,
+    strengths: ["Strong code generation", "Good speed/quality balance", "Efficient memory use"],
+    lmStudioSearchTerm: "qwen2.5-coder-14b",
+  },
+  {
+    id: "qwen2.5-coder-7b",
+    name: "Qwen 2.5 Coder 7B Instruct",
+    role: "both",
+    parameterSize: "7B",
+    quantization: "Q4_K_M",
+    memoryGB: 5,
+    strengths: ["Fast inference", "Low memory footprint", "Solid code quality for size"],
+    lmStudioSearchTerm: "qwen2.5-coder-7b",
+  },
+  {
+    id: "deepseek-coder-v2-lite",
+    name: "DeepSeek Coder V2 Lite 16B",
+    role: "builder",
+    parameterSize: "16B",
+    quantization: "Q4_K_M",
+    memoryGB: 10,
+    strengths: ["Mixture-of-experts architecture", "Excellent code completion", "Fill-in-middle support"],
+    lmStudioSearchTerm: "deepseek-coder-v2",
+  },
+  {
+    id: "llama-3.1-8b",
+    name: "Llama 3.1 8B Instruct",
+    role: "planner",
+    parameterSize: "8B",
+    quantization: "Q4_K_M",
+    memoryGB: 5,
+    strengths: ["Strong reasoning", "Instruction following", "Versatile general tasks"],
+    lmStudioSearchTerm: "llama-3.1-8b",
+  },
+  {
+    id: "llama-3.3-70b",
+    name: "Llama 3.3 70B Instruct",
+    role: "planner",
+    parameterSize: "70B",
+    quantization: "Q4_K_M",
+    memoryGB: 42,
+    strengths: ["Best-in-class reasoning", "Complex planning", "High accuracy"],
+    lmStudioSearchTerm: "llama-3.3-70b",
+  },
+  {
+    id: "codestral-22b",
+    name: "Codestral 22B",
+    role: "builder",
+    parameterSize: "22B",
+    quantization: "Q4_K_M",
+    memoryGB: 14,
+    strengths: ["Mistral's code model", "80+ languages", "Fast generation"],
+    lmStudioSearchTerm: "codestral-22b",
+  },
+  {
+    id: "phi-4-14b",
+    name: "Phi 4 14B",
+    role: "planner",
+    parameterSize: "14B",
+    quantization: "Q4_K_M",
+    memoryGB: 9,
+    strengths: ["Strong reasoning for size", "Math and logic", "Efficient architecture"],
+    lmStudioSearchTerm: "phi-4",
+  },
+  {
+    id: "gemma-2-27b",
+    name: "Gemma 2 27B Instruct",
+    role: "planner",
+    parameterSize: "27B",
+    quantization: "Q4_K_M",
+    memoryGB: 17,
+    strengths: ["Google's reasoning model", "Structured output", "Excellent instruction following"],
+    lmStudioSearchTerm: "gemma-2-27b",
+  },
+  {
+    id: "starcoder2-15b",
+    name: "StarCoder2 15B",
+    role: "builder",
+    parameterSize: "15B",
+    quantization: "Q4_K_M",
+    memoryGB: 10,
+    strengths: ["Code-specific training", "619 languages", "Fill-in-middle support"],
+    lmStudioSearchTerm: "starcoder2-15b",
+  },
+];
+
+export { MODEL_CATALOG, APPLE_SILICON_CHIPS };
+export type { AppleSiliconChipInfo };
+
+function detectAppleSiliconChip(cpuModel: string, memoryGB: number): AppleSiliconChipInfo | null {
+  const model = cpuModel.toLowerCase();
+  const generations = ["m4", "m3", "m2", "m1"];
+
+  for (const gen of generations) {
+    if (!model.includes(gen)) continue;
+    if (model.includes(`${gen} ultra`) || model.includes(`${gen}-ultra`)) return APPLE_SILICON_CHIPS[`${gen}-ultra`] || null;
+    if (model.includes(`${gen} max`) || model.includes(`${gen}-max`)) return APPLE_SILICON_CHIPS[`${gen}-max`] || null;
+    if (model.includes(`${gen} pro`) || model.includes(`${gen}-pro`)) return APPLE_SILICON_CHIPS[`${gen}-pro`] || null;
+    return APPLE_SILICON_CHIPS[gen] || null;
+  }
+
+  if (memoryGB > 96) return APPLE_SILICON_CHIPS["m4-max"];
+  if (memoryGB > 48) return APPLE_SILICON_CHIPS["m4-pro"];
+  if (memoryGB > 24) return APPLE_SILICON_CHIPS["m4"];
+  return APPLE_SILICON_CHIPS["m3"];
 }
 
 function detectHardware(): DetectedHardware {
@@ -16,12 +177,19 @@ function detectHardware(): DetectedHardware {
   const cpuCores = os.cpus().length;
   const platform = os.platform();
   const arch = os.arch();
+  const cpuModel = os.cpus()[0]?.model || "Unknown";
   const isAppleSilicon = platform === "darwin" && arch === "arm64";
 
-  return { totalMemoryGB, cpuCores, platform, arch, isAppleSilicon, freeMemoryGB };
+  return { totalMemoryGB, cpuCores, platform, arch, isAppleSilicon, freeMemoryGB, cpuModel };
 }
 
 export const detectedHardware = detectHardware();
+
+const chipInfo = detectedHardware.isAppleSilicon
+  ? detectAppleSiliconChip(detectedHardware.cpuModel, detectedHardware.totalMemoryGB)
+  : null;
+
+export const detectedChip = chipInfo;
 
 export const M4_PRO_OPTIMIZED = {
   memory: {
@@ -46,19 +214,20 @@ export const M4_PRO_OPTIMIZED = {
     cpuCores: detectedHardware.cpuCores,
     performanceCores: Math.ceil(detectedHardware.cpuCores * 0.7),
     efficiencyCores: Math.floor(detectedHardware.cpuCores * 0.3),
-    gpuCores: detectedHardware.isAppleSilicon ? 20 : 0,
-    neuralEngineCores: detectedHardware.isAppleSilicon ? 16 : 0,
+    gpuCores: chipInfo?.gpuCores ?? (detectedHardware.isAppleSilicon ? 10 : 0),
+    neuralEngineCores: chipInfo?.neuralEngineCores ?? (detectedHardware.isAppleSilicon ? 16 : 0),
     unifiedMemoryGB: detectedHardware.totalMemoryGB,
-    memoryBandwidthGBps: detectedHardware.isAppleSilicon ? 273 : 50,
+    memoryBandwidthGBps: chipInfo?.memoryBandwidthGBps ?? (detectedHardware.isAppleSilicon ? 100 : 50),
     ssdSpeedGBps: 4.0,
+    chipName: chipInfo?.chip ?? (detectedHardware.isAppleSilicon ? "Apple Silicon" : `${os.platform()} ${detectedHardware.arch}`),
     architecture: detectedHardware.isAppleSilicon
       ? `Apple Silicon (${detectedHardware.arch})`
       : `${os.platform()} ${detectedHardware.arch}`,
   },
   recommended: {
-    plannerModel: "Ministral 3 14B Reasoning",
-    builderModel: "Qwen3 Coder 30B",
-    plannerMemoryGB: 12,
+    plannerModel: "Phi 4 14B",
+    builderModel: "Qwen 2.5 Coder 32B Instruct",
+    plannerMemoryGB: 9,
     builderMemoryGB: 20,
     plannerTemperature: 0.25,
     builderTemperature: 0.3,
@@ -103,8 +272,81 @@ export const M4_PRO_OPTIMIZED = {
   },
 } as const;
 
+export function getRecommendedModels(availableMemoryGB?: number): { planner: ModelRecommendation; builder: ModelRecommendation; alternatives: ModelRecommendation[] } {
+  const memGB = availableMemoryGB ?? detectedHardware.totalMemoryGB;
+  const usableMemGB = Math.floor(memGB * 0.85);
+
+  const plannerCandidates = MODEL_CATALOG
+    .filter(m => (m.role === "planner" || m.role === "both") && m.memoryGB <= usableMemGB)
+    .sort((a, b) => b.memoryGB - a.memoryGB);
+
+  const builderCandidates = MODEL_CATALOG
+    .filter(m => (m.role === "builder" || m.role === "both") && m.memoryGB <= usableMemGB)
+    .sort((a, b) => b.memoryGB - a.memoryGB);
+
+  const planner = plannerCandidates[0] || MODEL_CATALOG.find(m => m.id === "qwen2.5-coder-7b")!;
+  const builder = builderCandidates[0] || MODEL_CATALOG.find(m => m.id === "qwen2.5-coder-7b")!;
+
+  const alternatives = MODEL_CATALOG
+    .filter(m => m.memoryGB <= usableMemGB && m.id !== planner.id && m.id !== builder.id)
+    .slice(0, 4);
+
+  return { planner, builder, alternatives };
+}
+
+export function matchLoadedModels(loadedModelIds: string[]): {
+  plannerMatch: { model: ModelRecommendation; loadedId: string } | null;
+  builderMatch: { model: ModelRecommendation; loadedId: string } | null;
+  allMatches: Array<{ model: ModelRecommendation; loadedId: string; score: number }>;
+} {
+  const allMatches: Array<{ model: ModelRecommendation; loadedId: string; score: number }> = [];
+
+  for (const loadedId of loadedModelIds) {
+    const normalizedId = loadedId.toLowerCase().replace(/[_\-\.]/g, "");
+    for (const catalogModel of MODEL_CATALOG) {
+      const searchTerms = catalogModel.lmStudioSearchTerm.toLowerCase().replace(/[_\-\.]/g, "").split(" ");
+      const nameTerms = catalogModel.name.toLowerCase().replace(/[_\-\.]/g, "").split(" ");
+
+      let score = 0;
+      for (const term of searchTerms) {
+        if (normalizedId.includes(term)) score += 10;
+      }
+      for (const term of nameTerms) {
+        if (normalizedId.includes(term)) score += 3;
+      }
+
+      if (score > 0) {
+        allMatches.push({ model: catalogModel, loadedId, score });
+      }
+    }
+  }
+
+  allMatches.sort((a, b) => b.score - a.score);
+
+  const plannerMatch = allMatches.find(m => m.model.role === "planner" || m.model.role === "both") || null;
+  const builderMatch = allMatches.find(m => m.model.role === "builder" || m.model.role === "both") || null;
+
+  return {
+    plannerMatch: plannerMatch ? { model: plannerMatch.model, loadedId: plannerMatch.loadedId } : null,
+    builderMatch: builderMatch ? { model: builderMatch.model, loadedId: builderMatch.loadedId } : null,
+    allMatches,
+  };
+}
+
 export function getOptimalConfig(availableMemoryGB?: number) {
   const memGB = availableMemoryGB ?? detectedHardware.totalMemoryGB;
+  const { planner, builder } = getRecommendedModels(memGB);
+
+  const baseRecommended = {
+    plannerModel: planner.name,
+    builderModel: builder.name,
+    plannerMemoryGB: planner.memoryGB,
+    builderMemoryGB: builder.memoryGB,
+    plannerTemperature: 0.25,
+    builderTemperature: 0.3,
+    plannerContextLength: 32768,
+    builderContextLength: 32768,
+  };
 
   if (memGB >= 48) {
     return {
@@ -122,20 +364,20 @@ export function getOptimalConfig(availableMemoryGB?: number) {
         batchSize: 2048,
       },
       recommended: {
-        ...M4_PRO_OPTIMIZED.recommended,
-        builderMemoryGB: 24,
+        ...baseRecommended,
         builderContextLength: 65536,
       },
     };
   } else if (memGB >= 36) {
-    return M4_PRO_OPTIMIZED;
+    return {
+      ...M4_PRO_OPTIMIZED,
+      recommended: baseRecommended,
+    };
   } else if (memGB >= 24) {
     return {
       ...M4_PRO_OPTIMIZED,
       recommended: {
-        ...M4_PRO_OPTIMIZED.recommended,
-        builderModel: "Qwen2.5 Coder 14B",
-        builderMemoryGB: 12,
+        ...baseRecommended,
         plannerContextLength: 16384,
         builderContextLength: 16384,
       },
@@ -149,10 +391,7 @@ export function getOptimalConfig(availableMemoryGB?: number) {
     return {
       ...M4_PRO_OPTIMIZED,
       recommended: {
-        plannerModel: "Qwen2.5 Coder 7B",
-        builderModel: "Qwen2.5 Coder 14B",
-        plannerMemoryGB: 6,
-        builderMemoryGB: 10,
+        ...baseRecommended,
         plannerTemperature: 0.3,
         builderTemperature: 0.35,
         plannerContextLength: 16384,
@@ -168,10 +407,7 @@ export function getOptimalConfig(availableMemoryGB?: number) {
     return {
       ...M4_PRO_OPTIMIZED,
       recommended: {
-        plannerModel: "Qwen2.5 Coder 7B",
-        builderModel: "Qwen2.5 Coder 7B",
-        plannerMemoryGB: 6,
-        builderMemoryGB: 6,
+        ...baseRecommended,
         plannerTemperature: 0.3,
         builderTemperature: 0.4,
         plannerContextLength: 8192,

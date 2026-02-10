@@ -59,26 +59,27 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
     if (data.type === "phase") {
       setState((prev) => ({
         ...prev,
-        orchestratorPhase: data.phase,
-        generationPhase: data.message,
+        orchestratorPhase: data.phase as string | null,
+        generationPhase: data.message as string | null,
       }));
     } else if (data.type === "thinking") {
       setState((prev) => ({
         ...prev,
-        orchestratorThinking: { model: data.model, content: data.content },
+        orchestratorThinking: { model: data.model as string, content: data.content as string },
       }));
     } else if (data.type === "chunk") {
       setState((prev) => {
-        const newCode = prev.streamingCode + data.content;
+        const newCode = prev.streamingCode + (data.content as string);
         const cleaned = newCode
           .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
           .replace(/```$/gm, "");
         return { ...prev, streamingCode: cleaned };
       });
     } else if (data.type === "validation" && !data.valid) {
+      const errors = data.errors as unknown[];
       setState((prev) => ({
         ...prev,
-        generationPhase: `Fixing ${data.errors.length} issue(s)...`,
+        generationPhase: `Fixing ${errors.length} issue(s)...`,
       }));
     } else if (data.type === "fix_attempt") {
       setState((prev) => ({
@@ -86,17 +87,18 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
         generationPhase: `Auto-fix attempt ${data.attempt}/${data.max}...`,
       }));
     } else if (data.type === "tasks_updated") {
+      const rawTasks = data.tasks as Array<{ id: string; title: string; description: string; status: string }>;
       setState((prev) => ({
         ...prev,
         orchestratorTasks: {
-          tasks: (data.tasks as Array<{ id: string; title: string; description: string; status: string }>).map((t) => ({
+          tasks: rawTasks.map((t) => ({
             id: t.id,
             title: t.title,
             description: t.description,
-            status: t.status,
+            status: t.status as TaskItem["status"],
           })),
-          completedCount: data.completedCount,
-          totalCount: data.totalCount,
+          completedCount: data.completedCount as number,
+          totalCount: data.totalCount as number,
         },
       }));
     } else if (data.type === "search" || data.type === "search_result") {
@@ -120,7 +122,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
     } else if (data.type === "status") {
       setState((prev) => ({
         ...prev,
-        generationPhase: data.message,
+        generationPhase: data.message as string | null,
       }));
     }
   }, []);
@@ -199,7 +201,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
         if (error instanceof Error && error.name === "AbortError") {
           return null;
         }
-        onError?.(error);
+        onError?.(error instanceof Error ? error : new Error(String(error)));
         throw error;
       } finally {
         if (abortControllerRef.current === controller) {

@@ -136,7 +136,7 @@ function analyzeAndDecompose(
     const manifest = initializerService.generateManifest(projectId, content);
     sse.write({
       type: "feature_manifest",
-      features: manifest.features.map((f: { name: string; status: string }) => ({ name: f.name, status: f.status })),
+      features: manifest.features.map((f: any) => ({ name: f.name, status: f.status })),
       totalFeatures: manifest.features.length,
     });
 
@@ -232,7 +232,7 @@ function buildRefinementContext(
 }
 
 async function streamLLMResponse(
-  openai: { chat: { completions: { create: (...args: any[]) => Promise<AsyncIterable<Record<string, unknown>>> } } },
+  openai: any,
   isCloud: boolean,
   model: string,
   messages: Array<{ role: string; content: string }>,
@@ -252,7 +252,7 @@ async function streamLLMResponse(
   for await (const chunk of stream) {
     if (!sse.isConnected()) break;
 
-    const delta = chunk.choices[0]?.delta?.content || "";
+    const delta = (chunk as any).choices[0]?.delta?.content || "";
     if (delta) {
       chunks.push(delta);
       sse.write({ type: "chunk", content: delta });
@@ -360,7 +360,7 @@ async function handleSuccessfulGeneration(
   refinementClassification: RefinementClassification | null,
   existingCode: string | undefined,
   buildPipelineId: string | null,
-  openai: { chat: { completions: { create: (params: Record<string, unknown>) => Promise<Record<string, unknown>> } } },
+  openai: any,
   isCloud: boolean,
   sse: SSEWriter
 ): Promise<void> {
@@ -436,7 +436,7 @@ async function handleSuccessfulGeneration(
                 stream: false,
               });
 
-              const stepContent = stepStream.choices[0]?.message?.content || "";
+              const stepContent = (stepStream as any).choices[0]?.message?.content || "";
               let stepCode = extractCodeFromLLMResponse(stepContent) || stepContent.trim();
 
               const { cleanedCode: stepCleaned } = extractLLMLimitations(stepCode);
@@ -559,7 +559,7 @@ async function performPreRefinementHealthCheck(
       });
 
       const fixResult = unifiedAutoFixService.validateAndFix(
-        project.generatedCode,
+        project.generatedCode!,
         "App.tsx",
         builderConfig.model
       );
@@ -623,7 +623,7 @@ function buildRefineUserContent(
 
     if (contextReduction.reducedFiles.length > 0) {
       const contextBlock = contextReduction.reducedFiles
-        .map((rf: { path: string; relevanceScore: number; summary?: string; content?: string }) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
+        .map((rf: any) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
         .join("\n\n");
       refinementUserContent = refinementUserContent + "\n\nRELATED FILES CONTEXT:\n" + contextBlock;
       sse.write({ type: "status", message: `Context reduced: ${contextReduction.originalTokens} -> ${contextReduction.reducedTokens} tokens (${contextReduction.reducedFiles.length} files)` });

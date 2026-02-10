@@ -40,7 +40,7 @@ export function registerAutonomyRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { level, projectId } = parsed.data;
-    autonomyLevelService.setLevel(level, projectId);
+    autonomyLevelService.setLevel(level as any, projectId);
     res.json({ success: true, level });
   }));
 

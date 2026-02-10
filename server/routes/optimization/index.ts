@@ -5,6 +5,19 @@ import modelRouterRoutes from "./model-router.routes";
 import visualEditorRoutes from "./visual-editor.routes";
 import codeQualityRoutes from "./code-quality.routes";
 import staticDeployRoutes from "./static-deploy.routes";
+import { registerAlertsRoutes } from "./alerts.routes";
+import { registerAnalysisRoutes } from "./analysis.routes";
+import { registerAutonomyRoutes } from "./autonomy.routes";
+import { registerBuildModeRoutes } from "./build-mode.routes";
+import { registerContextRoutes } from "./context.routes";
+import { registerDeploymentRoutes } from "./deployment.routes";
+import { registerDesignModeRoutes } from "./design-mode.routes";
+import { registerDocumentationRoutes } from "./documentation.routes";
+import { registerIntelligenceRoutes } from "./intelligence.routes";
+import { registerPerformanceRoutes } from "./performance.routes";
+import { registerReasoningRoutes } from "./reasoning.routes";
+import { registerSecurityRoutes } from "./security.routes";
+import { registerValidationRoutes } from "./validation.routes";
 
 const router = Router();
 
@@ -14,5 +27,18 @@ router.use("/model-router", modelRouterRoutes);
 router.use("/visual-editor", visualEditorRoutes);
 router.use("/code-quality", codeQualityRoutes);
 router.use("/static-deploy", staticDeployRoutes);
+registerAlertsRoutes(router);
+registerAnalysisRoutes(router);
+registerAutonomyRoutes(router);
+registerBuildModeRoutes(router);
+registerContextRoutes(router);
+registerDeploymentRoutes(router);
+registerDesignModeRoutes(router);
+registerDocumentationRoutes(router);
+registerIntelligenceRoutes(router);
+registerPerformanceRoutes(router);
+registerReasoningRoutes(router);
+registerSecurityRoutes(router);
+registerValidationRoutes(router);
 
 export default router;

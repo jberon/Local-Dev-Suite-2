@@ -271,13 +271,13 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     messages?: Array<{ role: string; content: string }>
   ): Promise<V2GenerationResult | null> {
     try {
-      if (!v2OrchestratorService.isInitialized()) {
-        await v2OrchestratorService.initialize(this.settings.model);
+      if (!(v2OrchestratorService as any).initialized) {
+        await v2OrchestratorService.initialize();
       }
 
       const v2Context: V2GenerationContext = {
         prompt,
-        taskType,
+        taskType: taskType as V2GenerationContext["taskType"],
         projectId: this.projectId,
         modelName: this.settings.model,
         messages: messages?.map(m => ({

@@ -21,7 +21,7 @@ router.post("/validate-syntax", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { code, language } = parsed.data;
-  const result = liveSyntaxValidatorService.validateStreaming(code, language || "typescript");
+  const result = liveSyntaxValidatorService.validateStreaming(code, (language || "typescript") as any);
   res.json(result);
 }));
 
@@ -97,8 +97,8 @@ router.post("/context-budget/allocate", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { model, taskProfile } = parsed.data;
-  const allocation = contextBudgetService.calculateM4OptimizedAllocation(model, taskProfile);
-  const temperature = contextBudgetService.getOptimalTemperature(model, taskProfile);
+  const allocation = contextBudgetService.calculateM4OptimizedAllocation(model, taskProfile as any);
+  const temperature = contextBudgetService.getOptimalTemperature(model, taskProfile as any);
   res.json({ allocation, temperature });
 }));
 
@@ -175,7 +175,7 @@ router.post("/autofix/build-fix-prompt", asyncHandler(async (req, res) => {
   const fixPrompt = unifiedAutoFixService.buildFixPrompt(
     code,
     errors,
-    strategy || "syntax-targeted",
+    (strategy || "syntax-targeted") as any,
     modelUsed
   );
   res.json({ fixPrompt });

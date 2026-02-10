@@ -152,7 +152,7 @@ export function useSSEStream({
             }
           }
 
-          onError?.(error);
+          onError?.(error instanceof Error ? error : new Error(String(error)));
         } finally {
           if (abortControllerRef.current === controller) {
             setIsStreaming(false);

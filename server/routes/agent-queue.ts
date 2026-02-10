@@ -49,18 +49,18 @@ router.get("/stream", (req, res) => {
     sse.sendData({ type: "initial:state", data: { jobs, stats, resources, events } });
   } catch (err) { logger.warn("Failed to send initial SSE state", { error: err instanceof Error ? getErrorMessage(err) : getErrorMessage(err) }); }
 
-  const onJobUpdate = (job: { id: string; [key: string]: unknown }) => {
+  const onJobUpdate = (job: any) => {
     if (shouldSendJobUpdate(job.id)) {
       sse.sendData({ type: "job:update", data: job });
     }
   };
-  const onResourceUpdate = (resources: Record<string, unknown>) => {
+  const onResourceUpdate = (resources: any) => {
     sse.sendData({ type: "resource:update", data: resources });
   };
-  const onNewEvent = (event: Record<string, unknown>) => {
+  const onNewEvent = (event: any) => {
     sse.sendData({ type: "event:new", data: event });
   };
-  const onStatsUpdate = (stats: Record<string, unknown>) => {
+  const onStatsUpdate = (stats: any) => {
     sse.sendData({ type: "stats:update", data: stats });
   };
 
@@ -203,7 +203,7 @@ router.post("/enqueue", writeRateLimit, agentQueueJobsRateLimit, asyncHandler(as
     );
 
     if (parsed.data.successCriteria) {
-      (job as Record<string, unknown>).successCriteria = parsed.data.successCriteria;
+      (job as unknown as Record<string, unknown>).successCriteria = parsed.data.successCriteria;
     }
 
     if (parsed.data.idempotencyKey) {

@@ -91,7 +91,7 @@ class RuntimeExecutionService extends BaseService {
     const log = runtimeFeedbackService.reportLog(projectId, {
       level: (data.level || "log") as "log" | "info" | "warn" | "error" | "debug",
       message: data.message,
-      args: data.args,
+      args: data.args as any[] | undefined,
       source: (data.source || "browser") as "browser" | "server"
     });
     return { id: log.id, level: log.level };

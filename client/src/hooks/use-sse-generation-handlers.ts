@@ -19,7 +19,7 @@ export interface SSEHandlerDeps {
   setPanel: (key: string, value: boolean) => void;
   setPreviewReady: (v: boolean) => void;
   handleMobileTabChange: (tab: MobileTab) => void;
-  toast: (opts: { title: string; description: string; variant?: string }) => void;
+  toast: (opts: { title: string; description: string; variant?: "default" | "destructive" }) => void;
   setWebSearchPermissionPending?: (v: { message: string; needsApiKey: boolean; pendingContent?: string } | null) => void;
 }
 

@@ -28,7 +28,7 @@ export function registerBuildModeRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { mode, projectId, reason } = parsed.data;
-    buildModeService.setMode(mode, projectId, reason);
+    buildModeService.setMode(mode as any, projectId, reason);
     res.json({ success: true, mode });
   }));
 

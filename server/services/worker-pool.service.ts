@@ -5,8 +5,8 @@ import path from "path";
 import logger from "../lib/logger";
 
 interface QueuedTask {
-  resolve: (value: unknown) => void;
-  reject: (reason: unknown) => void;
+  resolve: (value: any) => void;
+  reject: (reason: any) => void;
   data: unknown;
 }
 

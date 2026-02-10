@@ -84,7 +84,7 @@ class SSEConnectionManager {
   }
 
   closeAll(): void {
-    for (const [id, conn] of this.connections) {
+    for (const [id, conn] of Array.from(this.connections.entries())) {
       try { conn.close(); } catch {}
     }
     this.connections.clear();
@@ -101,7 +101,7 @@ class SSEConnectionManager {
   private cleanupStale(): void {
     const now = Date.now();
     const staleIds: string[] = [];
-    for (const [id, conn] of this.connections) {
+    for (const [id, conn] of Array.from(this.connections.entries())) {
       if (now - conn.lastActivity > STALE_THRESHOLD_MS) {
         logger.info(`SSE cleaning up stale connection ${id} (label: ${conn.label})`);
         try { conn.close(); } catch {}
@@ -116,7 +116,7 @@ class SSEConnectionManager {
   private getOldestInactive(): string | null {
     let oldestId: string | null = null;
     let oldestTime = Infinity;
-    for (const [id, conn] of this.connections) {
+    for (const [id, conn] of Array.from(this.connections.entries())) {
       if (conn.lastActivity < oldestTime) {
         oldestTime = conn.lastActivity;
         oldestId = id;

@@ -33,11 +33,11 @@ interface PreviewContentProps {
   bundleErrors: string[];
   bundledPreviewHtml: string | null;
   bundleWarnings: string[];
-  lastBundleTime: number | null;
+  lastBundleTime: number;
   rebundle: () => void;
   safeGeneratedFiles: GeneratedFile[];
   validation?: ValidationResult;
-  toast: (opts: { title: string; description?: string }) => void;
+  toast: ReturnType<typeof import("@/hooks/use-toast").useToast>["toast"];
   isHealing: boolean;
   healStatus: string | null;
   healCount: number;

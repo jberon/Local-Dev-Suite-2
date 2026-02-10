@@ -130,7 +130,7 @@ class ModelPoolManagerService extends BaseService {
     }
 
     this.discoveredModels.clear();
-    for (const [key, value] of results.entries()) {
+    for (const [key, value] of Array.from(results.entries())) {
       this.discoveredModels.set(key, value);
     }
     await this.syncSlots();

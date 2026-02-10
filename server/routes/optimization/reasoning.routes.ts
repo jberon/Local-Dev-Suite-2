@@ -77,7 +77,7 @@ export function registerReasoningRoutes(router: Router): void {
     const success = multiStepReasoningService.skipStep(
       req.params.chainId as string,
       req.params.stepId as string,
-      reason
+      reason as string
     );
     res.json({ success });
   }));
@@ -104,7 +104,7 @@ export function registerReasoningRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { mode, projectId } = parsed.data;
-    extendedThinkingService.setMode(mode, projectId);
+    extendedThinkingService.setMode(mode as any, projectId);
     res.json({ success: true, mode });
   }));
 
@@ -134,7 +134,7 @@ export function registerReasoningRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { projectId, prompt, mode, triggerReason } = parsed.data;
-    const session = extendedThinkingService.startSession(projectId, prompt, mode, triggerReason);
+    const session = extendedThinkingService.startSession(projectId, prompt, mode as any, triggerReason);
     res.json(session);
   }));
 
@@ -151,7 +151,7 @@ export function registerReasoningRoutes(router: Router): void {
     const { type, content, insights, questions } = parsed.data;
     const step = extendedThinkingService.addStep(
       req.params.sessionId as string,
-      type,
+      type as any,
       content,
       insights,
       questions
@@ -168,7 +168,7 @@ export function registerReasoningRoutes(router: Router): void {
     const session = extendedThinkingService.completeSession(
       req.params.sessionId as string,
       conclusion,
-      confidence
+      confidence as number
     );
     res.json(session || { error: "Session not found" });
   }));

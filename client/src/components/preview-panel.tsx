@@ -385,7 +385,7 @@ export function PreviewPanel({
                 bundleErrors={bundleErrors}
                 bundledPreviewHtml={bundledPreviewHtml}
                 bundleWarnings={bundleWarnings}
-                lastBundleTime={lastBundleTime}
+                lastBundleTime={lastBundleTime ?? 0}
                 rebundle={rebundle}
                 safeGeneratedFiles={safeGeneratedFiles}
                 validation={validation}

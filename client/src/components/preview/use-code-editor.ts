@@ -11,7 +11,7 @@ interface UseCodeEditorParams {
   autoHealEnabledRef: React.MutableRefObject<boolean>;
   reportAutoHealErrorRef: React.MutableRefObject<(err: { message: string; line?: number; type?: string }) => void>;
   nonceRef: React.MutableRefObject<string>;
-  toast: (opts: { title: string; description: string; variant?: string }) => void;
+  toast: (opts: { title: string; description: string; variant?: "default" | "destructive" }) => void;
 }
 
 export function useCodeEditor({

@@ -312,7 +312,7 @@ export function ProjectDashboardPanel({ open, onOpenChange, projectId }: Project
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                          {record.prompt || record.refinement || ""}
+                          {"prompt" in record ? record.prompt : "refinement" in record ? record.refinement : ""}
                         </p>
                         <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground/60">
                           <span>{record.linesOfCode || 0} lines</span>

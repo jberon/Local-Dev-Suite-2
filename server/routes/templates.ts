@@ -33,7 +33,7 @@ router.get("/search", asyncHandler((req, res) => {
 
 router.get("/:id", asyncHandler((req, res) => {
   try {
-    const template = templateGalleryService.getTemplate(req.params.id);
+    const template = templateGalleryService.getTemplate(req.params.id as string);
     if (!template) return res.status(404).json({ error: "Template not found" });
     res.json(template);
   } catch (error: unknown) {

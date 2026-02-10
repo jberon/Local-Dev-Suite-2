@@ -423,3 +423,75 @@ export function getOptimalConfig(availableMemoryGB?: number) {
 }
 
 export type M4ProConfig = typeof M4_PRO_OPTIMIZED;
+
+export interface MemoryPressureStatus {
+  level: "normal" | "warning" | "critical";
+  usedPercent: number;
+  freeMemoryGB: number;
+  totalMemoryGB: number;
+  recommendation: string | null;
+}
+
+export function getMemoryPressure(): MemoryPressureStatus {
+  const totalGB = Math.round(os.totalmem() / (1024 * 1024 * 1024));
+  const freeGB = Math.round((os.freemem() / (1024 * 1024 * 1024)) * 10) / 10;
+  const usedPercent = Math.round(((totalGB - freeGB) / totalGB) * 100);
+
+  if (usedPercent >= 90) {
+    return {
+      level: "critical",
+      usedPercent,
+      freeMemoryGB: freeGB,
+      totalMemoryGB: totalGB,
+      recommendation: "Memory critically low. Consider closing other applications or using a smaller model.",
+    };
+  }
+  if (usedPercent >= 75) {
+    return {
+      level: "warning",
+      usedPercent,
+      freeMemoryGB: freeGB,
+      totalMemoryGB: totalGB,
+      recommendation: "Memory usage is high. A smaller model may improve performance.",
+    };
+  }
+  return {
+    level: "normal",
+    usedPercent,
+    freeMemoryGB: freeGB,
+    totalMemoryGB: totalGB,
+    recommendation: null,
+  };
+}
+
+export function getAppleSiliconOptimalThreads(chipInfo: AppleSiliconChipInfo | null, cpuCores: number): number {
+  if (!chipInfo) return Math.max(4, Math.floor(cpuCores * 0.75));
+
+  const pCores = Math.ceil(cpuCores * 0.7);
+  return Math.max(4, pCores - 1);
+}
+
+export function getAppleSiliconOptimalBatchSize(chipInfo: AppleSiliconChipInfo | null, memoryGB: number): number {
+  if (!chipInfo) return 512;
+
+  const bandwidth = chipInfo.memoryBandwidthGBps;
+  if (bandwidth >= 400) return 2048;
+  if (bandwidth >= 200) return 1024;
+  if (bandwidth >= 100) return 512;
+  return 256;
+}
+
+export function getAppleSiliconOptimalContextLength(chipInfo: AppleSiliconChipInfo | null, memoryGB: number): number {
+  if (!chipInfo) {
+    if (memoryGB >= 48) return 65536;
+    if (memoryGB >= 24) return 32768;
+    if (memoryGB >= 16) return 16384;
+    return 8192;
+  }
+
+  if (memoryGB >= 96) return 131072;
+  if (memoryGB >= 64) return 65536;
+  if (memoryGB >= 36) return 32768;
+  if (memoryGB >= 24) return 16384;
+  return 8192;
+}

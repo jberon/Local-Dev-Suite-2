@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArrowLeft, Wifi, Brain, Cloud, Monitor, Shield, Cpu } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
+import { llmSettingsSchema, dualModelSettingsSchema } from "@shared/schema";
 import type { LLMSettings, DualModelSettings as DualModelSettingsType } from "@shared/schema";
 import { ConnectionTab } from "@/components/settings/connection-tab";
 import { ModelsTab } from "@/components/settings/models-tab";
@@ -19,44 +21,76 @@ const SETTINGS_STORAGE_KEY = "localforge-llm-settings";
 const DUAL_MODEL_STORAGE_KEY = "localforge-dual-model-settings";
 const CLOUD_SETTINGS_KEY = "localforge-cloud-settings";
 
+const cloudProviderSchema = z.enum(["openai", "anthropic", "google", "groq", "together", "custom"]);
+
+const cloudProviderConfigSchema = z.object({
+  provider: cloudProviderSchema,
+  apiKey: z.string(),
+  baseUrl: z.string().optional(),
+  model: z.string().optional(),
+  enabled: z.boolean(),
+});
+
+const cloudSettingsSchema = z.object({
+  useCloud: z.boolean(),
+  primaryProvider: cloudProviderSchema,
+  providers: z.record(cloudProviderSchema, cloudProviderConfigSchema),
+});
+
 type ExperienceLevel = "beginner" | "intermediate" | "advanced";
+
+const defaultSettings: LLMSettings = {
+  endpoint: "http://localhost:1234/v1",
+  model: "",
+  temperature: 0.7,
+  useDualModels: true,
+  plannerModel: "",
+  plannerTemperature: 0.3,
+  builderModel: "",
+  builderTemperature: 0.5,
+  webSearchEnabled: false,
+  serperApiKey: "",
+  productionMode: true,
+};
+
+const defaultDualModelSettings: DualModelSettingsType = {
+  mode: "auto",
+  planner: { endpoint: "http://localhost:1234/v1", model: "", temperature: 0.2 },
+  builder: { endpoint: "http://localhost:1234/v1", model: "", temperature: 0.4 },
+};
 
 function loadSettings(): LLMSettings {
   try {
     const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const result = llmSettingsSchema.safeParse(parsed);
+      if (result.success) return result.data;
+    }
   } catch {}
-  return {
-    endpoint: "http://localhost:1234/v1",
-    model: "",
-    temperature: 0.7,
-    useDualModels: true,
-    plannerModel: "",
-    plannerTemperature: 0.3,
-    builderModel: "",
-    builderTemperature: 0.5,
-    webSearchEnabled: false,
-    serperApiKey: "",
-    productionMode: true,
-  };
+  return defaultSettings;
 }
 
 function loadDualModelSettings(): DualModelSettingsType {
   try {
     const saved = localStorage.getItem(DUAL_MODEL_STORAGE_KEY);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const result = dualModelSettingsSchema.safeParse(parsed);
+      if (result.success) return result.data;
+    }
   } catch {}
-  return {
-    mode: "auto",
-    planner: { endpoint: "http://localhost:1234/v1", model: "", temperature: 0.2 },
-    builder: { endpoint: "http://localhost:1234/v1", model: "", temperature: 0.4 },
-  };
+  return defaultDualModelSettings;
 }
 
 function loadCloudSettings(): CloudSettings {
   try {
     const saved = localStorage.getItem(CLOUD_SETTINGS_KEY);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const result = cloudSettingsSchema.safeParse(parsed);
+      if (result.success) return result.data as CloudSettings;
+    }
   } catch {}
   return DEFAULT_CLOUD_SETTINGS;
 }

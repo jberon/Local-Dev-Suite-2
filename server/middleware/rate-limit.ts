@@ -95,7 +95,7 @@ export const llmRateLimiter = createRateLimiter("llm", {
 
 export const apiRateLimiter = createRateLimiter("api", {
   windowMs: TIMING.RATE_LIMIT_WINDOW_MS,
-  maxRequests: 600,
+  maxRequests: 300,
   message: "Too many API requests. Please slow down.",
 });
 

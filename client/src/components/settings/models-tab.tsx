@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
-import { Brain, Hammer, Info, Search, Loader2, Sparkles, Check } from "lucide-react";
+import { Brain, Hammer, Info, Search, Loader2, Sparkles, Check, AlertCircle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import type { DualModelSettings as DualModelSettingsType } from "@shared/schema";
 
 interface ModelMatch {
@@ -42,24 +43,35 @@ interface ModelsTabProps {
 export function ModelsTab({ dualModel, setDualModel, saveModelSettings }: ModelsTabProps) {
   const [detecting, setDetecting] = useState(false);
   const [detectResult, setDetectResult] = useState<RecommendResult | null>(null);
+  const [detectError, setDetectError] = useState<string | null>(null);
   const [applied, setApplied] = useState(false);
+  const { toast } = useToast();
 
   const detectModels = useCallback(async () => {
     setDetecting(true);
     setDetectResult(null);
+    setDetectError(null);
     try {
       const endpoint = dualModel.planner.endpoint || "http://localhost:1234/v1";
       const res = await fetch(`/api/llm/models/recommend?endpoint=${encodeURIComponent(endpoint)}`);
       if (res.ok) {
         const data = await res.json();
         setDetectResult(data);
+      } else if (res.status === 429) {
+        setDetectError("Rate limited. Please wait a moment and try again.");
+        toast({ title: "Rate Limited", description: "Too many requests. Please wait and retry.", variant: "destructive" });
+      } else {
+        setDetectError(`Detection failed (${res.status}). Check that LM Studio is running.`);
+        toast({ title: "Detection Failed", description: "Could not reach LM Studio. Make sure it is running.", variant: "destructive" });
       }
-    } catch {
-      // silently fail
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      setDetectError(`Connection failed: ${msg}`);
+      toast({ title: "Connection Error", description: "Could not connect to the server. Check your network.", variant: "destructive" });
     } finally {
       setDetecting(false);
     }
-  }, [dualModel.planner.endpoint]);
+  }, [dualModel.planner.endpoint, toast]);
 
   const applyMatch = useCallback((role: "planner" | "builder", loadedId: string) => {
     setDualModel(d => ({
@@ -97,6 +109,14 @@ export function ModelsTab({ dualModel, setDualModel, saveModelSettings }: Models
             Scan your LM Studio for loaded models and auto-match them to the best planner and builder roles.
           </CardDescription>
         </CardHeader>
+        {detectError && !detectResult && (
+          <CardContent>
+            <div className="flex items-center gap-2 text-sm text-destructive" data-testid="text-detect-error">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{detectError}</span>
+            </div>
+          </CardContent>
+        )}
         {detectResult && (
           <CardContent className="space-y-3">
             {detectResult.loadedModels.length === 0 ? (

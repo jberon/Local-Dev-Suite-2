@@ -33,6 +33,7 @@ import {
   getRecommendedModels,
   matchLoadedModels,
   MODEL_CATALOG,
+  getMemoryPressure,
 } from "../lib/m4-pro-config";
 
 const router = Router();
@@ -223,6 +224,11 @@ router.get("/models/recommend", asyncHandler(async (req, res) => {
       gpuCores: detectedChip?.gpuCores || M4_PRO_OPTIMIZED.hardware.gpuCores,
     },
   });
+}));
+
+router.get("/memory-pressure", asyncHandler(async (_req, res) => {
+  const pressure = getMemoryPressure();
+  res.json(pressure);
 }));
 
 const enhancePromptSchema = z.object({

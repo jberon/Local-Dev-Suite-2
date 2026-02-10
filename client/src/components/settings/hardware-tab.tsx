@@ -3,8 +3,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Cpu, HardDrive, Zap, Monitor, RefreshCw, Loader2, Check, Sparkles, Search } from "lucide-react";
+import { Cpu, HardDrive, Zap, Monitor, RefreshCw, Loader2, Check, Sparkles, Search, AlertTriangle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+
+interface MemoryPressure {
+  level: "normal" | "warning" | "critical";
+  usedPercent: number;
+  freeMemoryGB: number;
+  totalMemoryGB: number;
+  recommendation: string | null;
+}
 
 interface HardwareData {
   detected: {
@@ -163,7 +171,13 @@ export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) 
     staleTime: 60_000,
   });
 
-  const { data: recommend, isLoading: isLoadingModels, refetch: refetchModels, isRefetching: isRefetchingModels } = useQuery<RecommendResult>({
+  const { data: memoryPressure } = useQuery<MemoryPressure>({
+    queryKey: ["/api/llm/memory-pressure"],
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
+
+  const { data: recommend, isLoading: isLoadingModels, error: recommendError, refetch: refetchModels, isRefetching: isRefetchingModels } = useQuery<RecommendResult>({
     queryKey: ["/api/llm/models/recommend", endpoint],
     queryFn: async () => {
       const res = await fetch(`/api/llm/models/recommend?endpoint=${encodeURIComponent(endpoint)}`);
@@ -260,6 +274,25 @@ export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) 
             <StatItem label="Memory Bandwidth" value={`${config.hardware.memoryBandwidthGBps} GB/s`} />
           </div>
 
+          {memoryPressure && memoryPressure.level !== "normal" && (
+            <>
+              <Separator className="my-4" />
+              <div className="flex items-center gap-2" data-testid="memory-pressure-warning">
+                <Badge
+                  variant="outline"
+                  className={`text-xs ${memoryPressure.level === "critical" ? "text-red-500 border-red-500/30" : "text-yellow-500 border-yellow-500/30"}`}
+                >
+                  <AlertTriangle className="w-3 h-3 mr-1" />
+                  {memoryPressure.level === "critical" ? "Memory Critical" : "Memory Warning"}
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  {memoryPressure.usedPercent}% used · {memoryPressure.freeMemoryGB} GB free
+                  {memoryPressure.recommendation && ` · ${memoryPressure.recommendation}`}
+                </span>
+              </div>
+            </>
+          )}
+
           {detected.isAppleSilicon && (
             <>
               <Separator className="my-4" />
@@ -303,6 +336,14 @@ export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) 
             <div className="flex items-center gap-2 py-4" data-testid="text-loading-models">
               <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
               <span className="text-sm text-muted-foreground">Scanning LM Studio...</span>
+            </div>
+          ) : recommendError && !recommend ? (
+            <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground" data-testid="text-recommend-error">
+              <AlertTriangle className="w-4 h-4 text-yellow-500 shrink-0" />
+              <span>Could not scan loaded models. LM Studio may not be running.</span>
+              <Button variant="ghost" size="sm" onClick={() => refetchModels()} disabled={isRefetchingModels} data-testid="button-retry-recommend">
+                <RefreshCw className={`w-3 h-3 ${isRefetchingModels ? "animate-spin" : ""}`} />
+              </Button>
             </div>
           ) : !recommend || recommend.loadedModels.length === 0 ? (
             <p className="text-sm text-muted-foreground py-2" data-testid="text-no-loaded-models">

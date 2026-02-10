@@ -3,6 +3,13 @@
 ## Overview
 LocalForge is an AI-powered web application builder that generates working React code from natural language descriptions using local Large Language Models (LLMs) via LM Studio. Its core purpose is to accelerate web development by providing rapid prototyping and full-stack application generation. The platform simplifies complex web development workflows into an intuitive chat-based interface, enabling users to preview, modify, and download applications. It focuses on privacy and control by running locally, primarily on Mac machines with LM Studio. The project's ambition is to provide a comprehensive, production-grade tool for developers to build and deploy web applications efficiently.
 
+## Recent Changes (Feb 2026)
+- **Async route safety:** All 21 async Express route handlers wrapped in `asyncHandler()` across 6 route files to prevent unhandled promise rejection crashes
+- **Dead service cleanup:** Removed 8 unused services (code-index, context-management, dependency-resolution, deploy-package, orchestrator-facade, schema-evolution, semantic-context-unified, validation-pipeline). Registered service count dropped from ~151 to 79
+- **Rate limiting:** Added endpoint-specific rate limiters — `dreamTeamRateLimit` (10 req/min) and `discussionRateLimit` (15 req/min) — on top of global 300/min API limiter
+- **Per-user SSE limits:** SSEConnectionManager tracks connections per IP with MAX_SSE_PER_USER=10 to prevent single-user pool exhaustion (total pool: 100)
+- **BaseService migration:** 5 services (HealthAlerts, PerformanceProfiler, RuntimeFeedback, Generation, LocalProjectBuilder) now extend BaseService for consistent lifecycle, registry, and logging
+
 ## User Preferences
 - Uses dark mode by default
 - LM Studio endpoint configurable via unified Settings page (`/settings`)
@@ -13,44 +20,108 @@ LocalForge is an AI-powered web application builder that generates working React
 - Mobile-friendly: Responsive layout with bottom tab navigation (Chat/Preview/Tools) for ideation on-the-go
 - Progressive disclosure via experience level system (beginner/intermediate/advanced) stored in localStorage
 
-## System Architecture
-LocalForge features a chat-based interface with streaming responses, project management, live preview, and code validation. It employs AI-powered prompt enhancement and iterative refinement, routing requests to optimize LLM configurations. The system supports various modes like Plan/Build, Discussion, and Design, alongside autonomy levels for AI intervention.
+## Project Architecture
 
-**Core Features and Design Patterns:**
-- **AI-Powered Generation:** Plan/Build Modes, Autonomy Levels, Discussion Mode, Design Mode, Visual Editor.
-- **Intelligent Model Management:** Smart Model Auto-Selection with Performance-Based Model Routing, Parallel Model Execution, Feedback-based weight adjustments.
-- **Multi-Agent Architecture:** Multi-agent system for task decomposition, project memory, code execution, auto-fixing, and refactoring.
-- **Code Quality & Production Readiness:** Self-Testing Loop, Quality Scorecard (compile/render/prompt-match), Multi-Pass Code Quality Pipeline, Worker Thread Offloading for CPU-intensive tasks.
-- **Development Workflow Enhancements:** Project State Tracking, Sequential Build Pipeline, Context Reduction, Multi-file Refinement, Version Control & Publishing, Templates.
-- **API and Services:** Comprehensive Agent Queue API with 40+ REST endpoints, API versioning (v1), batch launch wizard, activity feed, agent history, budget controls.
-- **Budget Controls:** Per-project token/cost limits with warning levels (80% warning, 95% critical, 100% exceeded).
-- **Monitoring and Analytics:** Success Metrics Dashboard, Resource Dashboard, Cost Transparency.
-- **User Experience:** Responsive UI with Tailwind CSS and Shadcn UI, Monaco Editor, command palette, voice input, file explorer, unified onboarding, skeleton loading, accessibility features. Progressive disclosure via experience level system.
-- **Operational Resilience:** PostgreSQL persistence for critical data, unified circuit breaker, graceful shutdown, enhanced health checks, webhook retry queue with exponential backoff, rate limiting, per-user SSE connection limits.
+### Frontend (client/)
+- **Framework:** React + TypeScript + Vite
+- **Styling:** Tailwind CSS + Shadcn UI
+- **State:** TanStack Query v5 for server state
+- **Routing:** wouter
+- **Editor:** Monaco Editor for code editing
+- **Bundling:** esbuild-wasm for in-browser project bundling
 
-**Technical Implementations:**
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS, Shadcn UI, Monaco Editor, TanStack Query, wouter for routing.
-- **Backend:** Express.js, OpenAI SDK, Server-Sent Events (SSE), PostgreSQL with Drizzle ORM, Worker Threads.
-- **Data Model:** Drizzle ORM schema split into domain modules (`core`, `projects`, `agents`, `generation`).
-- **In-Browser Bundling:** `esbuild-wasm` for client-side project bundling.
-- **Intelligence Services:** PromptChunkingService, OutputParserService, AdaptiveTemperatureService, ConversationMemoryService, SmartRetryService, QualityScorecardService, FeedbackLoopService, BudgetControlService.
+**Pages** (`client/src/pages/`):
+- `home.tsx` — Main chat interface with project management
+- `preview.tsx` — Live preview of generated applications
+- `agents.tsx` — Agent Control Center dashboard
+- `analytics.tsx` — Success metrics and resource dashboards
+- `settings.tsx` — Unified settings (LM Studio, cloud providers, preferences)
+- `not-found.tsx` — 404 page
+
+### Backend (server/)
+- **Framework:** Express.js on Node
+- **Database:** PostgreSQL via Drizzle ORM
+- **LLM Integration:** OpenAI SDK (connects to LM Studio, OpenAI, Groq, Together AI)
+- **Streaming:** Server-Sent Events (SSE) for real-time generation responses
+- **Concurrency:** Worker Threads for CPU-intensive tasks
+
+**Route files** (`server/routes/`, 19 files):
+- `agent-queue.ts` — Multi-agent queue management and batch operations
+- `analytics.ts` — Success metrics and resource dashboard data
+- `budget.ts` — Per-project token/cost budget controls
+- `database.ts` — Database management endpoints
+- `discussion.ts` — Discussion mode chat (rate limited: 15/min)
+- `dream-team.ts` — Multi-agent parallel execution (rate limited: 10/min)
+- `files.ts` — File explorer and management
+- `git-publishing.ts` — Version control and publishing
+- `health.ts` — Health checks and service status
+- `intelligence.ts` — Smart context, model routing, prompt enhancement
+- `llm.ts` — Core LLM interaction (models, chat, completions)
+- `local-build.ts` — Local project building with SSE streaming
+- `optimization.ts` — Performance optimization endpoints
+- `package.ts` — Package/dependency management
+- `parallel.ts` — Parallel generation pipeline
+- `projects.ts` — Project CRUD and management
+- `runtime.ts` — Runtime execution and feedback
+- `templates.ts` — Project templates and gallery
+- `versions.ts` — API versioning
+
+**Services** (`server/services/`, 114 files):
+Services follow the BaseService pattern where possible, registering with the service registry for lifecycle management and health monitoring.
+
+Key service categories:
+- **Generation:** `generation`, `chat-generation`, `parallel-generation`, `speculative-generation`
+- **Orchestration:** `orchestrator`, `v2-orchestrator`, `production-orchestrator`, `parallel-pipeline-orchestrator`
+- **Code Quality:** `quality-scorecard`, `code-quality-pipeline`, `unified-autofix`, `auto-fix-loop`, `closed-loop-autofix`
+- **Context Management:** `smart-context`, `semantic-context`, `context-budget`, `context-pruning`, `two-pass-context`, `auto-context-injection`
+- **Model Management:** `model-router`, `model-pool-manager`, `model-provider`, `performance-model-routing`
+- **Project:** `project-memory`, `project-state`, `project-template`, `local-project-builder`
+- **Intelligence:** `prompt-chunking`, `output-parser`, `adaptive-temperature`, `conversation-memory`, `smart-retry`, `feedback-loop`, `budget-control`
+- **Monitoring:** `health-alerts`, `performance-profiler`, `heap-monitor`, `runtime-feedback`
+
+**Infrastructure** (`server/lib/`, 21 files):
+- `async-handler.ts` — Wraps async route handlers for safe error propagation
+- `base-service.ts` — Abstract base class for services (lifecycle, logging, registry, ManagedMap)
+- `circuit-breaker.ts` — Unified circuit breaker for external calls
+- `graceful-shutdown.ts` — Clean shutdown with service cleanup
+- `llm-connection-pool.ts` — Connection pooling for LLM requests
+- `rate-limiter.ts` — Configurable rate limiting middleware
+- `service-registry.ts` — Service lifecycle registry with health tracking
+- `sse.ts` — SSE connection manager with per-user limits (10/IP, 100 total)
+- `logger.ts` — Structured logging
+
+**Data Model** (`shared/schema/`):
+Drizzle ORM schema split into domain modules: `core`, `projects`, `agents`, `generation`.
+
+### System Architecture Patterns
+- **AI-Powered Generation:** Plan/Build Modes, Autonomy Levels, Discussion Mode, Design Mode, Visual Editor
+- **Intelligent Model Management:** Smart Model Auto-Selection, Performance-Based Routing, Parallel Execution, Feedback-based weight adjustments
+- **Multi-Agent Architecture:** Task decomposition, project memory, code execution, auto-fixing, refactoring
+- **Code Quality:** Self-Testing Loop, Quality Scorecard, Multi-Pass Pipeline, Worker Thread Offloading
+- **Budget Controls:** Per-project token/cost limits (80% warning, 95% critical, 100% exceeded)
+- **Operational Resilience:** Circuit breaker, graceful shutdown, enhanced health checks, webhook retry with exponential backoff, rate limiting, per-user SSE limits
+
+## Known Technical Debt
+- **Unreachable endpoints:** ~344 of 448 backend endpoints potentially unreachable (77%); 13 unmounted route files in `optimization/` directory
+- **Service duplication:** 5 orchestrators, 3 autofix services, 8+ context services could be consolidated — deferred due to 12% test coverage making large refactors risky
+- **God components:** 14 frontend components exceed 500 lines — splitting deferred as lower priority
+- **Test coverage:** ~12% (31 test files for 254 source files)
+- **No database migrations:** Using `db:push` instead of proper migration strategy
 
 ## External Dependencies
 - **LM Studio**: Local LLM inference
-- **PostgreSQL**: Primary database
-- **OpenAI SDK**: For interacting with LM Studio and cloud LLM providers
-- **React**: Frontend UI framework
-- **Vite**: Frontend build tool
-- **Tailwind CSS**: Utility-first CSS framework
-- **Shadcn UI**: UI component library
-- **Monaco Editor**: Code editor component
-- **TanStack Query**: Data fetching and state management
-- **Express.js**: Backend web application framework
-- **Drizzle ORM**: TypeScript ORM for PostgreSQL
-- **esbuild-wasm**: WebAssembly version of esbuild for in-browser bundling
-- **wouter**: Routing library for React
-- **Zod**: TypeScript-first schema declaration and validation library
-- **react-hook-form**: For building forms
-- **lucide-react**: Icon library
+- **PostgreSQL**: Primary database (Neon-backed on Replit)
+- **OpenAI SDK**: For LM Studio and cloud LLM providers
+- **React / Vite / TypeScript**: Frontend stack
+- **Tailwind CSS / Shadcn UI**: Styling and components
+- **Monaco Editor**: Code editor
+- **TanStack Query v5**: Server state management
+- **Express.js**: Backend framework
+- **Drizzle ORM**: Database ORM
+- **esbuild-wasm**: In-browser bundling
+- **wouter**: Frontend routing
+- **Zod / drizzle-zod**: Schema validation
+- **react-hook-form**: Form management
+- **lucide-react**: Icons
 - **archiver**: ZIP archive creation
 - **vitest**: Test framework

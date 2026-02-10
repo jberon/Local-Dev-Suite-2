@@ -1,0 +1,87 @@
+import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { DesktopContentPanel } from "./desktop-content-panel";
+
+vi.mock("@/components/preview-panel", () => ({
+  PreviewPanel: () => <div data-testid="preview-panel" />,
+}));
+
+vi.mock("@/components/generation-wizard", () => ({
+  GenerationWizard: () => <div data-testid="generation-wizard" />,
+}));
+
+vi.mock("@/components/plan-review-panel", () => ({
+  PlanReviewPanel: () => <div data-testid="plan-review" />,
+}));
+
+vi.mock("@/components/dream-team-full-panel", () => ({
+  DreamTeamFullPanel: () => <div data-testid="dream-team-panel" />,
+}));
+
+vi.mock("@/components/plan-build-mode-toggle", () => ({
+  PlanModeInfo: () => <div data-testid="plan-mode-info" />,
+  DiscussModeInfo: () => <div data-testid="discuss-mode-info" />,
+}));
+
+vi.mock("@/lib/queryClient", () => ({
+  queryClient: { invalidateQueries: vi.fn() },
+}));
+
+describe("DesktopContentPanel", () => {
+  const defaultProps: any = {
+    centerTab: "preview" as const,
+    setCenterTab: vi.fn(),
+    displayCode: "",
+    isGenerating: false,
+    isPlanning: false,
+    isBuilding: false,
+    isApproving: false,
+    generationPhase: null,
+    activeProject: undefined,
+    activeProjectId: null,
+    agentMode: "build" as const,
+    isFeatureVisible: () => true,
+    activeDiscussion: null,
+    llmConnected: true,
+    checkConnection: vi.fn(),
+    settings: { endpoint: "", model: "", temperature: 0.7, useDualModels: false, plannerModel: "", plannerTemperature: 0.3, builderModel: "", builderTemperature: 0.5, webSearchEnabled: false, serperApiKey: "", productionMode: true },
+    dreamTeamSettings: { enabled: false, models: [], strategy: "round-robin" as const },
+    discussionHistory: [],
+    isDiscussionGenerating: false,
+    handleIntelligentGenerate: vi.fn(),
+    handleApprovePlan: vi.fn(),
+    handleRejectPlan: vi.fn(),
+    handleStartBuild: vi.fn(),
+    handleDownload: vi.fn(),
+    handleSendMessage: vi.fn(),
+    handleDreamTeamResponse: vi.fn(),
+    setStreamingCode: vi.fn(),
+    streamingCode: "",
+  };
+
+  it("renders preview tab button", () => {
+    render(<DesktopContentPanel {...defaultProps} />);
+    expect(screen.getByTestId("button-tab-preview")).toBeInTheDocument();
+  });
+
+  it("renders preview text in tab", () => {
+    render(<DesktopContentPanel {...defaultProps} />);
+    expect(screen.getByText("Preview")).toBeInTheDocument();
+  });
+
+  it("shows generation wizard when no content", () => {
+    render(<DesktopContentPanel {...defaultProps} />);
+    expect(screen.getByTestId("generation-wizard")).toBeInTheDocument();
+  });
+
+  it("shows preview panel when code exists", () => {
+    render(<DesktopContentPanel {...defaultProps} displayCode="<html></html>" />);
+    expect(screen.getByTestId("preview-panel")).toBeInTheDocument();
+  });
+
+  it("switches tabs on click", () => {
+    render(<DesktopContentPanel {...defaultProps} />);
+    fireEvent.click(screen.getByTestId("button-tab-preview"));
+    expect(defaultProps.setCenterTab).toHaveBeenCalledWith("preview");
+  });
+});

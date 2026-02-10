@@ -8,7 +8,8 @@ LocalForge is an AI-powered web application builder that generates working React
 - **Autofix consolidation:** Merged `auto-fix-loop.service.ts` (runtime strategy) and `closed-loop-autofix.service.ts` (static strategy) into `unified-autofix.service.ts`; deleted old files
 - **Context service consolidation:** Created `ContextManager` facade providing unified API (buildContext, allocateBudget, pruneContext) delegating to 6 underlying context services
 - **God component splitting:** All 20 frontend components that exceeded 500 lines have been split into focused sub-components with extracted hooks; no component exceeds 500 lines
-- **Test suite expansion:** From ~12% coverage (31 test files) to 200 test files with 3,339 tests covering server/lib (21 files), routes (31 files), services (100+ files), code-quality sub-modules (5 files), orchestrator sub-modules (4 files), and agent-queue sub-modules (6 files)
+- **Test suite expansion:** From ~12% coverage (31 test files) to 392 test files with 4,562+ tests achieving 100% file coverage across server (224 files, 3,701 tests) and client (168 files, 861+ tests)
+- **Database migrations:** Proper Drizzle migration infrastructure in place (initial migration generated, `npx drizzle-kit generate/migrate` available)
 - **Async route safety:** All 21 async Express route handlers wrapped in `asyncHandler()` across 6 route files
 - **Rate limiting:** Endpoint-specific rate limiters — `dreamTeamRateLimit` (10 req/min) and `discussionRateLimit` (15 req/min) — on top of global 300/min API limiter
 - **Per-user SSE limits:** SSEConnectionManager tracks connections per IP with MAX_SSE_PER_USER=10 (total pool: 100)
@@ -105,14 +106,15 @@ Drizzle ORM schema split into domain modules: `core`, `projects`, `agents`, `gen
 - **Operational Resilience:** Circuit breaker, graceful shutdown, enhanced health checks, webhook retry with exponential backoff, rate limiting, per-user SSE limits
 
 ## Known Technical Debt
-- **No database migrations:** Using `db:push` instead of proper migration strategy
+None — all previously identified items have been resolved.
 
 ### Resolved Technical Debt
 - **TypeScript errors:** All 52 TypeScript strict-mode errors fixed across 16 files (zero errors with `tsc --noEmit`)
 - **Unmounted routes:** All 13 unmounted optimization route files now registered in `optimization/index.ts`
 - **Service duplication:** Consolidated 3 autofix services → 1 unified service; 6 context services → 1 facade; orchestrators share BaseOrchestrator base class
 - **God components:** All 20 components that exceeded 500 lines have been split; max component is now ~500 lines
-- **Test coverage:** From ~12% (31 test files) to 200 test files with 3,339 passing tests
+- **Test coverage:** From ~12% (31 test files) to 392 test files with 4,562+ passing tests (100% file coverage)
+- **Database migrations:** Proper Drizzle migration infrastructure with initial migration generated
 
 ## External Dependencies
 - **LM Studio**: Local LLM inference

@@ -8,7 +8,7 @@ import { promptDecomposerService } from "./prompt-decomposer.service";
 import { projectStateService } from "./project-state.service";
 import { initializerService } from "./initializer.service";
 import { sequentialBuildService } from "./sequential-build.service";
-import { twoPassContextService } from "./two-pass-context.service";
+import { twoPassContextService } from "./context-manager.service";
 import { hooksService } from "./hooks.service";
 import { modelRouterService } from "./model-router.service";
 import { logger } from "../lib/logger";

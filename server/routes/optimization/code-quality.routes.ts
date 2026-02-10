@@ -5,7 +5,7 @@ import { parallelGenerationService } from "../../services/parallel-generation.se
 import { liveSyntaxValidatorService } from "../../services/live-syntax-validator.service";
 import { codeStyleEnforcerService } from "../../services/code-style-enforcer.service";
 import { errorLearningService } from "../../services/error-learning.service";
-import { contextBudgetService } from "../../services/context-budget.service";
+import { contextBudgetService } from "../../services/context-manager.service";
 import { unifiedAutoFixService } from "../../services/unified-autofix.service";
 
 const router = Router();

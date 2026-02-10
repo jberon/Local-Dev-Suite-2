@@ -4,11 +4,14 @@
 LocalForge is an AI-powered web application builder that generates working React code from natural language descriptions using local Large Language Models (LLMs) via LM Studio. Its core purpose is to accelerate web development by providing rapid prototyping and full-stack application generation. The platform simplifies complex web development workflows into an intuitive chat-based interface, enabling users to preview, modify, and download applications. It focuses on privacy and control by running locally, primarily on Mac machines with LM Studio. The project's ambition is to provide a comprehensive, production-grade tool for developers to build and deploy web applications efficiently.
 
 ## Recent Changes (Feb 2026)
-- **Async route safety:** All 21 async Express route handlers wrapped in `asyncHandler()` across 6 route files to prevent unhandled promise rejection crashes
-- **Dead service cleanup:** Removed 8 unused services (code-index, context-management, dependency-resolution, deploy-package, orchestrator-facade, schema-evolution, semantic-context-unified, validation-pipeline). Registered service count dropped from ~151 to 79
-- **Rate limiting:** Added endpoint-specific rate limiters — `dreamTeamRateLimit` (10 req/min) and `discussionRateLimit` (15 req/min) — on top of global 300/min API limiter
-- **Per-user SSE limits:** SSEConnectionManager tracks connections per IP with MAX_SSE_PER_USER=10 to prevent single-user pool exhaustion (total pool: 100)
-- **BaseService migration:** 5 services (HealthAlerts, PerformanceProfiler, RuntimeFeedback, Generation, LocalProjectBuilder) now extend BaseService for consistent lifecycle, registry, and logging
+- **Orchestrator consolidation:** Created `BaseOrchestrator<TEvent>` base class extracting shared functionality; `AIOrchestrator` and `ProductionOrchestrator` now extend it
+- **Autofix consolidation:** Merged `auto-fix-loop.service.ts` (runtime strategy) and `closed-loop-autofix.service.ts` (static strategy) into `unified-autofix.service.ts`; deleted old files
+- **Context service consolidation:** Created `ContextManager` facade providing unified API (buildContext, allocateBudget, pruneContext) delegating to 6 underlying context services
+- **God component splitting:** All 20 frontend components that exceeded 500 lines have been split into focused sub-components with extracted hooks; no component exceeds 500 lines
+- **Test suite expansion:** From ~12% coverage (31 test files) to 90 test files with 1,435 tests covering server/lib (21 files), routes (12 files), and services (25+ files)
+- **Async route safety:** All 21 async Express route handlers wrapped in `asyncHandler()` across 6 route files
+- **Rate limiting:** Endpoint-specific rate limiters — `dreamTeamRateLimit` (10 req/min) and `discussionRateLimit` (15 req/min) — on top of global 300/min API limiter
+- **Per-user SSE limits:** SSEConnectionManager tracks connections per IP with MAX_SSE_PER_USER=10 (total pool: 100)
 
 ## User Preferences
 - Uses dark mode by default
@@ -72,8 +75,8 @@ Services follow the BaseService pattern where possible, registering with the ser
 Key service categories:
 - **Generation:** `generation`, `chat-generation`, `parallel-generation`, `speculative-generation`
 - **Orchestration:** `orchestrator`, `v2-orchestrator`, `production-orchestrator`, `parallel-pipeline-orchestrator`
-- **Code Quality:** `quality-scorecard`, `code-quality-pipeline`, `unified-autofix`, `auto-fix-loop`, `closed-loop-autofix`
-- **Context Management:** `smart-context`, `semantic-context`, `context-budget`, `context-pruning`, `two-pass-context`, `auto-context-injection`
+- **Code Quality:** `quality-scorecard`, `code-quality-pipeline`, `unified-autofix`
+- **Context Management:** `context-manager` (facade), `smart-context`, `semantic-context`, `context-budget`, `context-pruning`, `two-pass-context`, `auto-context-injection`
 - **Model Management:** `model-router`, `model-pool-manager`, `model-provider`, `performance-model-routing`
 - **Project:** `project-memory`, `project-state`, `project-template`, `local-project-builder`
 - **Intelligence:** `prompt-chunking`, `output-parser`, `adaptive-temperature`, `conversation-memory`, `smart-retry`, `feedback-loop`, `budget-control`
@@ -103,10 +106,13 @@ Drizzle ORM schema split into domain modules: `core`, `projects`, `agents`, `gen
 
 ## Known Technical Debt
 - **Unreachable endpoints:** ~344 of 448 backend endpoints potentially unreachable (77%); 13 unmounted route files in `optimization/` directory
-- **Service duplication:** 5 orchestrators, 3 autofix services, 8+ context services could be consolidated — deferred due to 12% test coverage making large refactors risky
-- **God components:** 14 frontend components exceed 500 lines — splitting deferred as lower priority
-- **Test coverage:** ~12% (31 test files for 254 source files)
 - **No database migrations:** Using `db:push` instead of proper migration strategy
+- **Pre-existing TS errors:** ~15 TypeScript strict-mode errors across server (OpenAI SDK type mismatches, string narrowing); app runs fine via lenient ESM transpilation
+
+### Resolved Technical Debt
+- **Service duplication:** Consolidated 3 autofix services → 1 unified service; 6 context services → 1 facade; orchestrators share BaseOrchestrator base class
+- **God components:** All 20 components that exceeded 500 lines have been split; max component is now ~500 lines
+- **Test coverage:** From ~12% (31 test files) to 90 test files with 1,435 passing tests
 
 ## External Dependencies
 - **LM Studio**: Local LLM inference

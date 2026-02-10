@@ -12,10 +12,11 @@ export {
 
 export {
   smartContextService,
+  contextPruningService,
   type ConversationMemory,
   type SemanticChunk,
   type SmartSummary
-} from "../smart-context.service";
+} from "../context-manager.service";
 
 export {
   feedbackLearningService,
@@ -35,4 +36,3 @@ export {
 
 export { extendedThinkingService } from "../extended-thinking.service";
 export { selfValidationService } from "../self-validation.service";
-export { contextPruningService } from "../context-pruning.service";

@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { 
   Play, 
@@ -11,48 +10,15 @@ import {
   Loader2,
   MousePointer2,
   Eye,
-  ChevronDown,
-  ChevronRight,
-  Terminal,
-  Search,
-  FileCode,
   Brain,
   Sparkles,
   Globe,
   Maximize2,
   Minimize2
 } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
-
-interface TestStep {
-  id: string;
-  action: "click" | "type" | "wait" | "verify" | "navigate" | "analyze";
-  target?: string;
-  value?: string;
-  description: string;
-  thought?: string;
-  x?: number;
-  y?: number;
-  status: "pending" | "running" | "passed" | "failed";
-  duration?: number;
-}
-
-interface TestPreviewProps {
-  code: string;
-  isVisible: boolean;
-  onClose: () => void;
-  llmEndpoint?: string;
-  projectName?: string;
-}
-
-const ACTION_ICONS = {
-  click: MousePointer2,
-  type: Terminal,
-  wait: Loader2,
-  verify: Check,
-  navigate: Globe,
-  analyze: Brain,
-};
+import type { TestStep, TestPreviewProps } from "./test-preview/types";
+import { useTestAnalysis } from "./test-preview/use-test-analysis";
+import { TestStepsList } from "./test-preview/test-steps-list";
 
 export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName }: TestPreviewProps) {
   const [isRunning, setIsRunning] = useState(false);
@@ -63,292 +29,37 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
   const [testSteps, setTestSteps] = useState<TestStep[]>([]);
   const [testResults, setTestResults] = useState<{ passed: number; failed: number }>({ passed: 0, failed: 0 });
   const [currentThought, setCurrentThought] = useState("");
-  const [isGeneratingSteps, setIsGeneratingSteps] = useState(false);
   const [isExpanded, setIsExpanded] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [testTitle, setTestTitle] = useState("Visual Test Runner");
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const animationRef = useRef<number | null>(null);
-  const isMountedRef = useRef(true);
-  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const {
+    analyzeCodeForTests,
+    isGeneratingSteps,
+    testTitle,
+    analysisThought,
+    setMounted,
+    abortAnalysis,
+    isMountedRef,
+  } = useTestAnalysis(code, projectName);
 
   useEffect(() => {
-    isMountedRef.current = true;
+    setMounted(true);
     return () => {
-      isMountedRef.current = false;
+      setMounted(false);
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      abortAnalysis();
     };
-  }, []);
+  }, [setMounted, abortAnalysis]);
 
-  const analyzeCodeForTests = useCallback(async (): Promise<TestStep[]> => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+  useEffect(() => {
+    if (analysisThought) {
+      setCurrentThought(analysisThought);
     }
-    abortControllerRef.current = new AbortController();
-    const signal = abortControllerRef.current.signal;
-    
-    if (!isMountedRef.current) return [];
-    setIsGeneratingSteps(true);
-    setCurrentThought("Analyzing code structure...");
-    
-    await new Promise(resolve => setTimeout(resolve, 500));
-    if (signal.aborted || !isMountedRef.current) return [];
-    
-    const steps: TestStep[] = [];
-    
-    const hasButton = code.includes("button") || code.includes("Button") || code.includes("onClick");
-    const hasInput = code.includes("input") || code.includes("Input") || code.includes("onChange");
-    const hasForm = code.includes("form") || code.includes("Form") || code.includes("onSubmit");
-    const hasList = code.includes("map(") && (code.includes("<li") || code.includes("<div"));
-    const hasNav = code.includes("nav") || code.includes("Nav") || code.includes("sidebar");
-    const hasCard = code.includes("Card") || code.includes("card");
-    const hasTable = code.includes("table") || code.includes("Table") || code.includes("<tr");
-    const hasChart = code.includes("Chart") || code.includes("chart") || code.includes("graph");
-    
-    if (!isMountedRef.current) return [];
-    setCurrentThought("Identifying testable components...");
-    await new Promise(resolve => setTimeout(resolve, 400));
-    if (signal.aborted || !isMountedRef.current) return [];
-
-    steps.push({
-      id: "1",
-      action: "analyze",
-      description: "Analyze application structure",
-      thought: "I'll start by examining the component hierarchy and identifying key interaction points.",
-      x: 300,
-      y: 50,
-      status: "pending",
-    });
-
-    steps.push({
-      id: "2",
-      action: "navigate",
-      description: "Load and render application",
-      thought: "Now I'm loading the application to verify it renders without errors.",
-      x: 300,
-      y: 100,
-      status: "pending",
-    });
-
-    steps.push({
-      id: "3",
-      action: "verify",
-      description: "Verify initial render is successful",
-      thought: "Checking that all expected elements are visible on the page.",
-      x: 300,
-      y: 120,
-      status: "pending",
-    });
-
-    if (hasNav) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Found navigation elements...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "nav-1",
-        action: "verify",
-        description: "Verify navigation is accessible",
-        thought: "I found navigation elements - checking they're properly structured for accessibility.",
-        x: 100,
-        y: 150,
-        status: "pending",
-      });
-    }
-
-    if (hasInput) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Analyzing input fields...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "input-1",
-        action: "click",
-        target: "input",
-        description: "Focus on input field",
-        thought: "I'm testing the input field by clicking to focus it.",
-        x: 250,
-        y: 180,
-        status: "pending",
-      });
-      
-      steps.push({
-        id: "input-2",
-        action: "type",
-        value: "Test value",
-        description: "Type test content",
-        thought: "Now entering test data to verify the input accepts and displays text correctly.",
-        x: 250,
-        y: 180,
-        status: "pending",
-      });
-
-      steps.push({
-        id: "input-3",
-        action: "verify",
-        description: "Verify input value updates",
-        thought: "Checking that the input field properly reflects the typed content.",
-        x: 250,
-        y: 180,
-        status: "pending",
-      });
-    }
-
-    if (hasButton) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Testing interactive buttons...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "btn-1",
-        action: "verify",
-        description: "Verify button is visible and enabled",
-        thought: "Locating the primary action button to test its functionality.",
-        x: 320,
-        y: 250,
-        status: "pending",
-      });
-      
-      steps.push({
-        id: "btn-2",
-        action: "click",
-        target: "button",
-        description: "Click primary action button",
-        thought: "Clicking the button to trigger its action handler.",
-        x: 320,
-        y: 250,
-        status: "pending",
-      });
-      
-      steps.push({
-        id: "btn-3",
-        action: "verify",
-        description: "Verify button action completed",
-        thought: "Confirming the button click produced the expected result.",
-        x: 320,
-        y: 280,
-        status: "pending",
-      });
-    }
-
-    if (hasForm) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Testing form submission...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "form-1",
-        action: "verify",
-        description: "Verify form structure is valid",
-        thought: "Checking that the form has all required fields and proper structure.",
-        x: 300,
-        y: 320,
-        status: "pending",
-      });
-
-      steps.push({
-        id: "form-2",
-        action: "click",
-        target: "submit",
-        description: "Submit form",
-        thought: "Testing form submission with the current field values.",
-        x: 350,
-        y: 350,
-        status: "pending",
-      });
-    }
-
-    if (hasList) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Verifying list rendering...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "list-1",
-        action: "verify",
-        description: "Verify list renders with items",
-        thought: "Checking that the list component properly renders its data.",
-        x: 280,
-        y: 300,
-        status: "pending",
-      });
-    }
-
-    if (hasCard) {
-      if (!isMountedRef.current || signal.aborted) return steps;
-      setCurrentThought("Checking card components...");
-      await new Promise(resolve => setTimeout(resolve, 200));
-      if (!isMountedRef.current || signal.aborted) return steps;
-      
-      steps.push({
-        id: "card-1",
-        action: "verify",
-        description: "Verify card layout and content",
-        thought: "Inspecting card components for proper content display and styling.",
-        x: 300,
-        y: 280,
-        status: "pending",
-      });
-    }
-
-    if (hasTable) {
-      steps.push({
-        id: "table-1",
-        action: "verify",
-        description: "Verify table displays data correctly",
-        thought: "Checking that table rows and columns render properly with data.",
-        x: 350,
-        y: 300,
-        status: "pending",
-      });
-    }
-
-    if (hasChart) {
-      steps.push({
-        id: "chart-1",
-        action: "verify",
-        description: "Verify chart renders correctly",
-        thought: "Confirming the chart visualization is displaying data as expected.",
-        x: 400,
-        y: 250,
-        status: "pending",
-      });
-    }
-
-    if (!isMountedRef.current || signal.aborted) return steps;
-    setCurrentThought("Preparing final verification...");
-    await new Promise(resolve => setTimeout(resolve, 300));
-    if (!isMountedRef.current || signal.aborted) return steps;
-
-    steps.push({
-      id: "final",
-      action: "verify",
-      description: "Final verification - app is functional",
-      thought: "All tests complete. The application appears to be working correctly!",
-      x: 300,
-      y: 200,
-      status: "pending",
-    });
-
-    if (!isMountedRef.current) return steps;
-    setIsGeneratingSteps(false);
-    setCurrentThought("");
-    
-    const componentCount = [hasButton, hasInput, hasForm, hasList, hasNav, hasCard, hasTable, hasChart].filter(Boolean).length;
-    setTestTitle(`Testing ${projectName || 'App'}: ${componentCount} component types detected`);
-
-    return steps;
-  }, [code, projectName]);
+  }, [analysisThought]);
 
   useEffect(() => {
     if (isVisible && code) {
@@ -358,7 +69,7 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
         }
       });
     }
-  }, [isVisible, code, analyzeCodeForTests]);
+  }, [isVisible, code, analyzeCodeForTests, isMountedRef]);
 
   const animateCursor = useCallback((targetX: number, targetY: number, callback: () => void) => {
     const startX = cursorPosition.x;
@@ -444,7 +155,7 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
     if (isMountedRef.current) {
       runStep(stepIndex + 1);
     }
-  }, [testSteps, isPaused, animateCursor]);
+  }, [testSteps, isPaused, animateCursor, isMountedRef]);
 
   const startTests = useCallback(() => {
     if (!isMountedRef.current) return;
@@ -463,7 +174,7 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
         }
       }, 600);
     });
-  }, [analyzeCodeForTests, runStep]);
+  }, [analyzeCodeForTests, runStep, isMountedRef]);
 
   const resetTests = useCallback(() => {
     if (!isMountedRef.current) return;
@@ -484,7 +195,7 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
         setTestSteps(steps);
       }
     });
-  }, [analyzeCodeForTests]);
+  }, [analyzeCodeForTests, isMountedRef]);
 
   const togglePause = useCallback(() => {
     setIsPaused(prev => !prev);
@@ -639,85 +350,12 @@ export function TestPreview({ code, isVisible, onClose, llmEndpoint, projectName
             </Card>
           </div>
 
-          <div 
-            className="flex items-center gap-2 px-4 py-2 border-b cursor-pointer hover-elevate"
-            onClick={() => setIsExpanded(!isExpanded)}
-            data-testid="button-toggle-steps"
-          >
-            {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            <span className="text-sm font-medium">Test Steps</span>
-            <Badge variant="secondary" className="ml-auto">{testSteps.length}</Badge>
-          </div>
-
-          {isExpanded && (
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {testSteps.map((step, index) => {
-                const ActionIcon = ACTION_ICONS[step.action] || Check;
-                const isActive = index === currentStepIndex;
-                
-                return (
-                  <div
-                    key={step.id}
-                    className={`p-2.5 rounded-lg border transition-all duration-300 ${
-                      isActive 
-                        ? "border-primary bg-primary/5 shadow-sm" 
-                        : step.status === "passed"
-                        ? "border-green-500/30 bg-green-500/5"
-                        : step.status === "failed"
-                        ? "border-red-500/30 bg-red-500/5"
-                        : "border-transparent"
-                    }`}
-                    data-testid={`test-step-${step.id}`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className={`h-5 w-5 rounded-full flex items-center justify-center transition-all duration-500 ${
-                        step.status === "pending" 
-                          ? "border-2 border-muted-foreground/30 bg-transparent" 
-                          : step.status === "running"
-                          ? "border-2 border-primary bg-primary/10"
-                          : step.status === "passed"
-                          ? "bg-green-500 border-green-500"
-                          : "bg-red-500 border-red-500"
-                      }`}>
-                        {step.status === "pending" && null}
-                        {step.status === "running" && (
-                          <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                        )}
-                        {step.status === "passed" && (
-                          <Check className="h-3 w-3 text-white animate-in zoom-in duration-300" />
-                        )}
-                        {step.status === "failed" && (
-                          <X className="h-3 w-3 text-white animate-in zoom-in duration-300" />
-                        )}
-                      </div>
-                      
-                      <span className={`text-sm flex-1 ${
-                        step.status === "passed" ? "text-green-700 dark:text-green-400" :
-                        step.status === "failed" ? "text-red-700 dark:text-red-400" :
-                        isActive ? "text-foreground" : "text-muted-foreground"
-                      }`}>
-                        {step.description}
-                      </span>
-                      
-                      <div className={`p-1 rounded ${
-                        step.status === "running" ? "bg-primary/10" : "bg-muted/50"
-                      }`}>
-                        <ActionIcon className={`h-3 w-3 ${
-                          step.status === "running" ? "text-primary" : "text-muted-foreground"
-                        }`} />
-                      </div>
-                    </div>
-                    
-                    {step.duration && (
-                      <div className="text-xs text-muted-foreground mt-1 ml-7">
-                        {step.duration}ms
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <TestStepsList
+            testSteps={testSteps}
+            currentStepIndex={currentStepIndex}
+            isExpanded={isExpanded}
+            onToggleExpanded={() => setIsExpanded(!isExpanded)}
+          />
 
           {currentThought && (
             <div className="p-3 border-t bg-muted/30">

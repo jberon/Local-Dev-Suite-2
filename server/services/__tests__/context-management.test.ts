@@ -8,6 +8,7 @@ vi.mock("../../lib/logger", () => ({
 vi.mock("../context-budget.service", () => ({
   contextBudgetService: {
     calculateBudget: vi.fn(),
+    calculateLocalModelAllocation: vi.fn(),
   },
 }));
 
@@ -15,6 +16,7 @@ vi.mock("../context-pruning.service", () => ({
   contextPruningService: {
     pruneContext: vi.fn(),
     needsPruning: vi.fn(),
+    getEstimationStats: vi.fn(() => ({})),
   },
 }));
 
@@ -24,33 +26,49 @@ vi.mock("../auto-context-injection.service", () => ({
   },
 }));
 
+vi.mock("../smart-context.service", () => ({
+  smartContextService: {
+    buildOptimizedContext: vi.fn(),
+    updateProjectMemory: vi.fn(),
+  },
+}));
+
+vi.mock("../semantic-context.service", () => ({
+  semanticContextService: {
+    retrieve: vi.fn(),
+  },
+}));
+
+vi.mock("../two-pass-context.service", () => ({
+  twoPassContextService: {
+    reduceContext: vi.fn(),
+  },
+}));
+
 import { contextBudgetService } from "../context-budget.service";
 import { contextPruningService } from "../context-pruning.service";
 import { autoContextInjectionService } from "../auto-context-injection.service";
 
-describe("ContextManagementService", () => {
+describe("ContextManagerService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("allocateBudget() delegates to contextBudgetService.calculateBudget", async () => {
+  it("allocateBudget() delegates to contextBudgetService.calculateLocalModelAllocation", async () => {
     const mockBudget = {
       totalTokens: 8000,
       allocations: {},
       files: [],
       overflow: false,
     };
-    vi.mocked(contextBudgetService.calculateBudget).mockResolvedValue(mockBudget as any);
+    vi.mocked(contextBudgetService.calculateLocalModelAllocation).mockReturnValue(mockBudget as any);
 
-    const { contextManagementService } = await import("../context-management.service");
-    const config = { maxTokens: 8000, taskProfile: "coding" as const };
-    const result = await contextManagementService.allocateBudget("proj-1", "test prompt", config);
+    const { contextManagerService } = await import("../context-manager.service");
+    const result = contextManagerService.allocateBudget("test-model", "coding" as any);
 
-    expect(contextBudgetService.calculateBudget).toHaveBeenCalledWith(
-      "proj-1",
-      "test prompt",
-      config,
-      []
+    expect(contextBudgetService.calculateLocalModelAllocation).toHaveBeenCalledWith(
+      "test-model",
+      "coding"
     );
     expect(result).toEqual(mockBudget);
   });
@@ -64,9 +82,9 @@ describe("ContextManagementService", () => {
     };
     vi.mocked(autoContextInjectionService.injectContext).mockReturnValue(mockInjection);
 
-    const { contextManagementService } = await import("../context-management.service");
+    const { contextManagerService } = await import("../context-manager.service");
     const files = [{ path: "file.ts", content: "code" }];
-    const result = contextManagementService.injectContext("proj-1", "target.ts", files, 8000);
+    const result = contextManagerService.injectContext("proj-1", "target.ts", files, 8000);
 
     expect(autoContextInjectionService.injectContext).toHaveBeenCalledWith(
       "proj-1",
@@ -88,14 +106,14 @@ describe("ContextManagementService", () => {
     };
     vi.mocked(contextPruningService.pruneContext).mockResolvedValue(mockPruning);
 
-    const { contextManagementService } = await import("../context-management.service");
+    const { contextManagerService } = await import("../context-manager.service");
     const messages = [
       { role: "user" as const, content: "hello" },
       { role: "assistant" as const, content: "hi" },
     ];
-    const result = await contextManagementService.pruneContext(messages);
+    const result = await contextManagerService.pruneContext(messages);
 
-    expect(contextPruningService.pruneContext).toHaveBeenCalledWith(messages, {}, undefined);
+    expect(contextPruningService.pruneContext).toHaveBeenCalledWith(messages);
     expect(result).toEqual(mockPruning);
   });
 
@@ -110,10 +128,10 @@ describe("ContextManagementService", () => {
     };
     vi.mocked(contextPruningService.pruneContext).mockResolvedValue(mockPruning);
 
-    const { contextManagementService } = await import("../context-management.service");
+    const { contextManagerService } = await import("../context-manager.service");
     const customConfig = { maxTokens: 16000 };
     const summarizer = vi.fn();
-    await contextManagementService.pruneContext([], customConfig, summarizer);
+    await contextManagerService.pruneContext([], customConfig, summarizer);
 
     expect(contextPruningService.pruneContext).toHaveBeenCalledWith([], customConfig, summarizer);
   });

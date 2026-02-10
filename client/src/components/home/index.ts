@@ -3,3 +3,7 @@ export { HomeSettingsDialog } from "./home-settings-dialog";
 export { WebSearchDialog } from "./web-search-dialog";
 export { SidePanels } from "./side-panels";
 export { DesktopChatPanel } from "./desktop-chat-panel";
+export { DesktopContentPanel } from "./desktop-content-panel";
+export { HomeNoProject } from "./home-no-project";
+export { MobileHomeScreen } from "./mobile-home-screen";
+export { HomeSidebar } from "./home-sidebar";

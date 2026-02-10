@@ -1,0 +1,393 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { z } from "zod";
+
+const mockChatCreate = vi.fn();
+
+vi.mock("../../db", () => ({ db: null }));
+vi.mock("../../lib/logger", () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("../../lib/async-handler", () => ({ asyncHandler: (fn: any) => fn }));
+vi.mock("../../storage", () => ({
+  storage: {
+    getProject: vi.fn(),
+    updateProject: vi.fn(),
+  },
+}));
+vi.mock("../../lib/constants", () => ({
+  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
+}));
+vi.mock("../../llm-client", () => ({
+  createLLMClient: vi.fn(),
+  checkConnection: vi.fn(),
+  LLM_DEFAULTS: {
+    temperature: { creative: 0.9, deterministic: 0.1, planner: 0.3 },
+    maxTokens: { quickApp: 4000, plan: 2000 },
+  },
+  getLLMQueueStatus: vi.fn(),
+  getConnectionHealth: vi.fn(),
+  getTelemetry: vi.fn(),
+  getExtendedQueueTelemetry: vi.fn(),
+  getCircuitBreakerStatus: vi.fn(),
+  resetCircuitBreaker: vi.fn(),
+  getCloudSettings: vi.fn(),
+  setCloudSettings: vi.fn(),
+  isCloudProviderActive: vi.fn(),
+  checkCloudConnection: vi.fn(),
+  getActiveLLMClient: vi.fn(),
+  isReplitIntegrationAvailable: vi.fn(),
+}));
+vi.mock("../../middleware/rate-limit", () => ({
+  llmRateLimiter: (_req: any, _res: any, next: any) => next(),
+}));
+vi.mock("../../middleware/rate-limiter", () => ({
+  enhancePromptRateLimit: (_req: any, _res: any, next: any) => next(),
+}));
+vi.mock("../../lib/errors", () => ({
+  getErrorMessage: (e: any) => e?.message || String(e),
+}));
+vi.mock("@shared/schema", async () => {
+  const { z: zod } = await import("zod");
+  return {
+    llmSettingsSchema: zod.object({
+      endpoint: zod.string().default("http://localhost:1234/v1"),
+      model: zod.string().default(""),
+      temperature: zod.number().min(0).max(2).default(0.7),
+      useDualModels: zod.boolean().default(true),
+      plannerModel: zod.string().default(""),
+      plannerTemperature: zod.number().min(0).max(2).default(0.3),
+      builderModel: zod.string().default(""),
+      builderTemperature: zod.number().min(0).max(2).default(0.5),
+      webSearchEnabled: zod.boolean().default(false),
+      serperApiKey: zod.string().default(""),
+      productionMode: zod.boolean().default(true),
+    }),
+    insertProjectSchema: zod.object({
+      name: zod.string().optional(),
+      messages: zod.array(zod.any()).default([]),
+      description: zod.string().optional(),
+    }),
+  };
+});
+
+import {
+  checkConnection,
+  getLLMQueueStatus,
+  getConnectionHealth,
+  getTelemetry,
+  getExtendedQueueTelemetry,
+  getCircuitBreakerStatus,
+  resetCircuitBreaker,
+  getCloudSettings,
+  setCloudSettings,
+  isCloudProviderActive,
+  checkCloudConnection,
+  getActiveLLMClient,
+  isReplitIntegrationAvailable,
+} from "../../llm-client";
+
+function createMockReq(overrides: any = {}): any {
+  return { query: {}, params: {}, body: {}, ...overrides };
+}
+
+function createMockRes(): any {
+  const res: any = { statusCode: 200, _json: null, headersSent: false };
+  res.status = vi.fn((code: number) => { res.statusCode = code; return res; });
+  res.json = vi.fn((data: any) => { res._json = data; return res; });
+  return res;
+}
+
+let router: any;
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+
+  (getActiveLLMClient as any).mockReturnValue({
+    client: { chat: { completions: { create: mockChatCreate } } },
+    isCloud: false,
+    provider: "local",
+  });
+
+  mockChatCreate.mockResolvedValue({
+    choices: [{ message: { content: "enhanced prompt text here with more details" } }],
+  });
+
+  const mod = await import("../llm");
+  router = mod.default;
+});
+
+function getHandler(method: string, path: string) {
+  const layer = router.stack.find(
+    (l: any) => l.route?.path === path && l.route?.methods[method]
+  );
+  if (!layer) throw new Error(`No route found: ${method} ${path}`);
+  const handlers = layer.route.stack.map((s: any) => s.handle);
+  return handlers[handlers.length - 1];
+}
+
+describe("POST /llm/status", () => {
+  it("checks connection status", async () => {
+    (checkConnection as any).mockResolvedValue({ connected: true, models: ["model-1"] });
+    const req = createMockReq({ body: { endpoint: "http://localhost:1234/v1" } });
+    const res = createMockRes();
+    await getHandler("post", "/status")(req, res);
+    expect(res._json.connected).toBe(true);
+  });
+
+  it("returns false on error", async () => {
+    (checkConnection as any).mockRejectedValue(new Error("timeout"));
+    const req = createMockReq({ body: {} });
+    const res = createMockRes();
+    await getHandler("post", "/status")(req, res);
+    expect(res._json.connected).toBe(false);
+    expect(res._json.error).toBe("timeout");
+  });
+});
+
+describe("GET /llm/queue-status", () => {
+  it("returns queue, health, telemetry, and circuit breaker status", () => {
+    (getLLMQueueStatus as any).mockReturnValue({ pending: 2, active: 1 });
+    (getExtendedQueueTelemetry as any).mockReturnValue({
+      maxQueueSize: 10,
+      utilizationPercent: 30,
+      isOverloaded: false,
+      pending: 2,
+    });
+    (getConnectionHealth as any).mockReturnValue({ healthy: true });
+    (getTelemetry as any).mockReturnValue({ totalRequests: 50 });
+    (getCircuitBreakerStatus as any).mockReturnValue({ state: "closed" });
+    const req = createMockReq();
+    const res = createMockRes();
+    getHandler("get", "/queue-status")(req, res);
+    expect(res._json.queue).toBeDefined();
+    expect(res._json.queue.pending).toBe(2);
+    expect(res._json.health).toBeDefined();
+    expect(res._json.circuitBreaker).toBeDefined();
+  });
+});
+
+describe("POST /llm/reset-circuit-breaker", () => {
+  it("resets circuit breaker", () => {
+    (getCircuitBreakerStatus as any).mockReturnValue({ state: "closed" });
+    const req = createMockReq();
+    const res = createMockRes();
+    getHandler("post", "/reset-circuit-breaker")(req, res);
+    expect(resetCircuitBreaker).toHaveBeenCalled();
+    expect(res._json.success).toBe(true);
+  });
+});
+
+describe("GET /llm/models", () => {
+  it("returns models when connected", async () => {
+    (checkConnection as any).mockResolvedValue({ connected: true, models: ["model-a", "model-b"] });
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/models")(req, res);
+    expect(res._json.success).toBe(true);
+    expect(res._json.models).toEqual(["model-a", "model-b"]);
+  });
+
+  it("returns failure when not connected", async () => {
+    (checkConnection as any).mockResolvedValue({ connected: false, error: "refused" });
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/models")(req, res);
+    expect(res._json.success).toBe(false);
+    expect(res._json.error).toBe("refused");
+  });
+});
+
+describe("POST /llm/enhance-prompt", () => {
+  it("enhances a prompt successfully", async () => {
+    const req = createMockReq({
+      body: { prompt: "make a todo app", settings: {} },
+    });
+    const res = createMockRes();
+    await getHandler("post", "/enhance-prompt")(req, res);
+    expect(mockChatCreate).toHaveBeenCalled();
+    expect(res._json.original).toBe("make a todo app");
+    expect(res._json.enhanced).toBe("enhanced prompt text here with more details");
+  });
+
+  it("returns 400 for invalid request", async () => {
+    const req = createMockReq({ body: { prompt: "", settings: {} } });
+    const res = createMockRes();
+    await getHandler("post", "/enhance-prompt")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toBe("Invalid request");
+  });
+});
+
+describe("POST /llm/fix-code", () => {
+  it("fixes code successfully", async () => {
+    mockChatCreate.mockResolvedValue({
+      choices: [{ message: { content: "function App() { return <div>fixed</div>; }" } }],
+    });
+    const req = createMockReq({
+      body: {
+        code: "function App() { return <div>broken",
+        errors: ["Unexpected end of input"],
+        settings: {},
+      },
+    });
+    const res = createMockRes();
+    await getHandler("post", "/fix-code")(req, res);
+    expect(res._json.fixed).toContain("function App()");
+    expect(res._json.errorsFixed).toBe(1);
+  });
+
+  it("returns 400 for missing code", async () => {
+    const req = createMockReq({ body: { code: "", errors: [], settings: {} } });
+    const res = createMockRes();
+    await getHandler("post", "/fix-code")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("POST /llm/assist", () => {
+  it("assists with code explanation", async () => {
+    mockChatCreate.mockResolvedValue({
+      choices: [{ message: { content: "This code creates a counter component." } }],
+    });
+    const req = createMockReq({
+      body: {
+        prompt: "explain this code",
+        action: "explain",
+        code: "function App() {}",
+        fullCode: "function App() {}",
+        settings: {},
+      },
+    });
+    const res = createMockRes();
+    await getHandler("post", "/assist")(req, res);
+    expect(res._json.action).toBe("explain");
+    expect(res._json.explanation).toContain("counter component");
+    expect(res._json.suggestedCode).toBeNull();
+  });
+
+  it("returns 400 for invalid action", async () => {
+    const req = createMockReq({
+      body: {
+        prompt: "do something",
+        action: "invalid",
+        code: "code",
+        fullCode: "code",
+        settings: {},
+      },
+    });
+    const res = createMockRes();
+    await getHandler("post", "/assist")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("POST /llm/test-cloud", () => {
+  it("returns 400 when provider is missing", async () => {
+    const req = createMockReq({ body: {} });
+    const res = createMockRes();
+    await getHandler("post", "/test-cloud")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toBe("Provider and API key are required");
+  });
+
+  it("returns 400 for unknown provider", async () => {
+    const req = createMockReq({ body: { provider: "unknown-provider", apiKey: "key" } });
+    const res = createMockRes();
+    await getHandler("post", "/test-cloud")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toBe("Unknown provider");
+  });
+});
+
+describe("GET /llm/cloud-settings", () => {
+  it("returns cloud settings", () => {
+    (getCloudSettings as any).mockReturnValue({ provider: "openai", model: "gpt-4" });
+    const req = createMockReq();
+    const res = createMockRes();
+    getHandler("get", "/cloud-settings")(req, res);
+    expect(res._json).toEqual({ provider: "openai", model: "gpt-4" });
+  });
+});
+
+describe("POST /llm/cloud-settings", () => {
+  it("updates cloud settings", () => {
+    const req = createMockReq({ body: { provider: "anthropic" } });
+    const res = createMockRes();
+    getHandler("post", "/cloud-settings")(req, res);
+    expect(setCloudSettings).toHaveBeenCalledWith({ provider: "anthropic" });
+    expect(res._json.success).toBe(true);
+  });
+});
+
+describe("GET /llm/active-provider", () => {
+  it("returns cloud provider when active", async () => {
+    (isCloudProviderActive as any).mockReturnValue(true);
+    (getCloudSettings as any).mockReturnValue({ provider: "openai" });
+    (checkCloudConnection as any).mockResolvedValue({ connected: true });
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/active-provider")(req, res);
+    expect(res._json.provider).toBe("openai");
+    expect(res._json.isCloud).toBe(true);
+    expect(res._json.connected).toBe(true);
+  });
+
+  it("returns local provider when cloud not active", async () => {
+    (isCloudProviderActive as any).mockReturnValue(false);
+    (checkConnection as any).mockResolvedValue({ connected: true });
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/active-provider")(req, res);
+    expect(res._json.provider).toBe("local");
+    expect(res._json.isCloud).toBe(false);
+  });
+});
+
+describe("GET /llm/test-mode/status", () => {
+  it("returns test mode status when unavailable", async () => {
+    (isReplitIntegrationAvailable as any).mockReturnValue(false);
+    (getCloudSettings as any).mockReturnValue({ provider: "none" });
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/test-mode/status")(req, res);
+    expect(res._json.available).toBe(false);
+    expect(res._json.active).toBe(false);
+    expect(res._json.connected).toBe(false);
+  });
+});
+
+describe("POST /llm/test-mode/enable", () => {
+  it("returns 400 when replit integration not available", async () => {
+    (isReplitIntegrationAvailable as any).mockReturnValue(false);
+    const req = createMockReq({ body: {} });
+    const res = createMockRes();
+    await getHandler("post", "/test-mode/enable")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.success).toBe(false);
+  });
+
+  it("enables test mode when integration available", async () => {
+    (isReplitIntegrationAvailable as any).mockReturnValue(true);
+    (checkCloudConnection as any).mockResolvedValue({ connected: true });
+    const req = createMockReq({ body: { model: "gpt-4o" } });
+    const res = createMockRes();
+    await getHandler("post", "/test-mode/enable")(req, res);
+    expect(setCloudSettings).toHaveBeenCalledWith({
+      provider: "replit",
+      model: "gpt-4o",
+      temperature: 0.7,
+    });
+    expect(res._json.success).toBe(true);
+    expect(res._json.connected).toBe(true);
+  });
+});
+
+describe("POST /llm/test-mode/disable", () => {
+  it("disables test mode", () => {
+    const req = createMockReq();
+    const res = createMockRes();
+    getHandler("post", "/test-mode/disable")(req, res);
+    expect(setCloudSettings).toHaveBeenCalledWith({ provider: "none" });
+    expect(res._json.success).toBe(true);
+  });
+});

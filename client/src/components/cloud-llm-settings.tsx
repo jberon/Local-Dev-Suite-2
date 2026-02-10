@@ -1,19 +1,9 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -22,38 +12,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import { Accordion } from "@/components/ui/accordion";
 import { 
   Cloud, 
-  Server, 
   Key, 
-  Check, 
-  X, 
-  Loader2,
   Settings2,
   AlertCircle,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Zap,
-  FlaskConical
 } from "lucide-react";
 import { SiOpenai, SiAnthropic, SiGoogle } from "react-icons/si";
 import { useToast } from "@/hooks/use-toast";
-
-// Test Mode status interface
-interface TestModeStatus {
-  available: boolean;
-  active: boolean;
-  connected: boolean;
-  error?: string;
-  model?: string;
-}
+import { TestModeCard, type TestModeStatus } from "@/components/settings/test-mode-card";
+import { ProviderAccordionItem } from "@/components/settings/provider-accordion-item";
+import { PreferencesTabContent } from "@/components/settings/preferences-tab-content";
 
 export type CloudProvider = "openai" | "anthropic" | "google" | "groq" | "together" | "custom";
 
@@ -76,7 +46,7 @@ interface CloudLLMSettingsProps {
   onSettingsChange: (settings: CloudLLMSettings) => void;
 }
 
-const PROVIDER_INFO: Record<CloudProvider, {
+export const PROVIDER_INFO: Record<CloudProvider, {
   name: string;
   description: string;
   icon: typeof SiOpenai | typeof Cloud;
@@ -167,7 +137,6 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
     }
   }, [settings]);
 
-  // Fetch test mode status when dialog opens
   const fetchTestModeStatus = async () => {
     try {
       const res = await fetch("/api/llm/test-mode/status");
@@ -176,7 +145,6 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
         setTestModeStatus(data);
       }
     } catch {
-      // Silently fail
     }
   };
 
@@ -211,7 +179,6 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
       const data = await res.json();
       
       if (data.success) {
-        // Show warning if enabled but not connected
         if (enable && !data.connected) {
           toast({
             title: "Test Mode Enabled (Not Connected)",
@@ -332,138 +299,6 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
     setShowApiKeys(prev => ({ ...prev, [provider]: !prev[provider] }));
   };
 
-  const renderProviderCard = (provider: CloudProvider) => {
-    const info = PROVIDER_INFO[provider];
-    const config = localSettings.providers[provider];
-    const Icon = info.icon;
-    const testResult = testResults[provider];
-
-    return (
-      <AccordionItem value={provider} key={provider}>
-        <AccordionTrigger className="hover:no-underline">
-          <div className="flex items-center gap-3 w-full">
-            <Icon className="w-5 h-5" />
-            <div className="flex-1 text-left">
-              <span className="font-medium">{info.name}</span>
-              {config.enabled && config.apiKey && (
-                <Badge variant="outline" className="ml-2 text-xs">
-                  {testResult === "success" ? (
-                    <Check className="w-3 h-3 mr-1 text-green-500" />
-                  ) : testResult === "error" ? (
-                    <X className="w-3 h-3 mr-1 text-red-500" />
-                  ) : null}
-                  Configured
-                </Badge>
-              )}
-            </div>
-            <Switch
-              checked={config.enabled}
-              onCheckedChange={(checked) => updateProvider(provider, { enabled: checked })}
-              onClick={(e) => e.stopPropagation()}
-              data-testid={`switch-${provider}-enabled`}
-            />
-          </div>
-        </AccordionTrigger>
-        <AccordionContent>
-          <div className="space-y-4 pt-2">
-            <p className="text-sm text-muted-foreground">{info.description}</p>
-            
-            <div className="space-y-2">
-              <Label htmlFor={`${provider}-api-key`}>API Key</Label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Input
-                    id={`${provider}-api-key`}
-                    type={showApiKeys[provider] ? "text" : "password"}
-                    value={config.apiKey}
-                    onChange={(e) => updateProvider(provider, { apiKey: e.target.value })}
-                    placeholder={`Enter your ${info.name} API key`}
-                    className="pr-10"
-                    data-testid={`input-${provider}-api-key`}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-full"
-                    onClick={() => toggleShowApiKey(provider)}
-                    data-testid={`button-toggle-${provider}-key`}
-                  >
-                    {showApiKeys[provider] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </Button>
-                </div>
-                <Button
-                  variant="outline"
-                  onClick={() => testConnection(provider)}
-                  disabled={!config.apiKey || testingProvider === provider}
-                  data-testid={`button-test-${provider}`}
-                >
-                  {testingProvider === provider ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    "Test"
-                  )}
-                </Button>
-              </div>
-              {info.docsUrl && (
-                <a
-                  href={info.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-primary hover:underline flex items-center gap-1"
-                >
-                  Get API Key <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
-
-            {provider === "custom" && (
-              <div className="space-y-2">
-                <Label htmlFor="custom-base-url">Base URL</Label>
-                <Input
-                  id="custom-base-url"
-                  value={config.baseUrl || ""}
-                  onChange={(e) => updateProvider(provider, { baseUrl: e.target.value })}
-                  placeholder="https://your-api-endpoint.com/v1"
-                  data-testid="input-custom-base-url"
-                />
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor={`${provider}-model`}>Model</Label>
-              {info.models.length > 0 ? (
-                <Select
-                  value={config.model || info.models[0]}
-                  onValueChange={(value) => updateProvider(provider, { model: value })}
-                >
-                  <SelectTrigger data-testid={`select-${provider}-model`}>
-                    <SelectValue placeholder="Select a model" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {info.models.map((model) => (
-                      <SelectItem key={model} value={model}>
-                        {model}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  id={`${provider}-model`}
-                  value={config.model || ""}
-                  onChange={(e) => updateProvider(provider, { model: e.target.value })}
-                  placeholder="Enter model name"
-                  data-testid={`input-${provider}-model`}
-                />
-              )}
-            </div>
-          </div>
-        </AccordionContent>
-      </AccordionItem>
-    );
-  };
-
   const enabledProviders = Object.entries(localSettings.providers)
     .filter(([, config]) => config.enabled && config.apiKey)
     .map(([provider]) => provider as CloudProvider);
@@ -487,51 +322,11 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
           </DialogDescription>
         </DialogHeader>
 
-        {testModeStatus.available && (
-          <Card className="border-primary/50 bg-primary/5">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  <FlaskConical className="w-5 h-5 text-primary" />
-                  <CardTitle className="text-base">Test Mode</CardTitle>
-                  {testModeStatus.active && (
-                    <Badge variant="default" className="ml-1">
-                      <Zap className="w-3 h-3 mr-1" />
-                      Active
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  {testModeLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <Switch
-                    checked={testModeStatus.active}
-                    onCheckedChange={toggleTestMode}
-                    disabled={testModeLoading}
-                    data-testid="switch-test-mode"
-                  />
-                </div>
-              </div>
-              <CardDescription>
-                Use Replit AI (OpenAI) for testing without local LM Studio. 
-                {testModeStatus.active && testModeStatus.model && (
-                  <span className="text-primary"> Using {testModeStatus.model}</span>
-                )}
-              </CardDescription>
-              {testModeStatus.active && !testModeStatus.connected && testModeStatus.error && (
-                <div className="flex items-center gap-2 mt-2 text-sm text-destructive">
-                  <AlertCircle className="w-4 h-4" />
-                  {testModeStatus.error}
-                </div>
-              )}
-              {testModeStatus.active && testModeStatus.connected && (
-                <div className="flex items-center gap-2 mt-2 text-sm text-green-600">
-                  <Check className="w-4 h-4" />
-                  Connected and ready
-                </div>
-              )}
-            </CardHeader>
-          </Card>
-        )}
+        <TestModeCard
+          status={testModeStatus}
+          loading={testModeLoading}
+          onToggle={toggleTestMode}
+        />
 
         <Tabs defaultValue="providers" className="mt-4">
           <TabsList className="grid w-full grid-cols-2">
@@ -572,76 +367,32 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
                 </div>
 
                 <Accordion type="single" collapsible className="w-full">
-                  {(Object.keys(PROVIDER_INFO) as CloudProvider[]).map(renderProviderCard)}
+                  {(Object.keys(PROVIDER_INFO) as CloudProvider[]).map((provider) => (
+                    <ProviderAccordionItem
+                      key={provider}
+                      provider={provider}
+                      config={localSettings.providers[provider]}
+                      testResult={testResults[provider]}
+                      testingProvider={testingProvider}
+                      showApiKey={showApiKeys[provider]}
+                      onUpdate={updateProvider}
+                      onTestConnection={testConnection}
+                      onToggleShowApiKey={toggleShowApiKey}
+                    />
+                  ))}
                 </Accordion>
               </div>
             )}
           </TabsContent>
 
-          <TabsContent value="preferences" className="space-y-4 mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Server className="w-4 h-4" />
-                  Primary Provider
-                </CardTitle>
-                <CardDescription>
-                  Choose which provider to use when cloud LLM is enabled.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {enabledProviders.length > 0 ? (
-                  <Select
-                    value={localSettings.primaryProvider}
-                    onValueChange={(value: CloudProvider) => 
-                      setLocalSettings(prev => ({ ...prev, primaryProvider: value }))
-                    }
-                  >
-                    <SelectTrigger data-testid="select-primary-provider">
-                      <SelectValue placeholder="Select primary provider" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {enabledProviders.map((provider) => (
-                        <SelectItem key={provider} value={provider}>
-                          {PROVIDER_INFO[provider].name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Enable at least one provider with an API key to select a primary provider.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Fallback Configuration</CardTitle>
-                <CardDescription>
-                  If the primary provider fails, LocalForge will automatically try other enabled providers.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {enabledProviders.length > 1 ? (
-                  <div className="space-y-2">
-                    <p className="text-sm">Fallback order:</p>
-                    <ol className="list-decimal list-inside text-sm text-muted-foreground">
-                      {enabledProviders
-                        .filter(p => p !== localSettings.primaryProvider)
-                        .map((provider, idx) => (
-                          <li key={provider}>{idx + 1}. {PROVIDER_INFO[provider].name}</li>
-                        ))}
-                    </ol>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Enable multiple providers to configure fallback behavior.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+          <TabsContent value="preferences">
+            <PreferencesTabContent
+              localSettings={localSettings}
+              enabledProviders={enabledProviders}
+              onPrimaryProviderChange={(provider) =>
+                setLocalSettings(prev => ({ ...prev, primaryProvider: provider }))
+              }
+            />
           </TabsContent>
         </Tabs>
 

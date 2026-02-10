@@ -81,7 +81,13 @@ vi.mock("../code-style-enforcer.service", () => ({
   codeStyleEnforcerService: { enforce: vi.fn() },
 }));
 vi.mock("../error-learning.service", () => ({
-  errorLearningService: { getPreventionPrompt: vi.fn(() => "") },
+  errorLearningService: {
+    getPreventionPrompt: vi.fn(() => ""),
+    getInsights: vi.fn(() => []),
+    recordError: vi.fn(),
+    getAutoFix: vi.fn(() => null),
+    getStats: vi.fn(() => ({ totalErrors: 0, patterns: [] })),
+  },
 }));
 vi.mock("../context-budget.service", () => ({
   contextBudgetService: {
@@ -89,8 +95,14 @@ vi.mock("../context-budget.service", () => ({
     getM4OptimizedPreset: vi.fn(() => null),
   },
 }));
-vi.mock("../closed-loop-autofix.service", () => ({
-  closedLoopAutoFixService: {
+vi.mock("../context-manager.service", () => ({
+  contextBudgetService: {
+    calculateM4OptimizedAllocation: vi.fn(() => ({ available: 4096 })),
+    getM4OptimizedPreset: vi.fn(() => null),
+  },
+}));
+vi.mock("../unified-autofix.service", () => ({
+  unifiedAutoFixService: {
     enhancePreGeneration: vi.fn((prompt: string) => ({ enhancedPrompt: prompt })),
   },
 }));

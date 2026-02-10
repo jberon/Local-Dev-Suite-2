@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { healthAlertsService } from "../services/health-alerts.service";
 import { TIMING, LLM } from "../lib/constants";
 import { resilienceService } from "../services/resilience.service";
-import { contextPruningService } from "../services/context-pruning.service";
+import { contextPruningService } from "../services/context-manager.service";
 import { heapMonitorService } from "../services/heap-monitor.service";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";

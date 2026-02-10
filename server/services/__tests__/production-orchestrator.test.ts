@@ -88,7 +88,10 @@ describe("ProductionOrchestrator", () => {
     expect((orchestrator as any).aborted).toBe(true);
   });
 
-  it("destroy should be callable without errors", () => {
-    expect(() => orchestrator.destroy()).not.toThrow();
+  it("abort should set aborted to true and be idempotent", () => {
+    orchestrator.abort();
+    expect((orchestrator as any).aborted).toBe(true);
+    orchestrator.abort();
+    expect((orchestrator as any).aborted).toBe(true);
   });
 });

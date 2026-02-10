@@ -6,158 +6,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   CheckCircle2,
-  Circle,
   Copy,
-  Check,
   Terminal,
   Database,
   Globe,
   Rocket,
-  ChevronRight,
   ExternalLink,
   FileCode,
   Server,
   Package,
 } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-
-interface LaunchGuideProps {
-  projectName: string;
-  isFullStack: boolean;
-  entityCount: number;
-}
-
-interface ChecklistItem {
-  id: string;
-  label: string;
-  description: string;
-  required: boolean;
-  link?: string;
-}
-
-const PREREQUISITES: ChecklistItem[] = [
-  {
-    id: "nodejs",
-    label: "Node.js 18+",
-    description: "JavaScript runtime for running the server",
-    required: true,
-    link: "https://nodejs.org/",
-  },
-  {
-    id: "postgres",
-    label: "PostgreSQL 14+",
-    description: "Database for storing your application data",
-    required: true,
-    link: "https://www.postgresql.org/download/",
-  },
-  {
-    id: "npm",
-    label: "npm or yarn",
-    description: "Package manager (comes with Node.js)",
-    required: true,
-  },
-];
-
-const FRONTEND_PREREQUISITES: ChecklistItem[] = [
-  {
-    id: "nodejs",
-    label: "Node.js 18+",
-    description: "JavaScript runtime for the development server",
-    required: true,
-    link: "https://nodejs.org/",
-  },
-  {
-    id: "browser",
-    label: "Modern Browser",
-    description: "Chrome, Firefox, Safari, or Edge",
-    required: true,
-  },
-];
-
-interface CommandBlockProps {
-  command: string;
-  description?: string;
-}
-
-function CommandBlock({ command, description }: CommandBlockProps) {
-  const [copied, setCopied] = useState(false);
-  const { toast } = useToast();
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(command);
-    setCopied(true);
-    toast({ title: "Copied!", description: "Command copied to clipboard" });
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  return (
-    <div className="group relative">
-      {description && (
-        <p className="text-sm text-muted-foreground mb-1">{description}</p>
-      )}
-      <div className="flex items-center gap-2 bg-muted/50 rounded-md p-3 font-mono text-sm">
-        <Terminal className="h-4 w-4 text-muted-foreground shrink-0" />
-        <code className="flex-1 overflow-x-auto">{command}</code>
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={handleCopy}
-          data-testid={`button-copy-${command.split(" ")[0]}`}
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-green-500" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
-          )}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ChecklistItemRow({ item, checked, onToggle }: { 
-  item: ChecklistItem; 
-  checked: boolean; 
-  onToggle: () => void;
-}) {
-  return (
-    <div 
-      className="flex items-start gap-3 p-3 rounded-md hover-elevate cursor-pointer"
-      onClick={onToggle}
-      data-testid={`checklist-item-${item.id}`}
-    >
-      <button className="mt-0.5 shrink-0" aria-label={`Toggle ${item.label}`}>
-        {checked ? (
-          <CheckCircle2 className="h-5 w-5 text-green-500" />
-        ) : (
-          <Circle className="h-5 w-5 text-muted-foreground" />
-        )}
-      </button>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className={checked ? "line-through text-muted-foreground" : "font-medium"}>
-            {item.label}
-          </span>
-          {item.required && !checked && (
-            <Badge variant="outline" className="text-xs">Required</Badge>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">{item.description}</p>
-      </div>
-      {item.link && (
-        <a
-          href={item.link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <ExternalLink className="h-4 w-4" />
-        </a>
-      )}
-    </div>
-  );
-}
+import { CommandBlock } from "@/components/launch/command-block";
+import { ChecklistItemRow } from "@/components/launch/checklist-item-row";
+import { PREREQUISITES, FRONTEND_PREREQUISITES } from "@/components/launch/types";
+import type { LaunchGuideProps } from "@/components/launch/types";
 
 export function LaunchGuide({ projectName, isFullStack, entityCount }: LaunchGuideProps) {
   const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());

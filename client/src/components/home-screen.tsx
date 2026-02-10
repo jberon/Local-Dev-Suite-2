@@ -1,15 +1,6 @@
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { 
-  Home, 
-  FolderOpen, 
-  BarChart3, 
-  Settings, 
-  Search, 
-  Plus, 
-  FileCode, 
-  BookOpen,
-  Globe,
   FlaskConical,
   ArrowRight,
   Box,
@@ -20,30 +11,16 @@ import {
   ChevronDown,
   Clock,
   MessageSquare,
-  Trash2,
-  ExternalLink,
-  GitBranch,
-  Bot,
+  FileCode,
+  Globe,
+  Settings,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,10 +29,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DocumentationPage } from "@/components/documentation-page";
 import { GitPublishingPanel } from "@/components/git-publishing-panel";
-import { ProjectsOverview } from "@/components/projects-overview";
 import { AgentControlCenter } from "@/components/agent-control-center";
 import { ProjectCompare } from "@/components/project-compare";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { MobileHomeScreen } from "@/components/home/mobile-home-screen";
+import { HomeSidebar } from "@/components/home/home-sidebar";
 import type { Project } from "@shared/schema";
 
 type ProjectListItem = Pick<Project, "id" | "name" | "updatedAt"> & { messageCount?: number } & Record<string, any>;
@@ -89,9 +67,9 @@ export function HomeScreen({
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<"app" | "design">("app");
   const [activeNav, setActiveNav] = useState("Home");
-  const [projectSearch, setProjectSearch] = useState("");
-  const [mobileShowAllProjects, setMobileShowAllProjects] = useState(false);
   const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
+
+  const isMobile = useIsMobile();
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
@@ -116,14 +94,12 @@ export function HomeScreen({
       navigate("/settings");
       return;
     }
+    if (label === "Agents") {
+      navigate("/agents");
+      return;
+    }
     setActiveNav(label);
   };
-
-  const filteredProjects = useMemo(() => {
-    if (!projectSearch.trim()) return projects;
-    const q = projectSearch.toLowerCase();
-    return projects.filter(p => p.name.toLowerCase().includes(q));
-  }, [projects, projectSearch]);
 
   const recentProjects = projects
     .filter(p => p.messages && p.messages.length > 0 || p.generatedCode || (p.generatedFiles && p.generatedFiles.length > 0))
@@ -139,359 +115,34 @@ export function HomeScreen({
     return `${days}d ago`;
   };
 
-  const isMobile = useIsMobile();
-
   const sidebarStyle = {
     "--sidebar-width": "220px",
     "--sidebar-width-icon": "3rem",
   } as React.CSSProperties;
 
   if (isMobile) {
-    if (compareProjects) {
-      return (
-        <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-compare-view">
-          <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
-            <Button variant="ghost" size="sm" onClick={() => setCompareProjects(null)} data-testid="button-back-from-compare">
-              <ArrowRight className="h-4 w-4 rotate-180 mr-1" />
-              Back
-            </Button>
-            <ThemeToggle />
-          </div>
-          <div className="flex-1 overflow-y-auto">
-            <ProjectCompare
-              projectIdA={compareProjects.idA}
-              projectIdB={compareProjects.idB}
-              onClose={() => setCompareProjects(null)}
-              allProjects={projects.map(p => ({ id: p.id, name: p.name }))}
-            />
-          </div>
-        </div>
-      );
-    }
-
-    if (mobileShowAllProjects) {
-      return (
-        <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-projects-overview">
-          <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
-            <Button variant="ghost" size="sm" onClick={() => setMobileShowAllProjects(false)} data-testid="button-back-from-projects">
-              <ArrowRight className="h-4 w-4 rotate-180 mr-1" />
-              Back
-            </Button>
-            <ThemeToggle />
-          </div>
-          <div className="flex-1 overflow-y-auto">
-            <AgentControlCenter
-              onSelectProject={onSelectProject}
-              onCreateProject={onCreateProject}
-              onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}
-            />
-          </div>
-        </div>
-      );
-    }
-
     return (
-      <div className="flex flex-col h-[100dvh] w-full bg-background" data-testid="mobile-home-screen">
-        <div className="flex items-center justify-between px-4 h-12 border-b border-border/40 bg-muted/30 shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-md bg-gradient-to-br from-primary/80 to-primary flex items-center justify-center" data-testid="img-logo-mobile">
-              <span className="text-white font-bold text-xs">L</span>
-            </div>
-            <span className="font-semibold text-sm text-foreground">LocalForge</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {testModeActive && (
-              <Badge 
-                variant="secondary" 
-                className={`${testModeConnected ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'} border text-[10px]`}
-                data-testid="badge-test-mode-mobile"
-              >
-                <FlaskConical className="w-2.5 h-2.5 mr-0.5" />
-                Test
-              </Badge>
-            )}
-            <ThemeToggle />
-            <Button variant="ghost" size="icon" onClick={() => navigate("/settings")} data-testid="button-mobile-settings">
-              <Settings className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto">
-          <div className="flex flex-col items-center px-4 pt-8 pb-6">
-            {isConnected && (
-              <div className="flex items-center gap-1.5 mb-4" data-testid="indicator-connection-status-mobile">
-                <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-xs text-muted-foreground">Connected</span>
-              </div>
-            )}
-
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground text-center mb-2" data-testid="text-greeting-mobile">
-              {projects.length === 0 ? "Welcome to LocalForge" : "What do you want to make?"}
-            </h1>
-            {projects.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center mb-4" data-testid="text-welcome-subtitle-mobile">
-                Describe your app idea below and we'll build it for you
-              </p>
-            )}
-            {projects.length > 0 && <div className="mb-4" />}
-
-            <div className="w-full space-y-3">
-              <Tabs value={mode} onValueChange={(v) => setMode(v as "app" | "design")} className="w-full">
-                <TabsList className="grid w-full grid-cols-2 h-10 p-1 bg-muted/50 rounded-xl">
-                  <TabsTrigger 
-                    value="app" 
-                    className="flex items-center gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all text-sm"
-                    data-testid="tab-app-mode-mobile"
-                  >
-                    <Box className="h-3.5 w-3.5" />
-                    <span className="font-medium">App</span>
-                  </TabsTrigger>
-                  <TabsTrigger 
-                    value="design" 
-                    className="flex items-center gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all text-sm"
-                    data-testid="tab-design-mode-mobile"
-                  >
-                    <Paintbrush className="h-3.5 w-3.5" />
-                    <span className="font-medium">Design</span>
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-
-              <div className="relative bg-background border rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all">
-                <textarea
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Describe your idea..."
-                  className="w-full min-h-[100px] max-h-[160px] p-4 pb-14 bg-transparent border-0 resize-none focus:outline-none text-sm placeholder:text-muted-foreground/60"
-                  disabled={isGenerating || !isConnected}
-                  data-testid="textarea-home-prompt"
-                />
-
-                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <Button variant="ghost" size="icon" data-testid="button-attach-mobile">
-                      <Paperclip className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  <Button
-                    onClick={handleSubmit}
-                    disabled={!prompt.trim() || isGenerating || !isConnected}
-                    size="icon"
-                    className="rounded-full"
-                    data-testid="button-start-generation"
-                  >
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {recentProjects.length > 0 && (
-            <div className="px-4 pb-6">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base font-semibold text-foreground" data-testid="text-recent-apps-mobile">Recent Apps</h2>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  className="gap-1 text-xs text-muted-foreground"
-                  onClick={() => setMobileShowAllProjects(true)}
-                  data-testid="button-view-all-mobile"
-                >
-                  View All
-                  <ArrowRight className="h-3 w-3" />
-                </Button>
-              </div>
-              <div className="space-y-2">
-                {recentProjects.map((project) => (
-                  <Card
-                    key={project.id}
-                    className="overflow-visible cursor-pointer active-elevate-2 transition-all"
-                    onClick={() => onSelectProject(project.id)}
-                    data-testid={`card-project-${project.id}`}
-                  >
-                    <div className="flex items-center gap-3 p-3">
-                      <div className="w-10 h-10 rounded-md bg-gradient-to-br from-muted/80 to-muted flex items-center justify-center shrink-0">
-                        <FileCode className="h-5 w-5 text-muted-foreground/40" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-sm font-medium text-foreground truncate" data-testid={`text-project-name-${project.id}`}>
-                          {project.name}
-                        </h3>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                          {(project.messageCount ?? 0) > 0 && (
-                            <span className="flex items-center gap-1">
-                              <MessageSquare className="h-3 w-3" />
-                              {project.messageCount}
-                            </span>
-                          )}
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {formatTimeAgo(project.updatedAt)}
-                          </span>
-                        </div>
-                      </div>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground/40 shrink-0" />
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {recentProjects.length === 0 && projects.length === 0 && (
-            <div className="px-4 pb-6 text-center" data-testid="text-no-projects-mobile">
-              <p className="text-sm text-muted-foreground">
-                No projects yet. Describe your idea above to get started.
-              </p>
-            </div>
-          )}
-
-          <div className="px-4 pb-8">
-            <Button
-              variant="outline"
-              className="w-full gap-2"
-              onClick={onCreateProject}
-              data-testid="button-new-project-mobile"
-            >
-              <Plus className="h-4 w-4" />
-              New Blank Project
-            </Button>
-          </div>
-        </div>
-      </div>
+      <MobileHomeScreen
+        projects={projects}
+        onCreateProject={onCreateProject}
+        onSelectProject={onSelectProject}
+        onGenerate={onGenerate}
+        isGenerating={isGenerating}
+        isConnected={isConnected}
+        testModeActive={testModeActive}
+        testModeConnected={testModeConnected}
+      />
     );
   }
 
   return (
     <SidebarProvider style={sidebarStyle} data-testid="home-screen">
       <div className="flex h-screen w-full">
-        <Sidebar data-testid="nav-sidebar">
-          <SidebarHeader className="p-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-md bg-gradient-to-br from-primary/80 to-primary flex items-center justify-center" data-testid="img-logo">
-                  <span className="text-white font-bold text-xs">L</span>
-                </div>
-              </div>
-              <Button variant="ghost" size="icon" data-testid="button-nav-search">
-                <Search className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="space-y-1 mt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full justify-start gap-2"
-                onClick={onCreateProject}
-                data-testid="button-create-app"
-              >
-                <Plus className="h-4 w-4" />
-                Create App
-              </Button>
-              <SidebarMenuButton
-                className="text-xs text-muted-foreground"
-                data-testid="button-import"
-              >
-                Import code or design
-              </SidebarMenuButton>
-            </div>
-          </SidebarHeader>
-
-          <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={activeNav === "Home"}
-                      onClick={() => handleNavClick("Home")}
-                      data-testid="nav-home"
-                    >
-                      <Home className="h-4 w-4" />
-                      <span>Home</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={activeNav === "Projects"}
-                      onClick={() => handleNavClick("Projects")}
-                      data-testid="nav-projects"
-                    >
-                      <FolderOpen className="h-4 w-4" />
-                      <span>Projects</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      onClick={() => navigate("/agents")}
-                      data-testid="nav-agents"
-                    >
-                      <Bot className="h-4 w-4" />
-                      <span>Agents</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={activeNav === "Analytics"}
-                      onClick={() => handleNavClick("Analytics")}
-                      data-testid="nav-analytics"
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                      <span>Analytics</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-
-            <SidebarGroup>
-              <SidebarGroupLabel>Configuration</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={activeNav === "Settings"}
-                      onClick={() => handleNavClick("Settings")}
-                      data-testid="nav-settings"
-                    >
-                      <Settings className="h-4 w-4" />
-                      <span>Settings</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={activeNav === "GitPublishing"}
-                      onClick={() => setActiveNav("GitPublishing")}
-                      data-testid="nav-git-publishing"
-                    >
-                      <GitBranch className="h-4 w-4" />
-                      <span>Git Publishing</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </SidebarContent>
-
-          <SidebarFooter className="border-t p-2">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={activeNav === "Documentation"}
-                  onClick={() => setActiveNav("Documentation")}
-                  data-testid="nav-learn"
-                >
-                  <BookOpen className="h-4 w-4" />
-                  <span>Documentation</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarFooter>
-        </Sidebar>
+        <HomeSidebar
+          activeNav={activeNav}
+          onNavClick={handleNavClick}
+          onCreateProject={onCreateProject}
+        />
 
         <main className="flex-1 overflow-y-auto">
           {compareProjects ? (

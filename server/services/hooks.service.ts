@@ -188,10 +188,10 @@ class HooksService extends BaseService {
         return { success: true, message: "Health check passed" };
       }
       case "auto-fix": {
-        const { closedLoopAutoFixService } = await import("./closed-loop-autofix.service");
+        const { unifiedAutoFixService } = await import("./unified-autofix.service");
         const code = context?.code || "";
         if (code.length > 50) {
-          const fixResult = closedLoopAutoFixService.validateAndFix(code);
+          const fixResult = unifiedAutoFixService.validateAndFix(code);
           return {
             success: fixResult.wasFixed || fixResult.errorsFound === 0,
             message: fixResult.wasFixed

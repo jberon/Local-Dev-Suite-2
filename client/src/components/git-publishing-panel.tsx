@@ -2,109 +2,30 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import {
   ArrowLeft,
   GitBranch,
-  Plus,
   Loader2,
-  CheckCircle2,
   ExternalLink,
-  Lock,
-  Globe,
-  Upload,
   Eye,
   EyeOff,
-  AlertCircle,
-  RefreshCw,
 } from "lucide-react";
-import { SiGithub, SiGitlab, SiBitbucket } from "react-icons/si";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useToast } from "@/hooks/use-toast";
-
-type GitProvider = "github" | "gitlab" | "bitbucket";
-
-interface GitRepo {
-  id: string;
-  name: string;
-  fullName: string;
-  url: string;
-  private: boolean;
-  defaultBranch: string;
-}
-
-interface GitUser {
-  login: string;
-  name?: string;
-  avatarUrl?: string;
-}
-
-interface GitConnection {
-  provider: GitProvider;
-  token: string;
-  user: GitUser | null;
-  validated: boolean;
-}
+import {
+  type GitProvider,
+  type GitRepo,
+  type GitConnection,
+  PROVIDERS,
+  apiCall,
+} from "@/components/git-publishing/types";
+import { ProviderSelector } from "@/components/git-publishing/provider-selector";
+import { RepoSelector } from "@/components/git-publishing/repo-selector";
+import { PublishSection } from "@/components/git-publishing/publish-section";
 
 interface GitPublishingPanelProps {
   onBack: () => void;
   projects: Array<{ id: string; name: string }>;
-}
-
-const PROVIDERS: Array<{
-  id: GitProvider;
-  name: string;
-  icon: typeof SiGithub;
-  tokenUrl: string;
-  tokenHelp: string;
-}> = [
-  {
-    id: "github",
-    name: "GitHub",
-    icon: SiGithub,
-    tokenUrl: "https://github.com/settings/tokens/new",
-    tokenHelp: "Create a Personal Access Token with 'repo' scope",
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    icon: SiGitlab,
-    tokenUrl: "https://gitlab.com/-/user_settings/personal_access_tokens",
-    tokenHelp: "Create a Personal Access Token with 'api' scope",
-  },
-  {
-    id: "bitbucket",
-    name: "Bitbucket",
-    icon: SiBitbucket,
-    tokenUrl: "https://bitbucket.org/account/settings/app-passwords/",
-    tokenHelp: "Create an App Password with 'Repositories: Write' permission",
-  },
-];
-
-function apiCall(endpoint: string, body: Record<string, unknown>) {
-  return fetch(`/api/git${endpoint}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
 }
 
 export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps) {
@@ -117,15 +38,6 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
   const [repos, setRepos] = useState<GitRepo[]>([]);
   const [loadingRepos, setLoadingRepos] = useState(false);
   const [selectedRepo, setSelectedRepo] = useState<GitRepo | null>(null);
-  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
-  const [pushing, setPushing] = useState(false);
-  const [commitMessage, setCommitMessage] = useState("");
-  const [autoPublish, setAutoPublish] = useState(false);
-  const [createRepoOpen, setCreateRepoOpen] = useState(false);
-  const [newRepoName, setNewRepoName] = useState("");
-  const [newRepoPrivate, setNewRepoPrivate] = useState(true);
-  const [creatingRepo, setCreatingRepo] = useState(false);
-  const [lastPushResult, setLastPushResult] = useState<{ success: boolean; commitUrl?: string; error?: string } | null>(null);
 
   const activeConnection = connections.find((c) => c.provider === selectedProvider);
 
@@ -193,90 +105,10 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
     setLoadingRepos(false);
   }
 
-  async function createNewRepo() {
-    if (!activeConnection || !newRepoName.trim()) return;
-    setCreatingRepo(true);
-    try {
-      const res = await apiCall("/create-repo", {
-        provider: activeConnection.provider,
-        token: activeConnection.token,
-        name: newRepoName.trim(),
-        isPrivate: newRepoPrivate,
-      });
-      const data = await res.json();
-      if (data.repo) {
-        setRepos((prev) => [data.repo, ...prev]);
-        setSelectedRepo(data.repo);
-        setCreateRepoOpen(false);
-        setNewRepoName("");
-        toast({
-          title: "Repository Created",
-          description: `${data.repo.fullName} has been created successfully.`,
-        });
-      } else {
-        toast({
-          title: "Creation Failed",
-          description: data.error || "Could not create repository.",
-          variant: "destructive",
-        });
-      }
-    } catch {
-      toast({
-        title: "Error",
-        description: "Failed to create repository. Please try again.",
-        variant: "destructive",
-      });
-    }
-    setCreatingRepo(false);
-  }
-
-  async function pushToRepo() {
-    if (!activeConnection || !selectedRepo || !selectedProjectId) return;
-    setPushing(true);
-    setLastPushResult(null);
-    try {
-      const parts = selectedRepo.fullName.split("/");
-      const owner = parts.slice(0, -1).join("/");
-      const repo = parts[parts.length - 1];
-      const res = await apiCall("/push", {
-        provider: activeConnection.provider,
-        token: activeConnection.token,
-        owner,
-        repo,
-        projectId: selectedProjectId,
-        commitMessage: commitMessage || undefined,
-        branch: selectedRepo.defaultBranch,
-      });
-      const data = await res.json();
-      setLastPushResult(data);
-      if (data.success) {
-        toast({
-          title: "Published",
-          description: `Code pushed to ${selectedRepo.fullName} successfully.`,
-        });
-      } else {
-        toast({
-          title: "Push Failed",
-          description: data.error || "Failed to push code to repository.",
-          variant: "destructive",
-        });
-      }
-    } catch {
-      setLastPushResult({ success: false, error: "Network error" });
-      toast({
-        title: "Error",
-        description: "Could not push code. Please try again.",
-        variant: "destructive",
-      });
-    }
-    setPushing(false);
-  }
-
   function disconnectProvider() {
     setConnections((prev) => prev.filter((c) => c.provider !== selectedProvider));
     setRepos([]);
     setSelectedRepo(null);
-    setLastPushResult(null);
     toast({ title: "Disconnected", description: `${PROVIDERS.find((p) => p.id === selectedProvider)?.name} has been disconnected.` });
   }
 
@@ -298,41 +130,11 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
       </div>
 
       <div className="space-y-6">
-        <Card className="overflow-visible">
-          <div className="p-5 space-y-4">
-            <div>
-              <h2 className="text-sm font-medium text-foreground mb-3" data-testid="text-provider-label">Select Provider</h2>
-              <div className="grid grid-cols-3 gap-3">
-                {PROVIDERS.map((prov) => {
-                  const ProvIcon = prov.icon;
-                  const isActive = selectedProvider === prov.id;
-                  const isConnected = connections.some((c) => c.provider === prov.id && c.validated);
-                  return (
-                    <button
-                      key={prov.id}
-                      onClick={() => setSelectedProvider(prov.id)}
-                      className={`relative p-4 rounded-md border text-center transition-colors hover-elevate ${
-                        isActive
-                          ? "border-primary bg-primary/5"
-                          : "border-border"
-                      }`}
-                      data-testid={`button-provider-${prov.id}`}
-                      aria-label={`Select ${prov.name} as git provider`}
-                    >
-                      <ProvIcon className="h-6 w-6 mx-auto mb-2 text-foreground" />
-                      <p className="text-sm font-medium text-foreground">{prov.name}</p>
-                      {isConnected && (
-                        <Badge variant="secondary" className="absolute -top-2 -right-2 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 border">
-                          <CheckCircle2 className="h-3 w-3" />
-                        </Badge>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </Card>
+        <ProviderSelector
+          selectedProvider={selectedProvider}
+          onSelectProvider={setSelectedProvider}
+          connections={connections}
+        />
 
         {!activeConnection?.validated ? (
           <Card className="overflow-visible">
@@ -432,239 +234,23 @@ export function GitPublishingPanel({ onBack, projects }: GitPublishingPanelProps
               </div>
             </Card>
 
-            <Card className="overflow-visible">
-              <div className="p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h2 className="text-sm font-medium text-foreground" data-testid="text-select-repo-label">
-                    Select Repository
-                  </h2>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={loadRepos}
-                      disabled={loadingRepos}
-                      data-testid="button-refresh-repos"
-                    >
-                      <RefreshCw className={`h-4 w-4 ${loadingRepos ? "animate-spin" : ""}`} />
-                    </Button>
-                    <Dialog open={createRepoOpen} onOpenChange={setCreateRepoOpen}>
-                      <DialogTrigger asChild>
-                        <Button variant="outline" size="sm" className="gap-1" data-testid="button-create-repo">
-                          <Plus className="h-3 w-3" />
-                          New Repo
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>Create New Repository</DialogTitle>
-                          <DialogDescription>
-                            Create a new repository on {currentProviderInfo.name}
-                          </DialogDescription>
-                        </DialogHeader>
-                        <div className="space-y-4 py-2">
-                          <div className="space-y-2">
-                            <Label>Repository Name</Label>
-                            <Input
-                              value={newRepoName}
-                              onChange={(e) => setNewRepoName(e.target.value)}
-                              placeholder="my-awesome-app"
-                              data-testid="input-new-repo-name"
-                            />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="space-y-1">
-                              <Label>Visibility</Label>
-                              <p className="text-xs text-muted-foreground">
-                                {newRepoPrivate ? "Only you can see this repository" : "Anyone can see this repository"}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-muted-foreground">{newRepoPrivate ? "Private" : "Public"}</span>
-                              <Switch
-                                checked={newRepoPrivate}
-                                onCheckedChange={setNewRepoPrivate}
-                                data-testid="switch-repo-visibility"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                        <DialogFooter>
-                          <Button
-                            onClick={createNewRepo}
-                            disabled={!newRepoName.trim() || creatingRepo}
-                            data-testid="button-confirm-create-repo"
-                          >
-                            {creatingRepo ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                Creating...
-                              </>
-                            ) : (
-                              "Create Repository"
-                            )}
-                          </Button>
-                        </DialogFooter>
-                      </DialogContent>
-                    </Dialog>
-                  </div>
-                </div>
-
-                {loadingRepos ? (
-                  <div className="flex items-center justify-center py-6 text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin mr-2" />
-                    Loading repositories...
-                  </div>
-                ) : repos.length > 0 ? (
-                  <div className="space-y-2 max-h-[300px] overflow-y-auto">
-                    {repos.map((repo) => (
-                      <button
-                        key={repo.id}
-                        onClick={() => setSelectedRepo(repo)}
-                        className={`w-full text-left p-3 rounded-md border transition-colors hover-elevate ${
-                          selectedRepo?.id === repo.id
-                            ? "border-primary bg-primary/5"
-                            : "border-border"
-                        }`}
-                        data-testid={`button-repo-${repo.name}`}
-                        aria-label={`Select repository ${repo.fullName}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <GitBranch className="h-4 w-4 text-muted-foreground shrink-0" />
-                            <span className="text-sm font-medium text-foreground truncate">
-                              {repo.fullName}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            {repo.private ? (
-                              <Lock className="h-3 w-3 text-muted-foreground" />
-                            ) : (
-                              <Globe className="h-3 w-3 text-muted-foreground" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-muted-foreground text-sm">
-                    No repositories found. Create one to get started.
-                  </div>
-                )}
-              </div>
-            </Card>
+            <RepoSelector
+              activeConnection={activeConnection}
+              currentProviderInfo={currentProviderInfo}
+              repos={repos}
+              setRepos={setRepos}
+              selectedRepo={selectedRepo}
+              setSelectedRepo={setSelectedRepo}
+              loadingRepos={loadingRepos}
+              onRefreshRepos={loadRepos}
+            />
 
             {selectedRepo && (
-              <Card className="overflow-visible">
-                <div className="p-5 space-y-4">
-                  <h2 className="text-sm font-medium text-foreground" data-testid="text-publish-label">
-                    Publish to {selectedRepo.fullName}
-                  </h2>
-
-                  <div className="space-y-3">
-                    <div className="space-y-2">
-                      <Label>Project</Label>
-                      <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-                        <SelectTrigger data-testid="select-project">
-                          <SelectValue placeholder="Select a project to publish" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {projects.map((p) => (
-                            <SelectItem key={p.id} value={p.id} data-testid={`select-project-${p.id}`}>
-                              {p.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label>Commit Message (optional)</Label>
-                      <Input
-                        value={commitMessage}
-                        onChange={(e) => setCommitMessage(e.target.value)}
-                        placeholder={`Update from LocalForge - ${new Date().toISOString().split("T")[0]}`}
-                        data-testid="input-commit-message"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 p-3 rounded-md bg-muted/30">
-                      <div className="space-y-0.5">
-                        <p className="text-sm font-medium text-foreground">Auto-publish</p>
-                        <p className="text-xs text-muted-foreground">
-                          Automatically push after every successful generation
-                        </p>
-                      </div>
-                      <Switch
-                        checked={autoPublish}
-                        onCheckedChange={setAutoPublish}
-                        data-testid="switch-auto-publish"
-                      />
-                    </div>
-
-                    <Button
-                      onClick={pushToRepo}
-                      disabled={!selectedProjectId || pushing}
-                      className="w-full gap-2"
-                      data-testid="button-push-to-repo"
-                    >
-                      {pushing ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Pushing...
-                        </>
-                      ) : (
-                        <>
-                          <Upload className="h-4 w-4" />
-                          Push to {selectedRepo.fullName}
-                        </>
-                      )}
-                    </Button>
-
-                    {lastPushResult && (
-                      <div
-                        className={`p-3 rounded-md flex items-start gap-2 ${
-                          lastPushResult.success
-                            ? "bg-emerald-500/10 border border-emerald-500/20"
-                            : "bg-destructive/10 border border-destructive/20"
-                        }`}
-                        data-testid="text-push-result"
-                      >
-                        {lastPushResult.success ? (
-                          <>
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 mt-0.5 shrink-0" />
-                            <div>
-                              <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
-                                Successfully published
-                              </p>
-                              {lastPushResult.commitUrl && (
-                                <a
-                                  href={lastPushResult.commitUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
-                                  data-testid="link-commit-url"
-                                >
-                                  View commit
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
-                            <p className="text-sm text-destructive">
-                              {lastPushResult.error || "Push failed"}
-                            </p>
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </Card>
+              <PublishSection
+                activeConnection={activeConnection}
+                selectedRepo={selectedRepo}
+                projects={projects}
+              />
             )}
           </>
         )}

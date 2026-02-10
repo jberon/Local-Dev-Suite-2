@@ -1,0 +1,334 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const mockStorage = {
+  getProjects: vi.fn(),
+  getProjectSummaries: vi.fn(),
+  getProject: vi.fn(),
+  createProject: vi.fn(),
+  updateProject: vi.fn(),
+  deleteProject: vi.fn(),
+};
+
+vi.mock("../../db", () => ({ db: null }));
+vi.mock("../../lib/logger", () => ({
+  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("../../lib/async-handler", () => ({ asyncHandler: (fn: any) => fn }));
+vi.mock("../../storage", () => ({ storage: mockStorage }));
+vi.mock("../../services/generation-tracker.service", () => ({
+  generationTracker: {
+    getAllStatuses: vi.fn().mockReturnValue({}),
+    getActiveCount: vi.fn().mockReturnValue(0),
+    getStatus: vi.fn().mockReturnValue({ status: "idle" }),
+  },
+}));
+vi.mock("../../services/quality-scorecard.service", () => ({
+  qualityScorecardService: {
+    evaluate: vi.fn(),
+  },
+}));
+vi.mock("../../lib/errors", () => ({
+  getErrorMessage: (e: any) => e?.message || String(e),
+}));
+vi.mock("archiver", () => ({
+  default: vi.fn(),
+}));
+
+import { generationTracker } from "../../services/generation-tracker.service";
+import { qualityScorecardService } from "../../services/quality-scorecard.service";
+
+function createMockReq(overrides: any = {}): any {
+  return { query: {}, params: {}, body: {}, ...overrides };
+}
+
+function createMockRes(): any {
+  const res: any = { statusCode: 200, _json: null, _headers: {} as Record<string, string>, headersSent: false };
+  res.status = vi.fn((code: number) => { res.statusCode = code; return res; });
+  res.json = vi.fn((data: any) => { res._json = data; return res; });
+  res.setHeader = vi.fn((k: string, v: string) => { res._headers[k] = v; return res; });
+  return res;
+}
+
+let router: any;
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  const mod = await import("../projects");
+  router = mod.default;
+});
+
+function getHandler(method: string, path: string) {
+  const layer = router.stack.find(
+    (l: any) => l.route?.path === path && l.route?.methods[method]
+  );
+  if (!layer) throw new Error(`No route found: ${method} ${path}`);
+  const handlers = layer.route.stack.map((s: any) => s.handle);
+  return handlers[handlers.length - 1];
+}
+
+describe("GET /projects", () => {
+  it("returns project summaries by default", async () => {
+    const summaries = [{ id: "1", name: "Test" }];
+    mockStorage.getProjectSummaries.mockResolvedValue(summaries);
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/")(req, res);
+    expect(mockStorage.getProjectSummaries).toHaveBeenCalled();
+    expect(res._json).toEqual(summaries);
+  });
+
+  it("returns full projects when full=true", async () => {
+    const projects = [{ id: "1", name: "Test", messages: [] }];
+    mockStorage.getProjects.mockResolvedValue(projects);
+    const req = createMockReq({ query: { full: "true" } });
+    const res = createMockRes();
+    await getHandler("get", "/")(req, res);
+    expect(mockStorage.getProjects).toHaveBeenCalled();
+    expect(res._json).toEqual(projects);
+  });
+
+  it("returns 500 on error", async () => {
+    mockStorage.getProjectSummaries.mockRejectedValue(new Error("db error"));
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/")(req, res);
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res._json.error).toBe("db error");
+  });
+});
+
+describe("GET /projects/status/generations", () => {
+  it("returns generation statuses", async () => {
+    const req = createMockReq();
+    const res = createMockRes();
+    await getHandler("get", "/status/generations")(req, res);
+    expect(res._json.activeCount).toBe(0);
+    expect(res._json.statuses).toEqual({});
+  });
+});
+
+describe("GET /projects/:id/generation-status", () => {
+  it("returns generation status for a project", async () => {
+    const req = createMockReq({ params: { id: "proj-1" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/generation-status")(req, res);
+    expect(generationTracker.getStatus).toHaveBeenCalledWith("proj-1");
+    expect(res._json).toEqual({ status: "idle" });
+  });
+});
+
+describe("GET /projects/:id", () => {
+  it("returns project when found", async () => {
+    const project = { id: "1", name: "Test" };
+    mockStorage.getProject.mockResolvedValue(project);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id")(req, res);
+    expect(res._json).toEqual(project);
+  });
+
+  it("returns 404 when not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res._json.error).toBe("Project not found");
+  });
+});
+
+describe("POST /projects", () => {
+  it("creates a project with valid data", async () => {
+    const created = { id: "new-1", name: "My App", messages: [] };
+    mockStorage.createProject.mockResolvedValue(created);
+    const req = createMockReq({ body: { name: "My App" } });
+    const res = createMockRes();
+    await getHandler("post", "/")(req, res);
+    expect(mockStorage.createProject).toHaveBeenCalled();
+    expect(res._json).toEqual(created);
+  });
+
+  it("returns 400 for invalid data", async () => {
+    const req = createMockReq({ body: { name: 123 } });
+    const res = createMockRes();
+    await getHandler("post", "/")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toBe("Invalid project data");
+  });
+});
+
+describe("DELETE /projects/:id", () => {
+  it("deletes a project", async () => {
+    mockStorage.deleteProject.mockResolvedValue(true);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("delete", "/:id")(req, res);
+    expect(res._json).toEqual({ success: true });
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.deleteProject.mockResolvedValue(false);
+    const req = createMockReq({ params: { id: "999" } });
+    const res = createMockRes();
+    await getHandler("delete", "/:id")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe("PUT /projects/:id", () => {
+  it("updates a project", async () => {
+    const existing = { id: "1", name: "Old" };
+    const updated = { id: "1", name: "New" };
+    mockStorage.getProject.mockResolvedValue(existing);
+    mockStorage.updateProject.mockResolvedValue(updated);
+    const req = createMockReq({ params: { id: "1" }, body: { name: "New" } });
+    const res = createMockRes();
+    await getHandler("put", "/:id")(req, res);
+    expect(res._json).toEqual(updated);
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" }, body: { name: "New" } });
+    const res = createMockRes();
+    await getHandler("put", "/:id")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it("returns 400 for invalid data", async () => {
+    const req = createMockReq({ params: { id: "1" }, body: { name: "" } });
+    const res = createMockRes();
+    await getHandler("put", "/:id")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("PATCH /projects/:id/name", () => {
+  it("updates project name", async () => {
+    const updated = { id: "1", name: "Renamed" };
+    mockStorage.updateProject.mockResolvedValue(updated);
+    const req = createMockReq({ params: { id: "1" }, body: { name: "Renamed" } });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/name")(req, res);
+    expect(res._json).toEqual(updated);
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.updateProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" }, body: { name: "Renamed" } });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/name")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it("returns 400 for empty name", async () => {
+    const req = createMockReq({ params: { id: "1" }, body: { name: "" } });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/name")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("PATCH /projects/:id/code", () => {
+  it("updates generated code", async () => {
+    const updated = { id: "1", generatedCode: "code" };
+    mockStorage.updateProject.mockResolvedValue(updated);
+    const req = createMockReq({ params: { id: "1" }, body: { generatedCode: "code" } });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/code")(req, res);
+    expect(res._json).toEqual(updated);
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.updateProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "1" }, body: { generatedCode: "code" } });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/code")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it("returns 400 for missing generatedCode", async () => {
+    const req = createMockReq({ params: { id: "1" }, body: {} });
+    const res = createMockRes();
+    await getHandler("patch", "/:id/code")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe("POST /projects/:id/duplicate", () => {
+  it("duplicates a project", async () => {
+    const original = { id: "1", name: "App", description: "desc", generatedCode: "code", generatedFiles: [], dataModel: null };
+    const newProj = { id: "2", name: "App (copy)" };
+    const updated = { id: "2", name: "App (copy)", generatedCode: "code" };
+    mockStorage.getProject.mockResolvedValueOnce(original).mockResolvedValueOnce(updated);
+    mockStorage.createProject.mockResolvedValue(newProj);
+    mockStorage.updateProject.mockResolvedValue(updated);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/duplicate")(req, res);
+    expect(mockStorage.createProject).toHaveBeenCalledWith({
+      name: "App (copy)",
+      messages: [],
+      description: "desc",
+    });
+    expect(res._json).toEqual(updated);
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/duplicate")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe("GET /projects/:id/quality-score", () => {
+  it("returns quality score for project with code", async () => {
+    const project = { id: "1", generatedCode: "function App() {}", lastPrompt: "make app" };
+    mockStorage.getProject.mockResolvedValue(project);
+    const score = { overallGrade: "A", compileCheck: { passed: true } };
+    (qualityScorecardService.evaluate as any).mockResolvedValue(score);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/quality-score")(req, res);
+    expect(res._json).toEqual(score);
+  });
+
+  it("returns F grade for project without code", async () => {
+    const project = { id: "1", generatedCode: "", lastPrompt: "" };
+    mockStorage.getProject.mockResolvedValue(project);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/quality-score")(req, res);
+    expect(res._json.overallGrade).toBe("F");
+  });
+
+  it("returns 404 when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/quality-score")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe("GET /projects/:id/download", () => {
+  it("returns 404 when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "999" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/download")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it("returns 400 when no files to download", async () => {
+    const project = { id: "1", name: "App", generatedFiles: [] };
+    mockStorage.getProject.mockResolvedValue(project);
+    const req = createMockReq({ params: { id: "1" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/download")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toBe("No files to download");
+  });
+});

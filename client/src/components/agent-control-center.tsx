@@ -1,10 +1,4 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-
-declare global {
-  interface Window {
-    webkitAudioContext?: typeof AudioContext;
-  }
-}
+import { useState, useMemo, useCallback, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Activity,
@@ -47,11 +41,12 @@ import { BatchLaunchWizard } from "./agents/batch-launch-wizard";
 import { CompareView } from "./agents/compare-view";
 import { RefactorDialog } from "./agents/refactor-dialog";
 import { OnboardingBanner, shouldShowOnboardingBanner } from "./agents/onboarding-banner";
+import { SkeletonPulse, formatTimeAgo, formatDuration, formatModelName } from "./agents/control-center-utils";
+import type { TabView } from "./agents/control-center-utils";
+import { useAgentSSE } from "./agents/use-agent-sse";
+import { useAgentMutations } from "./agents/use-agent-mutations";
+import { useAgentAudio } from "./agents/use-agent-audio";
 import type { AgentJob, AgentEvent, ResourceInfo, QueueStats, GenerationStatus, ProjectSummary, PoolStats } from "@shared/agent-types";
-
-function SkeletonPulse({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse bg-muted rounded ${className}`} />;
-}
 
 export const friendlyStatus = (status: string): string => {
   const map: Record<string, string> = {
@@ -65,40 +60,11 @@ export const friendlyStatus = (status: string): string => {
   return map[status] || status;
 };
 
-type TabView = "agents" | "projects" | "activity" | "metrics";
-
 interface AgentControlCenterProps {
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
   onCompareProjects?: (idA: string, idB: string) => void;
 }
-
-const formatTimeAgo = (timestamp: number) => {
-  const diff = Date.now() - timestamp;
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-};
-
-const formatDuration = (ms: number) => {
-  const seconds = Math.floor(ms / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${minutes}m ${secs}s`;
-};
-
-const formatModelName = (model: string | null) => {
-  if (!model) return "—";
-  const parts = model.split("/");
-  const name = parts[parts.length - 1];
-  if (name.length > 25) return name.slice(0, 22) + "...";
-  return name;
-};
 
 export function AgentControlCenter({
   onSelectProject,
@@ -122,182 +88,29 @@ export function AgentControlCenter({
   const [batchSelectedProjects, setBatchSelectedProjects] = useState<Set<string>>(new Set());
   const [batchPrompt, setBatchPrompt] = useState("");
   const [batchSearchFilter, setBatchSearchFilter] = useState("");
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const prevJobsRef = useRef<AgentJob[]>([]);
-  const [sseConnected, setSseConnected] = useState(false);
-  const [audioEnabled, setAudioEnabled] = useState(() => {
-    try { return localStorage.getItem("agent-audio-enabled") === "true"; } catch { return false; }
-  });
   const [dragOverJobId, setDragOverJobId] = useState<string | null>(null);
   const [refactorDialogOpen, setRefactorDialogOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboardingBanner());
   const dragSourceRef = useRef<string | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const { data: projects = [] } = useQuery<ProjectSummary[]>({ queryKey: ["/api/projects"], refetchInterval: 5000 });
   const { data: generationStatuses } = useQuery<{ activeCount: number; statuses: GenerationStatus[] }>({ queryKey: ["/api/projects/status/generations"], refetchInterval: 5000 });
-  // Note: /api/v1/agent-queue/* is the preferred versioned path; /api/agent-queue/* is deprecated
   const { data: resources, isLoading: resourcesLoading } = useQuery<ResourceInfo>({ queryKey: ["/api/agent-queue/resources"], staleTime: Infinity });
   const { data: queueStats, isLoading: statsLoading } = useQuery<QueueStats>({ queryKey: ["/api/agent-queue/stats"], staleTime: Infinity });
   const { data: jobs = [], isLoading: jobsLoading } = useQuery<AgentJob[]>({ queryKey: ["/api/agent-queue/jobs"], staleTime: Infinity });
   const { data: events = [] } = useQuery<AgentEvent[]>({ queryKey: ["/api/agent-queue/events"], staleTime: Infinity });
   const { data: poolStats } = useQuery<PoolStats>({ queryKey: ["/api/parallel/pool/stats"], refetchInterval: 3000 });
 
-  const getAudioContext = useCallback(() => {
-    if (!audioCtxRef.current) {
-      audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext!)();
-    }
-    if (audioCtxRef.current.state === "suspended") { audioCtxRef.current.resume(); }
-    return audioCtxRef.current;
-  }, []);
-
-  const playCompletionSound = useCallback(() => {
-    if (!audioEnabled) return;
-    try {
-      const ctx = getAudioContext();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.connect(gain); gain.connect(ctx.destination);
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.12);
-      osc.frequency.setValueAtTime(1046.50, ctx.currentTime + 0.24);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.5);
-    } catch {}
-  }, [audioEnabled, getAudioContext]);
-
-  const toggleAudio = useCallback(() => {
-    getAudioContext();
-    setAudioEnabled(prev => { const next = !prev; try { localStorage.setItem("agent-audio-enabled", String(next)); } catch {} return next; });
-  }, [getAudioContext]);
-
-  useEffect(() => {
-    let evtSource: EventSource | null = null;
-    let reconnectDelay = 1000;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-    let closed = false;
-    let disconnectedAt: number | null = null;
-
-    const handleMessage = (e: MessageEvent) => {
-      try {
-        const msg = JSON.parse(e.data);
-        switch (msg.type) {
-          case "job:update":
-            queryClient.setQueryData<AgentJob[]>(["/api/agent-queue/jobs"], (old) => {
-              if (!old) return [msg.data];
-              const idx = old.findIndex(j => j.id === msg.data.id);
-              if (idx >= 0) { const next = [...old]; next[idx] = msg.data; return next; }
-              return [msg.data, ...old];
-            }); break;
-          case "resource:update": queryClient.setQueryData(["/api/agent-queue/resources"], msg.data); break;
-          case "event:new":
-            queryClient.setQueryData<AgentEvent[]>(["/api/agent-queue/events"], (old) => {
-              if (!old) return [msg.data];
-              if (old.find(ev => ev.id === msg.data.id)) return old;
-              return [...old, msg.data];
-            }); break;
-          case "stats:update": queryClient.setQueryData(["/api/agent-queue/stats"], msg.data); break;
-          case "initial:state":
-            if (msg.data.jobs) queryClient.setQueryData(["/api/agent-queue/jobs"], msg.data.jobs);
-            if (msg.data.stats) queryClient.setQueryData(["/api/agent-queue/stats"], msg.data.stats);
-            if (msg.data.resources) queryClient.setQueryData(["/api/agent-queue/resources"], msg.data.resources);
-            if (msg.data.events) queryClient.setQueryData(["/api/agent-queue/events"], msg.data.events);
-            break;
-        }
-      } catch {}
-    };
-
-    const fetchStateSnapshot = async () => {
-      try {
-        const [jobsRes, statsRes, resourcesRes, eventsRes] = await Promise.all([
-          fetch("/api/agent-queue/jobs"),
-          fetch("/api/agent-queue/stats"),
-          fetch("/api/agent-queue/resources"),
-          fetch("/api/agent-queue/events?limit=50"),
-        ]);
-        if (jobsRes.ok) queryClient.setQueryData(["/api/agent-queue/jobs"], await jobsRes.json());
-        if (statsRes.ok) queryClient.setQueryData(["/api/agent-queue/stats"], await statsRes.json());
-        if (resourcesRes.ok) queryClient.setQueryData(["/api/agent-queue/resources"], await resourcesRes.json());
-        if (eventsRes.ok) queryClient.setQueryData(["/api/agent-queue/events"], await eventsRes.json());
-      } catch {}
-    };
-
-    const startPollingFallback = () => {
-      if (pollTimer) return;
-      pollTimer = setInterval(fetchStateSnapshot, 5000);
-    };
-
-    const stopPollingFallback = () => {
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-    };
-
-    const connect = () => {
-      if (closed) return;
-      evtSource = new EventSource("/api/agent-queue/stream");
-      evtSource.onopen = () => {
-        setSseConnected(true);
-        reconnectDelay = 1000;
-        stopPollingFallback();
-        if (disconnectedAt && Date.now() - disconnectedAt > 5000) {
-          fetchStateSnapshot();
-        }
-        disconnectedAt = null;
-      };
-      evtSource.onmessage = handleMessage;
-      evtSource.onerror = () => {
-        setSseConnected(false);
-        evtSource?.close();
-        evtSource = null;
-        if (!disconnectedAt) disconnectedAt = Date.now();
-        if (disconnectedAt && Date.now() - disconnectedAt > 10000) {
-          startPollingFallback();
-        }
-        if (!closed) {
-          reconnectTimer = setTimeout(connect, reconnectDelay);
-          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
-        }
-      };
-    };
-
-    connect();
-    return () => { closed = true; stopPollingFallback(); if (reconnectTimer) clearTimeout(reconnectTimer); evtSource?.close(); };
-  }, []);
-
-  useEffect(() => { if ("Notification" in window && Notification.permission === "granted") setNotificationsEnabled(true); }, []);
-
-  const toggleNotifications = useCallback(async () => {
-    if (!("Notification" in window)) return;
-    if (Notification.permission === "granted") { setNotificationsEnabled(prev => !prev); }
-    else if (Notification.permission !== "denied") { const result = await Notification.requestPermission(); if (result === "granted") setNotificationsEnabled(true); }
-  }, []);
-
-  useEffect(() => {
-    if (prevJobsRef.current.length === 0) { prevJobsRef.current = jobs; return; }
-    for (const job of jobs) {
-      const prev = prevJobsRef.current.find(j => j.id === job.id);
-      if (prev && prev.status === "running" && job.status === "completed") {
-        playCompletionSound();
-        if (notificationsEnabled) { try { new Notification("Agent Completed", { body: `"${job.projectName}" finished building`, icon: "/favicon.ico" }); } catch {} }
-      }
-    }
-    prevJobsRef.current = jobs;
-  }, [jobs, notificationsEnabled, playCompletionSound]);
+  const { sseConnected } = useAgentSSE();
+  const { audioEnabled, notificationsEnabled, toggleAudio, toggleNotifications } = useAgentAudio(jobs);
+  const {
+    cancelMutation, pauseMutation, resumeMutation, retryMutation,
+    duplicateMutation, deleteMutation, clearCompletedMutation, reorderMutation,
+  } = useAgentMutations();
 
   const statusMap = useMemo(() => { const map = new Map<string, GenerationStatus>(); generationStatuses?.statuses.forEach(s => map.set(s.projectId, s)); return map; }, [generationStatuses]);
   const activeCount = generationStatuses?.activeCount ?? 0;
-
-  const cancelMutation = useMutation({ mutationFn: async (jobId: string) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/cancel`); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); queryClient.invalidateQueries({ queryKey: ["/api/projects/status/generations"] }); toast({ title: "Agent stopped" }); } });
-  const pauseMutation = useMutation({ mutationFn: async (jobId: string) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/pause`); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); toast({ title: "Agent paused" }); } });
-  const resumeMutation = useMutation({ mutationFn: async (jobId: string) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/resume`); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); toast({ title: "Agent resumed" }); } });
-  const retryMutation = useMutation({ mutationFn: async (jobId: string) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/retry`); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); toast({ title: "Retrying agent..." }); } });
-  const duplicateMutation = useMutation({ mutationFn: async (projectId: string) => { const res = await apiRequest("POST", `/api/projects/${projectId}/duplicate`); return res.json(); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/projects"] }); toast({ title: "Project duplicated" }); } });
-  const deleteMutation = useMutation({ mutationFn: async (projectId: string) => { await apiRequest("DELETE", `/api/projects/${projectId}`); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/projects"] }); toast({ title: "Project deleted" }); setDeleteConfirm(null); } });
-  const clearCompletedMutation = useMutation({ mutationFn: async () => { const res = await apiRequest("POST", "/api/agent-queue/clear-completed"); return res.json(); }, onSuccess: (data: { cleared: number }) => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); toast({ title: `Cleared ${data.cleared} completed jobs` }); } });
-  const reorderMutation = useMutation({ mutationFn: async ({ jobId, newPriority }: { jobId: string; newPriority: number }) => { await apiRequest("POST", `/api/agent-queue/jobs/${jobId}/reorder`, { newPriority }); }, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/agent-queue/jobs"] }); } });
 
   const dismissOnboarding = useCallback(() => {
     setShowOnboarding(false);
@@ -369,6 +182,13 @@ export function AgentControlCenter({
   const handleCompareToggle = useCallback((projectId: string) => {
     setCompareSelection(prev => { if (prev.includes(projectId)) return prev.filter(id => id !== projectId); if (prev.length >= 2) return [prev[1], projectId]; return [...prev, projectId]; });
   }, []);
+
+  const handleDeleteConfirm = useCallback(() => {
+    if (deleteConfirm) {
+      deleteMutation.mutate(deleteConfirm);
+      setDeleteConfirm(null);
+    }
+  }, [deleteConfirm, deleteMutation]);
 
   const activeJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "paused");
   const completedJobs = jobs.filter(j => j.status === "completed" || j.status === "failed" || j.status === "cancelled");
@@ -561,7 +381,7 @@ export function AgentControlCenter({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => deleteConfirm && deleteMutation.mutate(deleteConfirm)} data-testid="button-confirm-delete">Delete</AlertDialogAction>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={handleDeleteConfirm} data-testid="button-confirm-delete">Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

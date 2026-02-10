@@ -10,3 +10,7 @@ export type { SearchResult } from "./search-tab";
 export { LocalBuildDialog } from "./local-build-dialog";
 export { RegenerateDialog } from "./regenerate-dialog";
 export { PreviewContent } from "./preview-content";
+export { usePreviewDataUrl } from "./use-preview-data-url";
+export { useLocalBuild } from "./use-local-build";
+export { useFileOperations } from "./use-file-operations";
+export { useCodeEditor } from "./use-code-editor";

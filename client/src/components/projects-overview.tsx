@@ -1,38 +1,21 @@
 import { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   FolderOpen,
   Search,
   Plus,
-  FileCode,
-  Clock,
-  MessageSquare,
   Loader2,
-  Copy,
-  Trash2,
-  ExternalLink,
-  ArrowRight,
   Activity,
-  AlertCircle,
-  CheckCircle2,
   GitCompare,
   LayoutGrid,
   List,
   Filter,
   SortAsc,
-  MoreVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,30 +33,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
-
-interface GenerationStatus {
-  projectId: string;
-  status: "generating" | "idle" | "error" | "completed";
-  phase: string | null;
-  startedAt: number | null;
-  completedAt: number | null;
-  prompt: string | null;
-  error: string | null;
-}
-
-interface ProjectSummary {
-  id: string;
-  name: string;
-  description?: string;
-  createdAt: number;
-  updatedAt: number;
-  messageCount: number;
-  fileCount: number;
-  hasCode: boolean;
-}
+import type {
+  GenerationStatus,
+  ProjectSummary,
+  SortField,
+  SortOrder,
+  ViewMode,
+  FilterStatus,
+} from "./projects/types";
+import { ProjectCard } from "./projects/project-card";
+import { useProjectActions } from "./projects/use-project-actions";
 
 interface ProjectsOverviewProps {
   onSelectProject: (id: string) => void;
@@ -81,18 +51,13 @@ interface ProjectsOverviewProps {
   onCompareProjects?: (idA: string, idB: string) => void;
 }
 
-type SortField = "updatedAt" | "name" | "createdAt";
-type SortOrder = "asc" | "desc";
-type ViewMode = "grid" | "list";
-type FilterStatus = "all" | "generating" | "has-code" | "empty";
-
 export function ProjectsOverview({
   onSelectProject,
   onCreateProject,
   onCompareProjects,
 }: ProjectsOverviewProps) {
-  const { toast } = useToast();
   const isMobile = useIsMobile();
+  const { duplicateMutation, deleteMutation } = useProjectActions();
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [sortField, setSortField] = useState<SortField>("updatedAt");
@@ -121,34 +86,6 @@ export function ProjectsOverview({
   }, [generationStatuses]);
 
   const activeCount = generationStatuses?.activeCount ?? 0;
-
-  const duplicateMutation = useMutation({
-    mutationFn: async (projectId: string) => {
-      const res = await apiRequest("POST", `/api/projects/${projectId}/duplicate`);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({ title: "Project duplicated" });
-    },
-    onError: () => {
-      toast({ title: "Failed to duplicate", variant: "destructive" });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: async (projectId: string) => {
-      await apiRequest("DELETE", `/api/projects/${projectId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({ title: "Project deleted" });
-      setDeleteConfirm(null);
-    },
-    onError: () => {
-      toast({ title: "Failed to delete", variant: "destructive" });
-    },
-  });
 
   const filteredAndSorted = useMemo(() => {
     let result = [...projects];
@@ -205,37 +142,6 @@ export function ProjectsOverview({
     return `${days}d ago`;
   };
 
-  const getStatusBadge = (projectId: string) => {
-    const status = statusMap.get(projectId);
-    if (!status || status.status === "idle") return null;
-
-    switch (status.status) {
-      case "generating":
-        return (
-          <Badge variant="secondary" className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20 border gap-1" data-testid={`badge-generating-${projectId}`}>
-            <Loader2 className="h-3 w-3 animate-spin" />
-            {status.phase || "Generating"}
-          </Badge>
-        );
-      case "completed":
-        return (
-          <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 border gap-1" data-testid={`badge-completed-${projectId}`}>
-            <CheckCircle2 className="h-3 w-3" />
-            Done
-          </Badge>
-        );
-      case "error":
-        return (
-          <Badge variant="secondary" className="bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20 border gap-1" data-testid={`badge-error-${projectId}`}>
-            <AlertCircle className="h-3 w-3" />
-            Error
-          </Badge>
-        );
-      default:
-        return null;
-    }
-  };
-
   const handleCompareToggle = (projectId: string) => {
     setCompareSelection(prev => {
       if (prev.includes(projectId)) {
@@ -256,184 +162,12 @@ export function ProjectsOverview({
     }
   }, [compareSelection, onCompareProjects]);
 
-  const renderProjectCard = (project: ProjectSummary) => {
-    const status = statusMap.get(project.id);
-    const isGenerating = status?.status === "generating";
-    const isSelected = compareSelection.includes(project.id);
-
-    if (viewMode === "list") {
-      return (
-        <Card
-          key={project.id}
-          className={`overflow-visible hover-elevate transition-all ${isSelected ? "ring-2 ring-primary" : ""} ${compareMode ? "cursor-pointer" : ""}`}
-          onClick={() => compareMode ? handleCompareToggle(project.id) : onSelectProject(project.id)}
-          data-testid={`card-project-overview-${project.id}`}
-        >
-          <div className="flex items-center gap-3 p-3">
-            <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${isGenerating ? "bg-blue-500/10" : "bg-gradient-to-br from-muted/80 to-muted"}`}>
-              {isGenerating ? (
-                <Loader2 className="h-5 w-5 text-blue-500 animate-spin" />
-              ) : (
-                <FileCode className="h-5 w-5 text-muted-foreground/40" />
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-medium text-foreground truncate" data-testid={`text-project-name-overview-${project.id}`}>
-                  {project.name}
-                </h3>
-                {getStatusBadge(project.id)}
-                {project.hasCode && !isGenerating && (
-                  <Badge variant="secondary" className="text-[10px]">
-                    <FileCode className="h-2.5 w-2.5 mr-0.5" />
-                    Code
-                  </Badge>
-                )}
-              </div>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5 flex-wrap">
-                {project.messageCount > 0 && (
-                  <span className="flex items-center gap-1">
-                    <MessageSquare className="h-3 w-3" />
-                    {project.messageCount}
-                  </span>
-                )}
-                {project.fileCount > 0 && (
-                  <span className="flex items-center gap-1">
-                    <FileCode className="h-3 w-3" />
-                    {project.fileCount} files
-                  </span>
-                )}
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {formatTimeAgo(project.updatedAt)}
-                </span>
-              </div>
-            </div>
-            {!compareMode && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()} data-testid={`button-project-menu-${project.id}`}>
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onSelectProject(project.id); }} data-testid={`menu-open-${project.id}`}>
-                    <ExternalLink className="h-4 w-4 mr-2" />
-                    Open
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={(e) => { e.stopPropagation(); duplicateMutation.mutate(project.id); }}
-                    disabled={duplicateMutation.isPending}
-                    data-testid={`menu-duplicate-${project.id}`}
-                  >
-                    <Copy className="h-4 w-4 mr-2" />
-                    Duplicate
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-red-600 dark:text-red-400"
-                    onClick={(e) => { e.stopPropagation(); setDeleteConfirm(project.id); }}
-                    data-testid={`menu-delete-${project.id}`}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-        </Card>
-      );
+  const handleDeleteConfirm = () => {
+    if (deleteConfirm) {
+      deleteMutation.mutate(deleteConfirm, {
+        onSuccess: () => setDeleteConfirm(null),
+      });
     }
-
-    return (
-      <Card
-        key={project.id}
-        className={`overflow-visible hover-elevate transition-all cursor-pointer ${isSelected ? "ring-2 ring-primary" : ""}`}
-        onClick={() => compareMode ? handleCompareToggle(project.id) : onSelectProject(project.id)}
-        data-testid={`card-project-overview-${project.id}`}
-      >
-        <div className={`h-24 flex items-center justify-center rounded-t-md relative ${isGenerating ? "bg-blue-500/5" : "bg-gradient-to-br from-muted/80 to-muted"}`}>
-          {isGenerating ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <Loader2 className="h-8 w-8 text-blue-500 animate-spin" />
-              <span className="text-[10px] text-blue-500 font-medium">{status?.phase || "Generating..."}</span>
-            </div>
-          ) : (
-            <FileCode className="h-8 w-8 text-muted-foreground/30" />
-          )}
-          {!compareMode && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="absolute top-1 right-1 h-7 w-7"
-                  onClick={(e) => e.stopPropagation()}
-                  data-testid={`button-project-menu-${project.id}`}
-                >
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onSelectProject(project.id); }} data-testid={`menu-open-${project.id}`}>
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  Open
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={(e) => { e.stopPropagation(); duplicateMutation.mutate(project.id); }}
-                  disabled={duplicateMutation.isPending}
-                  data-testid={`menu-duplicate-${project.id}`}
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  Duplicate
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-red-600 dark:text-red-400"
-                  onClick={(e) => { e.stopPropagation(); setDeleteConfirm(project.id); }}
-                  data-testid={`menu-delete-${project.id}`}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {compareMode && isSelected && (
-            <div className="absolute top-2 left-2 w-6 h-6 rounded-full bg-primary flex items-center justify-center">
-              <CheckCircle2 className="h-4 w-4 text-primary-foreground" />
-            </div>
-          )}
-        </div>
-        <div className="p-3 space-y-1.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="text-sm font-medium text-foreground truncate flex-1" data-testid={`text-project-name-overview-${project.id}`}>
-              {project.name}
-            </h3>
-            {getStatusBadge(project.id)}
-          </div>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
-            {project.messageCount > 0 && (
-              <span className="flex items-center gap-1">
-                <MessageSquare className="h-3 w-3" />
-                {project.messageCount}
-              </span>
-            )}
-            {project.fileCount > 0 && (
-              <span className="flex items-center gap-1">
-                <FileCode className="h-3 w-3" />
-                {project.fileCount}
-              </span>
-            )}
-            <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              {formatTimeAgo(project.updatedAt)}
-            </span>
-          </div>
-        </div>
-      </Card>
-    );
   };
 
   if (isLoading) {
@@ -605,11 +339,39 @@ export function ProjectsOverview({
       {filteredAndSorted.length > 0 ? (
         viewMode === "grid" || isMobile ? (
           <div className={`grid gap-3 ${isMobile ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`} data-testid="grid-projects">
-            {filteredAndSorted.map(renderProjectCard)}
+            {filteredAndSorted.map(project => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                viewMode={viewMode}
+                statusMap={statusMap}
+                compareMode={compareMode}
+                compareSelection={compareSelection}
+                onSelectProject={onSelectProject}
+                onCompareToggle={handleCompareToggle}
+                onDeleteConfirm={setDeleteConfirm}
+                duplicateMutation={duplicateMutation}
+                formatTimeAgo={formatTimeAgo}
+              />
+            ))}
           </div>
         ) : (
           <div className="space-y-2" data-testid="list-projects">
-            {filteredAndSorted.map(renderProjectCard)}
+            {filteredAndSorted.map(project => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                viewMode={viewMode}
+                statusMap={statusMap}
+                compareMode={compareMode}
+                compareSelection={compareSelection}
+                onSelectProject={onSelectProject}
+                onCompareToggle={handleCompareToggle}
+                onDeleteConfirm={setDeleteConfirm}
+                duplicateMutation={duplicateMutation}
+                formatTimeAgo={formatTimeAgo}
+              />
+            ))}
           </div>
         )
       ) : (
@@ -647,7 +409,7 @@ export function ProjectsOverview({
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => deleteConfirm && deleteMutation.mutate(deleteConfirm)}
+              onClick={handleDeleteConfirm}
               className="bg-red-600 hover:bg-red-700"
               data-testid="button-confirm-delete"
             >

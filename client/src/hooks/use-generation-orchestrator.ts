@@ -4,6 +4,8 @@ import { trackEvent } from "@/lib/analytics";
 import { useToast } from "@/hooks/use-toast";
 import { useGeneration } from "@/contexts/generation-context";
 import { useHomePanels } from "@/contexts/home-panels-context";
+import { processOrchestratorStream, processProductionStream, processChatStream } from "@/hooks/use-sse-generation-handlers";
+import { usePlanActions } from "@/hooks/use-plan-actions";
 import type { Action } from "@/components/action-group-row";
 import type { MobileTab } from "@/components/mobile-tab-bar";
 import type { TaskItem } from "@/components/task-progress-panel";
@@ -158,6 +160,22 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
   } | null>(null);
   const [isDiscussionGenerating, setIsDiscussionGenerating] = useState(false);
 
+  const sseHandlerDeps = {
+    settings,
+    isMobile,
+    setOrchestratorPhase,
+    setOrchestratorThinking,
+    setOrchestratorTasks,
+    setGenerationPhase,
+    setStreamingCode,
+    setShowCelebration,
+    setCurrentActions,
+    setPanel,
+    setPreviewReady,
+    handleMobileTabChange,
+    toast,
+  };
+
   const startDreamTeamDiscussion = useCallback(async (topic: string, context: string) => {
     if (!dreamTeamSettings.enabled) return;
 
@@ -203,254 +221,14 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
 
   const handleOrchestratorGeneration = useCallback(
     async (projectId: string, content: string) => {
-      setOrchestratorPhase("planning");
-      setOrchestratorThinking(null);
-      setGenerationPhase("AI Dream Team analyzing...");
-
-      const response = await fetch(`/api/projects/${projectId}/dream-team`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, settings }),
-      });
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      let accumulatedCode = "";
-      let buffer = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const event of events) {
-          const lines = event.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.slice(6));
-
-                if (data.type === "phase") {
-                  setOrchestratorPhase(data.phase);
-                  setGenerationPhase(data.message);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: data.phase === "planning" ? "thinking" : "generate",
-                    label: data.message,
-                    status: "running"
-                  }));
-                } else if (data.type === "thinking") {
-                  setOrchestratorThinking({ model: data.model, content: data.content });
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "thinking",
-                    label: data.content?.slice(0, 50) + (data.content?.length > 50 ? "..." : ""),
-                    status: "completed"
-                  }));
-                } else if (data.type === "chunk") {
-                  accumulatedCode += data.content;
-                  const cleaned = accumulatedCode
-                    .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                    .replace(/```$/gm, "");
-                  setStreamingCode(cleaned);
-                } else if (data.type === "validation") {
-                  if (!data.valid) {
-                    setGenerationPhase(`Fixing ${data.errors.length} issue(s)...`);
-                    setCurrentActions(prev => updateOrAddAction(prev, {
-                      type: "check",
-                      label: `Fixing ${data.errors.length} issue(s)`,
-                      status: "running"
-                    }));
-                  }
-                } else if (data.type === "fix_attempt") {
-                  setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}...`);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "refresh",
-                    label: `Fix attempt ${data.attempt}/${data.max}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "tasks_updated") {
-                  setOrchestratorTasks({
-                    tasks: data.tasks.map((t: any) => ({
-                      id: t.id,
-                      title: t.title,
-                      description: t.description,
-                      status: t.status,
-                    })),
-                    completedCount: data.completedCount,
-                    totalCount: data.totalCount,
-                  });
-                } else if (data.type === "search") {
-                  setGenerationPhase(`Web search: ${data.query}`);
-                  setOrchestratorThinking({ model: "web_search", content: `Searching: ${data.query}` });
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "search",
-                    label: `Searching: ${data.query}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "search_result") {
-                  setGenerationPhase(`Found ${data.results?.length || 0} results for: ${data.query}`);
-                } else if (data.type === "done") {
-                  setCurrentActions([]);
-                  await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  if (data.success) {
-                    setShowCelebration(true);
-                    setPanel('showQuickUndo', true);
-                    if (isMobile) {
-                      setPreviewReady(true);
-                      handleMobileTabChange("preview");
-                    }
-                    toast({
-                      title: "AI Dream Team Complete!",
-                      description: "Your app was built by the planning & building models working together.",
-                    });
-                  }
-                  return data.project;
-                } else if (data.type === "error") {
-                  throw new Error(data.message || data.error);
-                }
-              } catch (e: unknown) {
-                if (e instanceof SyntaxError) continue;
-                throw e;
-              }
-            }
-          }
-        }
-      }
+      return processOrchestratorStream(projectId, content, sseHandlerDeps);
     },
     [settings, toast, isMobile, setPreviewReady, handleMobileTabChange, setPanel, setGenerationPhase, setStreamingCode, setShowCelebration, setOrchestratorPhase, setOrchestratorThinking, setOrchestratorTasks]
   );
 
   const handleProductionGeneration = useCallback(
     async (projectId: string, content: string) => {
-      setOrchestratorPhase("planning");
-      setOrchestratorThinking(null);
-      setGenerationPhase("Production Mode: Designing architecture...");
-
-      const response = await fetch(`/api/projects/${projectId}/production`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, settings }),
-      });
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      let buffer = "";
-      let qualityScore = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split("\n\n");
-        buffer = events.pop() || "";
-
-        for (const event of events) {
-          const lines = event.split("\n");
-          for (const line of lines) {
-            if (line.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(line.slice(6));
-
-                if (data.type === "phase") {
-                  setOrchestratorPhase(data.phase);
-                  setGenerationPhase(data.message);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: data.phase === "planning" ? "thinking" : data.phase === "building" ? "code" : "generate",
-                    label: data.message,
-                    status: "running"
-                  }));
-                } else if (data.type === "thinking") {
-                  setOrchestratorThinking({ model: data.model, content: data.content });
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "thinking",
-                    label: data.content?.slice(0, 50) + (data.content?.length > 50 ? "..." : ""),
-                    status: "completed"
-                  }));
-                } else if (data.type === "file_start") {
-                  setGenerationPhase(`Generating ${data.file}...`);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "file_edit",
-                    label: `Creating ${data.file}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "file_complete") {
-                  setGenerationPhase(`Completed ${data.file} (${Math.round(data.size / 1024)}KB)`);
-                  setCurrentActions(prev => prev.map(a =>
-                    a.label?.includes(data.file) ? { ...a, status: "completed" as const } : a
-                  ));
-                } else if (data.type === "quality_score") {
-                  qualityScore = data.score;
-                  setGenerationPhase(`Quality Score: ${data.score}/100`);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "check",
-                    label: `Quality check: ${data.score}/100`,
-                    status: "completed"
-                  }));
-                } else if (data.type === "test_result") {
-                  setGenerationPhase(`Test ${data.passed ? '✓' : '✗'} ${data.file}`);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: data.passed ? "check" : "error",
-                    label: `Test: ${data.file}`,
-                    status: data.passed ? "completed" : "error"
-                  }));
-                } else if (data.type === "fix_attempt") {
-                  setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}: ${data.reason}`);
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "refresh",
-                    label: `Fix attempt ${data.attempt}/${data.max}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "file_chunk") {
-                  setGenerationPhase(`Writing ${data.file}... (${Math.round((data.progress || 0) * 100)}%)`);
-                } else if (data.type === "quality_issue") {
-                } else if (data.type === "search") {
-                  setGenerationPhase(`Web search: ${data.query}`);
-                  setOrchestratorThinking({ model: "web_search", content: `Searching: ${data.query}` });
-                  setCurrentActions(prev => updateOrAddAction(prev, {
-                    type: "search",
-                    label: `Searching: ${data.query}`,
-                    status: "running"
-                  }));
-                } else if (data.type === "done") {
-                  setCurrentActions([]);
-                  await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                  if (data.success) {
-                    setShowCelebration(true);
-                    setPanel('showQuickUndo', true);
-                    if (isMobile) {
-                      setPreviewReady(true);
-                      handleMobileTabChange("preview");
-                    }
-                    toast({
-                      title: "Production Build Complete!",
-                      description: `Quality Score: ${qualityScore}/100. ${data.files?.length || 0} files generated with tests.`,
-                    });
-                  }
-                  return data.project;
-                } else if (data.type === "error") {
-                  throw new Error(data.message || data.error);
-                }
-              } catch (e: unknown) {
-                if (e instanceof SyntaxError) continue;
-                throw e;
-              }
-            }
-          }
-        }
-      }
+      return processProductionStream(projectId, content, sseHandlerDeps);
     },
     [settings, toast, isMobile, setPreviewReady, handleMobileTabChange, setPanel, setGenerationPhase, setShowCelebration, setOrchestratorPhase, setOrchestratorThinking]
   );
@@ -588,86 +366,10 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
             throw new Error(errorData.error || `Server error: ${response.status}`);
           }
 
-          const reader = response.body?.getReader();
-          const decoder = new TextDecoder();
-
-          if (!reader) {
-            throw new Error("No response body");
-          }
-
-          let accumulatedCode = "";
-          let buffer = "";
-
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-
-            buffer += decoder.decode(value, { stream: true });
-
-            const events = buffer.split("\n\n");
-            buffer = events.pop() || "";
-
-            for (const event of events) {
-              const lines = event.split("\n");
-              for (const line of lines) {
-                if (line.startsWith("data: ")) {
-                  try {
-                    const data = JSON.parse(line.slice(6));
-
-                    if (data.type === "chunk") {
-                      if (!accumulatedCode) {
-                        setGenerationPhase("Writing code...");
-                      }
-                      accumulatedCode += data.content;
-                      const cleaned = accumulatedCode
-                        .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                        .replace(/```$/gm, "");
-                      setStreamingCode(cleaned);
-                    } else if (data.type === "done") {
-                      setGenerationPhase("Finalizing...");
-                      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      trackEvent("generation_completed", projectId || undefined, {
-                        type: "frontend",
-                        codeLength: accumulatedCode.length,
-                      });
-                    } else if (data.type === "web_search_permission") {
-                      setWebSearchPermissionPending({
-                        message: data.message,
-                        needsApiKey: data.needsApiKey,
-                        pendingContent: content,
-                      });
-                    } else if (data.type === "pipeline_step") {
-                      if (data.progress?.accumulatedCode) {
-                        const cleaned = data.progress.accumulatedCode
-                          .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-                          .replace(/```$/gm, "");
-                        setStreamingCode(cleaned);
-                        accumulatedCode = data.progress.accumulatedCode;
-                      }
-                      if (data.progress?.stepsCompleted) {
-                        setGenerationPhase(`Building step ${data.progress.stepsCompleted}...`);
-                      }
-                    } else if (data.type === "pipeline_step_start") {
-                      setGenerationPhase(`Building step ${data.stepNumber}/${data.totalSteps}: ${data.description?.substring(0, 50) || ''}...`);
-                    } else if (data.type === "status") {
-                      setGenerationPhase(data.message);
-                    } else if (data.type === "error") {
-                      toast({
-                        title: "Generation Failed",
-                        description: data.error || "Could not connect to LM Studio",
-                        variant: "destructive",
-                      });
-                      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      trackEvent("generation_failed", projectId || undefined, {
-                        error: data.error,
-                      });
-                    }
-                  } catch {
-                  }
-                }
-              }
-            }
-          }
+          await processChatStream(response, projectId!, content, {
+            ...sseHandlerDeps,
+            setWebSearchPermissionPending,
+          });
         }
       } catch (error: unknown) {
         const errorMessage = getErrorMessage(error) || "Failed to generate app";
@@ -691,246 +393,33 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     [activeProjectId, settings, toast, projects, isGenerating, handleProductionGeneration, handleOrchestratorGeneration, setActiveProjectId, setIsGenerating, setStreamingCode, setGenerationPhase, setLastError, setShowCelebration, setPanel, setOrchestratorTasks, setOrchestratorPhase, setOrchestratorThinking, isMobile, setPreviewReady, handleMobileTabChange]
   );
 
-  const handleCreatePlan = useCallback(async (prompt: string, dataModel?: DataModel) => {
-    let projectId = activeProjectId;
-    const projectName = generateProjectName(prompt);
-
-    if (!projectId) {
-      const response = await apiRequest("POST", "/api/projects", {
-        name: projectName,
-        messages: [],
-      });
-      const newProject = await response.json();
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      projectId = newProject.id;
-      setActiveProjectId(projectId);
-    }
-
-    setIsPlanning(true);
-    setStreamingPlan("");
-    setGenerationPhase("Creating plan...");
-
-    try {
-      const response = await fetch(`/api/projects/${projectId}/plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt,
-          plannerSettings: dualModelSettings.planner,
-        }),
-      });
-
-      if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Server error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const text = decoder.decode(value);
-        const lines = text.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "chunk") {
-                setStreamingPlan((prev: string) => prev + data.content);
-              } else if (data.type === "plan") {
-                await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                toast({
-                  title: "Plan Created",
-                  description: "Review the plan and approve it to start building.",
-                });
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              }
-            } catch (parseError) {
-            }
-          }
-        }
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Planning Error",
-        description: getErrorMessage(error) || "Failed to create plan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsPlanning(false);
-      setGenerationPhase(null);
-      setStreamingPlan("");
-    }
-  }, [activeProjectId, dualModelSettings.planner, toast, setActiveProjectId, setIsPlanning, setStreamingPlan, setGenerationPhase]);
-
-  const handleApprovePlan = useCallback(async () => {
-    if (!activeProjectId) return;
-
-    setIsApproving(true);
-    try {
-      await apiRequest("POST", `/api/projects/${activeProjectId}/plan/approve`);
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Plan Approved",
-        description: "Ready to start building!",
-      });
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getErrorMessage(error) || "Failed to approve plan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsApproving(false);
-    }
-  }, [activeProjectId, toast, setIsApproving]);
-
-  const handleRejectPlan = useCallback(async () => {
-    if (!activeProjectId) return;
-
-    try {
-      await apiRequest("DELETE", `/api/projects/${activeProjectId}/plan`);
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      setDetectedIntent(null);
-      toast({
-        title: "Plan Rejected",
-        description: "You can create a new plan with different requirements.",
-      });
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getErrorMessage(error) || "Failed to reject plan",
-        variant: "destructive",
-      });
-    }
-  }, [activeProjectId, toast, setDetectedIntent]);
-
-  const handleStartBuild = useCallback(async () => {
-    if (!activeProjectId) return;
-
-    setIsBuilding(true);
-    setStreamingCode("");
-    let accumulatedBuildCode = "";
-
-    try {
-      const response = await fetch(`/api/projects/${activeProjectId}/build`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          builderSettings: dualModelSettings.builder,
-        }),
-      });
-
-      if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Server error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const text = decoder.decode(value);
-        const lines = text.split("\n");
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.type === "chunk") {
-                accumulatedBuildCode += data.content;
-                setStreamingCode(accumulatedBuildCode);
-              } else if (data.type === "done") {
-                await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                setShowCelebration(true);
-                setPanel('showQuickUndo', true);
-                if (isMobile) {
-                  setPreviewReady(true);
-                  handleMobileTabChange("preview");
-                }
-                toast({
-                  title: "Build Complete!",
-                  description: "Your app has been generated successfully.",
-                });
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              }
-            } catch (parseError) {
-            }
-          }
-        }
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Build Error",
-        description: getErrorMessage(error) || "Failed to build app",
-        variant: "destructive",
-      });
-    } finally {
-      setIsBuilding(false);
-    }
-  }, [activeProjectId, dualModelSettings.builder, toast, setIsBuilding, setStreamingCode, setShowCelebration, setPanel, isMobile, setPreviewReady, handleMobileTabChange]);
-
-  const handleStartBuildingFromPlan = useCallback(async (selectedTasks: Array<{ id: string; title: string; description?: string; fileTarget?: string; type?: string; selected?: boolean }>, buildProjectId?: string) => {
-    if (selectedTasks.length === 0) return;
-
-    const targetProjectId = buildProjectId || activeProjectId;
-
-    setAgentMode("build");
-    setCurrentPlanTaskIndex(0);
-    setIsBuilding(true);
-    generationRequestRef.current = null;
-
-    try {
-      for (let i = 0; i < selectedTasks.length; i++) {
-        setCurrentPlanTaskIndex(i);
-        const task = selectedTasks[i];
-
-        generationRequestRef.current = null;
-
-        await handleSendMessage(
-          `Build task: ${task.title}${task.description ? `\n\nDetails: ${task.description}` : ""}${task.fileTarget ? `\n\nTarget file: ${task.fileTarget}` : ""}`,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          true,
-          targetProjectId || undefined
-        );
-      }
-
-      toast({
-        title: "Build Complete",
-        description: `Successfully completed ${selectedTasks.length} tasks from your plan.`,
-      });
-    } catch (error: unknown) {
-      toast({
-        title: "Build Error",
-        description: getErrorMessage(error) || "Failed to complete build",
-        variant: "destructive",
-      });
-    } finally {
-      setIsBuilding(false);
-      setCurrentPlanTaskIndex(-1);
-      setPlanTasks([]);
-    }
-  }, [handleSendMessage, toast, activeProjectId, setAgentMode, setCurrentPlanTaskIndex, setIsBuilding, setPlanTasks]);
+  const {
+    handleCreatePlan,
+    handleApprovePlan,
+    handleRejectPlan,
+    handleStartBuild,
+    handleStartBuildingFromPlan,
+  } = usePlanActions({
+    activeProjectId,
+    setActiveProjectId,
+    dualModelSettings,
+    isMobile,
+    setPreviewReady,
+    handleMobileTabChange,
+    setOrchestratorPhase,
+    setOrchestratorThinking,
+    setIsPlanning,
+    setIsBuilding,
+    setIsApproving,
+    setStreamingPlan,
+    setDetectedIntent,
+    setAgentMode,
+    setCurrentPlanTaskIndex,
+    setPlanTasks,
+    setCurrentActions,
+    generationRequestRef,
+    handleSendMessage,
+  });
 
   const handleDreamTeamResponse = useCallback(async (response: string) => {
     if (!activeDiscussion) return;

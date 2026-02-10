@@ -4,8 +4,8 @@ import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { llmSettingsSchema, detectModelRole } from "@shared/schema";
 import { z } from "zod";
 import { classifyAppType, getAppTemplate, getClassificationContext, validateGeneratedContent, type AppType, type AppTemplate } from "./app-classifier.service";
-import { BaseService } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
+import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
 
 export type QualityProfile = "prototype" | "demo" | "production";
 
@@ -225,21 +225,12 @@ Include:
 
 Output ONLY the markdown content:`;
 
-export class ProductionOrchestrator extends BaseService {
-  private settings: LLMSettings;
+export class ProductionOrchestrator extends BaseOrchestrator<ProductionEvent> {
   private state: ProductionState;
-  private onEvent: (event: ProductionEvent) => void;
-  private aborted = false;
 
   constructor(settings: LLMSettings, onEvent: (event: ProductionEvent) => void) {
-    super("ProductionOrchestrator");
-    this.settings = settings;
-    this.onEvent = onEvent;
+    super(settings, onEvent);
     this.state = this.createInitialState();
-  }
-
-  destroy(): void {
-    this.log("ProductionOrchestrator shutting down");
   }
 
   private createInitialState(): ProductionState {
@@ -250,40 +241,6 @@ export class ProductionOrchestrator extends BaseService {
       contentFixAttempts: 0,
       maxFixAttempts: 3,
       webSearchResults: "",
-    };
-  }
-
-  abort() {
-    this.aborted = true;
-  }
-
-  private getPlannerConfig() {
-    if (this.settings.useDualModels) {
-      return {
-        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-        model: this.settings.plannerModel || this.settings.model || "",
-        temperature: this.settings.plannerTemperature ?? LLM_DEFAULTS.temperature.planner,
-      };
-    }
-    return {
-      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-      model: this.settings.model || "",
-      temperature: LLM_DEFAULTS.temperature.planner,
-    };
-  }
-
-  private getBuilderConfig() {
-    if (this.settings.useDualModels) {
-      return {
-        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-        model: this.settings.builderModel || this.settings.model || "",
-        temperature: this.settings.builderTemperature ?? LLM_DEFAULTS.temperature.builder,
-      };
-    }
-    return {
-      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-      model: this.settings.model || "",
-      temperature: LLM_DEFAULTS.temperature.builder,
     };
   }
 
@@ -409,10 +366,6 @@ export class ProductionOrchestrator extends BaseService {
       this.emit({ type: "error", message: getErrorMessage(error) });
       return { success: false, files: this.state.files, summary: getErrorMessage(error), qualityScore: 0 };
     }
-  }
-
-  private emit(event: ProductionEvent) {
-    this.onEvent(event);
   }
 
   private async planningPhase(userRequest: string): Promise<ProductionPlan> {

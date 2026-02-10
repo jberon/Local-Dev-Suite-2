@@ -16,7 +16,7 @@ import { parallelGenerationService } from "./parallel-generation.service";
 import { liveSyntaxValidatorService } from "./live-syntax-validator.service";
 import { codeStyleEnforcerService } from "./code-style-enforcer.service";
 import { errorLearningService } from "./error-learning.service";
-import { contextBudgetService } from "./context-budget.service";
+import { contextBudgetService } from "./context-manager.service";
 import { unifiedAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./unified-autofix.service";
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";

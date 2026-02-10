@@ -1,14 +1,9 @@
-import { useState, useCallback, useEffect, useMemo, memo } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { PreviewPanel } from "@/components/preview-panel";
-import { GenerationWizard } from "@/components/generation-wizard";
 import { SuccessCelebration } from "@/components/success-celebration";
-import { PlanReviewPanel } from "@/components/plan-review-panel";
-import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
 import { CommandPalette } from "@/components/command-palette";
-import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
-import { type PlanTask } from "@/components/plan-mode-task-list";
+import { type AgentMode } from "@/components/plan-build-mode-toggle";
 import { HomeHeader } from "@/components/home-header";
 import { KeyboardShortcutsDialog, useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { HomePanelsProvider, useHomePanels } from "@/contexts/home-panels-context";
@@ -25,29 +20,18 @@ import { useLLMConnection } from "@/hooks/use-llm-connection";
 import { useProjectMutations } from "@/hooks/use-project-mutations";
 import { usePlanBuild } from "@/hooks/use-plan-build";
 import { useSessionPersistence } from "@/hooks/use-session-persistence";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import { trackEvent } from "@/lib/analytics";
-import { classifyRequest, shouldUsePlanner, getIntentDescription } from "@/lib/request-classifier";
-import { Terminal, Loader2, Users } from "lucide-react";
-import { HomeScreen } from "@/components/home-screen";
-import { FeatureManifestPanel } from "@/components/feature-manifest-panel";
-import { BuildProgressPanel } from "@/components/build-progress-panel";
-import { ProjectDashboardPanel } from "@/components/project-dashboard-panel";
-import { HooksConfigDialog } from "@/components/hooks-config-dialog";
-import { useGenerationOrchestrator, generateProjectName } from "@/hooks/use-generation-orchestrator";
+import { useGenerationOrchestrator } from "@/hooks/use-generation-orchestrator";
+import { useHomeHandlers } from "@/hooks/use-home-handlers";
 import { useLocation } from "wouter";
-import JSZip from "jszip";
 import type { Project, LLMSettings, DataModel, DualModelSettings as DualModelSettingsType, DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion, GeneratedFile } from "@shared/schema";
 import { defaultDreamTeamPersonas } from "@shared/schema";
-import type { Attachment } from "@/hooks/use-file-attachments";
-import { getErrorMessage } from "@/lib/errors";
 import { ActivityBar } from "@/components/home/activity-bar";
 import { HomeSettingsDialog } from "@/components/home/home-settings-dialog";
 import { WebSearchDialog } from "@/components/home/web-search-dialog";
 import { SidePanels } from "@/components/home/side-panels";
 import { DesktopChatPanel } from "@/components/home/desktop-chat-panel";
-
-const MemoizedPreviewPanel = memo(PreviewPanel);
+import { DesktopContentPanel } from "@/components/home/desktop-content-panel";
+import { HomeNoProject } from "@/components/home/home-no-project";
 
 
 export default function Home() {
@@ -119,9 +103,6 @@ function HomeInner() {
     productionMode: true,
   });
   
-  // Test Mode state is provided by useLLMConnection hook below
-  
-  // Plan & Build mode state (Replit-style)
   const planBuild = usePlanBuild();
   const {
     agentMode, setAgentMode,
@@ -168,18 +149,18 @@ function HomeInner() {
     planner: {
       endpoint: "http://localhost:1234/v1",
       model: "",
-      temperature: 0.2,  // Optimized for M4 Pro - lower for structured planning
+      temperature: 0.2,
     },
     builder: {
       endpoint: "http://localhost:1234/v1",
       model: "",
-      temperature: 0.4,  // Optimized for M4 Pro - balanced for code generation
+      temperature: 0.4,
     },
   });
 
   const [dreamTeamSettings, setDreamTeamSettings] = useState<DreamTeamSettingsType>({
     enabled: true,
-    pauseOnMajorDecisions: false, // Disabled by default - Dream Team works autonomously
+    pauseOnMajorDecisions: false,
     discussionDepth: "balanced",
     personas: [...defaultDreamTeamPersonas],
   });
@@ -232,7 +213,6 @@ function HomeInner() {
     }
   }, [llmConnected]);
 
-  // Clear quick undo when project changes
   useEffect(() => {
     setPanel('showQuickUndo', false);
   }, [activeProjectId]);
@@ -254,7 +234,6 @@ function HomeInner() {
     activeProjectId,
   });
 
-  // Keyboard shortcuts (Cmd on Mac, Ctrl on Windows/Linux)
   const shortcuts = useMemo(() => [
     {
       key: "n",
@@ -330,361 +309,71 @@ function HomeInner() {
     },
   });
 
-
-  // Plan mode handler - generates a task list without building (uses SSE streaming)
-  const handlePlanModeGenerate = useCallback(async (content: string) => {
-    let projectId = activeProjectId;
-
-    if (!projectId) {
-      const projectName = generateProjectName(content);
-      const res = await apiRequest("POST", "/api/projects", {
-        name: projectName,
-        messages: [],
-      });
-      const newProject = await res.json();
-      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      projectId = newProject.id;
-      setActiveProjectId(projectId);
-    }
-
-    setIsPlanning(true);
-    setStreamingPlan("");
-    setPlanTasks([]);
-    setPlanSummary("");
-    setPlanArchitecture("");
-    setGenerationPhase("Creating plan...");
-
-    try {
-      const response = await fetch(`/api/projects/${projectId}/plan`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: content,
-          settings,
-        }),
-      });
-
-      if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `Server error: ${response.status}`);
-      }
-
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
-      if (!reader) {
-        throw new Error("No response body");
-      }
-
-      let buffer = "";
-      let planChunks = "";
-      let finalTasks: PlanTask[] = [];
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              
-              if (data.type === "chunk") {
-                planChunks += data.content;
-                setStreamingPlan(planChunks);
-              } else if (data.type === "plan") {
-                const plan = data.plan;
-                
-                if (plan.steps && Array.isArray(plan.steps)) {
-                  finalTasks = plan.steps.map((step: any) => ({
-                    id: step.id || `task-${step.id}`,
-                    title: step.title || step.description || `Step ${step.id}`,
-                    description: step.description,
-                    fileTarget: step.fileTarget,
-                    type: step.type || "build",
-                    selected: true,
-                  }));
-                  setPlanTasks(finalTasks);
-                }
-
-                if (plan.summary) {
-                  setPlanSummary(plan.summary);
-                }
-
-                if (plan.architecture) {
-                  setPlanArchitecture(plan.architecture);
-                }
-              } else if (data.type === "error") {
-                throw new Error(data.error);
-              } else if (data.type === "done") {
-                setGenerationPhase(null);
-              }
-            } catch (parseError) {
-              // Continue on JSON parse errors for individual chunks
-            }
-          }
-        }
-      }
-
-      setIsPlanning(false);
-      setGenerationPhase(null);
-
-      if (finalTasks.length > 0) {
-        toast({
-          title: "Plan Ready",
-          description: "Auto-starting build with all tasks...",
-        });
-        handleStartBuildingFromPlan(finalTasks, projectId || undefined);
-      }
-    } catch (error: unknown) {
-      toast({
-        title: "Planning Error",
-        description: getErrorMessage(error) || "Failed to generate plan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsPlanning(false);
-      setGenerationPhase(null);
-    }
-  }, [activeProjectId, settings, toast, handleStartBuildingFromPlan]);
-
-  // Intelligent routing handler - automatically routes to plan or build based on request analysis
-  const handleIntelligentGenerate = useCallback(
-    async (content: string, dataModel?: DataModel, attachments?: Attachment[], templateTemperature?: number) => {
-      if (agentMode === "plan") {
-        return handlePlanModeGenerate(content);
-      }
-
-      if (agentMode === "discuss") {
-        return handleSendMessage(content, dataModel, attachments, templateTemperature);
-      }
-      
-      if (!autoRouting) {
-        // Use standard generation when auto-routing is off
-        return handleSendMessage(content, dataModel, attachments, templateTemperature);
-      }
-
-      // Classify the request to determine intent
-      const classification = classifyRequest(content);
-      setDetectedIntent(classification.intent);
-      
-      const hasExistingCode = !!(activeProject?.generatedCode || streamingCode);
-      const usePlanner = shouldUsePlanner(content, hasExistingCode);
-
-      // Trigger Dream Team consultation for major decisions if enabled
-      if (dreamTeamSettings.enabled && dreamTeamSettings.pauseOnMajorDecisions && usePlanner) {
-        // Store the pending generation for later continuation
-        setPendingGeneration({
-          content,
-          dataModel,
-          usePlanner: true,
-        });
-        
-        // Start the discussion and return early - generation will continue after user responds
-        await startDreamTeamDiscussion(
-          `New App Request: ${content.slice(0, 100)}${content.length > 100 ? "..." : ""}`,
-          `User wants to build: "${content}". This is a new project request that will trigger the planner. The team should discuss the approach before proceeding.`
-        );
-        
-        toast({
-          title: "Dream Team Consultation",
-          description: "Your expert advisors are reviewing the approach. Generation will continue after you respond.",
-        });
-        
-        return; // Pause here - handleDreamTeamResponse will resume generation
-      }
-
-      // Show what model is being used
-      toast({
-        title: `${getIntentDescription(classification.intent)}`,
-        description: `Detected ${classification.intent} intent (${Math.round(classification.confidence * 100)}% confidence)`,
-      });
-
-      // Use full builder settings (endpoint, model, temperature) from dual model settings when in Smart Mode
-      const builderSettings: LLMSettings = {
-        ...settings,
-        ...dualModelSettings.builder,
-      };
-
-      if (usePlanner) {
-        // Route to planner model for planning/reasoning requests
-        await handleCreatePlan(content, dataModel);
-      } else if (classification.intent === "refine" && hasExistingCode) {
-        // Use builder settings for refinements
-        await handleSendMessage(content, dataModel, attachments, undefined, builderSettings);
-      } else {
-        // Use builder model directly for direct build requests
-        await handleSendMessage(content, dataModel, attachments, undefined, builderSettings);
-      }
-    },
-    [agentMode, autoRouting, activeProject, streamingCode, handleSendMessage, handleCreatePlan, toast, dualModelSettings.builder, dreamTeamSettings, startDreamTeamDiscussion, setPendingGeneration]
-  );
-
-  const handleDownload = useCallback(async () => {
-    const projectName = (activeProject?.name || "my-app").replace(/[^a-z0-9]/gi, "-").toLowerCase();
-
-    // If we have generated files, download as ZIP
-    if (activeProject?.generatedFiles && activeProject.generatedFiles.length > 0) {
-      const zip = new JSZip();
-      
-      for (const file of activeProject.generatedFiles) {
-        zip.file(file.path, file.content);
-      }
-      
-      const blob = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${projectName}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      // Track ZIP download
-      trackEvent("code_downloaded", activeProject.id, {
-        type: "zip",
-        fileCount: activeProject.generatedFiles.length,
-      });
-
-      toast({
-        title: "Project Downloaded!",
-        description: "Extract the ZIP and follow the README to run your app.",
-      });
-      return;
-    }
-
-    // Otherwise, download as single HTML file
-    const codeToDownload = activeProject?.generatedCode || streamingCode;
-    if (!codeToDownload) return;
-
-    const htmlContent = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${activeProject?.name || "My App"}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; }
-    * { box-sizing: border-box; }
-  </style>
-</head>
-<body>
-  <div id="root"></div>
-  <script type="text/babel">
-    ${codeToDownload}
-  </script>
-</body>
-</html>`;
-
-    const blob = new Blob([htmlContent], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${projectName}.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    // Track HTML download
-    if (activeProject?.id) {
-      trackEvent("code_downloaded", activeProject.id, {
-        type: "html",
-        codeLength: codeToDownload.length,
-      });
-    }
-
-    toast({
-      title: "Downloaded!",
-      description: "Open the HTML file in any browser to run your app.",
-    });
-  }, [activeProject, streamingCode, toast]);
+  const {
+    handleIntelligentGenerate,
+    handleDownload,
+    handleRetryFromError,
+  } = useHomeHandlers({
+    activeProjectId,
+    setActiveProjectId,
+    activeProject,
+    settings,
+    streamingCode,
+    isGenerating,
+    setIsGenerating,
+    setGenerationPhase,
+    setStreamingCode,
+    lastError,
+    setLastError,
+    agentMode,
+    autoRouting,
+    dualModelSettings,
+    dreamTeamSettings,
+    setIsPlanning,
+    setStreamingPlan,
+    setPlanTasks,
+    setPlanSummary,
+    setPlanArchitecture,
+    setDetectedIntent,
+    setPendingGeneration,
+    handleSendMessage,
+    handleCreatePlan,
+    handleStartBuildingFromPlan,
+    startDreamTeamDiscussion,
+    toast,
+    generationPhase,
+  });
 
   const displayCode = isGenerating ? streamingCode : (activeProject?.generatedCode || "");
 
-  const handleRetryFromError = useCallback((prompt?: string) => {
-    if (prompt) {
-      handleIntelligentGenerate(prompt);
-    } else if (lastError?.prompt) {
-      handleIntelligentGenerate(lastError.prompt);
-    }
-    setLastError(null);
-  }, [handleIntelligentGenerate, lastError]);
-
   if (!activeProjectId) {
     return (
-      <>
-        <HomeScreen
-          projects={projects}
-          onCreateProject={() => createProject()}
-          onSelectProject={(id) => setActiveProjectId(id)}
-          onGenerate={(prompt, mode) => {
-            if (mode === "design") {
-              setAgentMode("plan");
-            }
-            createProject();
-            setTimeout(() => {
-              handleIntelligentGenerate(prompt);
-            }, 200);
-          }}
-          isGenerating={isGenerating || isPlanning}
-          isConnected={llmConnected || testModeConnected}
-          testModeActive={testModeActive}
-          testModeConnected={testModeConnected}
-          onOpenSettings={() => setPanel('showHomeSettings', true)}
-          onNavigateAnalytics={() => navigate("/analytics")}
-        />
-        <CommandPalette
-          onNewProject={() => createProject()}
-          onDownload={undefined}
-          onOpenSettings={() => setPanel('showHomeSettings', true)}
-          onOpenDreamTeam={() => {}}
-          onRefreshConnection={checkConnection}
-          onToggleTheme={toggleTheme}
-          onConsultTeam={undefined}
-          hasActiveProject={false}
-          isGenerating={isGenerating || isPlanning}
-          isDarkMode={isDarkMode}
-        />
-        <HomeSettingsDialog
-          open={showHomeSettings}
-          onOpenChange={(v) => setPanel('showHomeSettings', v)}
-          settings={settings}
-          setSettings={setSettings}
-          checkConnection={checkConnection}
-          toast={toast}
-        />
-        <HooksConfigDialog
-          open={showHooksConfig}
-          onOpenChange={(v) => setPanel('showHooksConfig', v)}
-          projectId={activeProjectId}
-        />
-        <FeatureManifestPanel
-          open={showFeatureManifest}
-          onOpenChange={(v) => setPanel('showFeatureManifest', v)}
-          projectId={activeProjectId}
-        />
-        <BuildProgressPanel
-          open={showBuildProgress}
-          onOpenChange={(v) => setPanel('showBuildProgress', v)}
-          projectId={activeProjectId}
-        />
-        <ProjectDashboardPanel
-          open={showProjectDashboard}
-          onOpenChange={(v) => setPanel('showProjectDashboard', v)}
-          projectId={activeProjectId}
-        />
-      </>
+      <HomeNoProject
+        projects={projects}
+        createProject={() => createProject()}
+        setActiveProjectId={setActiveProjectId}
+        setAgentMode={setAgentMode}
+        handleIntelligentGenerate={handleIntelligentGenerate}
+        isGenerating={isGenerating}
+        isPlanning={isPlanning}
+        llmConnected={llmConnected}
+        testModeActive={testModeActive}
+        testModeConnected={testModeConnected}
+        showHomeSettings={showHomeSettings}
+        showHooksConfig={showHooksConfig}
+        showFeatureManifest={showFeatureManifest}
+        showBuildProgress={showBuildProgress}
+        showProjectDashboard={showProjectDashboard}
+        setPanel={setPanel}
+        settings={settings}
+        setSettings={setSettings}
+        checkConnection={checkConnection}
+        toggleTheme={toggleTheme}
+        isDarkMode={isDarkMode}
+        navigate={navigate}
+        toast={toast}
+        activeProjectId={activeProjectId}
+      />
     );
   }
 
@@ -860,144 +549,36 @@ function HomeInner() {
             <ResizableHandle withHandle />
             
             <ResizablePanel defaultSize={70} minSize={40}>
-              <div className="flex flex-col h-full">
-                <div className="flex items-center gap-1.5 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
-                  <button
-                    onClick={() => setCenterTab("preview")}
-                    className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      centerTab === "preview" 
-                        ? "bg-background text-foreground shadow-sm" 
-                        : "text-muted-foreground hover-elevate"
-                    }`}
-                    data-testid="button-tab-preview"
-                  >
-                    <span className={`w-2 h-2 rounded-full ${displayCode || isGenerating ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
-                    Preview
-                  </button>
-                  {isFeatureVisible("dream-team") && (
-                    <button
-                      onClick={() => setCenterTab("team")}
-                      className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                        centerTab === "team" 
-                          ? "bg-background text-foreground shadow-sm" 
-                          : "text-muted-foreground hover-elevate"
-                      }`}
-                      data-testid="button-tab-team"
-                    >
-                      <div className="relative">
-                        <Users className="h-3 w-3" />
-                        {activeDiscussion && (
-                          <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                        )}
-                      </div>
-                      Team
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setCenterTab("console")}
-                    className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      centerTab === "console" 
-                        ? "bg-background text-foreground shadow-sm" 
-                        : "text-muted-foreground hover-elevate"
-                    }`}
-                    data-testid="button-tab-console"
-                  >
-                    <Terminal className="h-3 w-3" />
-                    Console
-                  </button>
-                </div>
-                
-                <div className="flex-1 overflow-hidden">
-                  {!displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0) ? (
-                    <div className="h-full flex flex-col">
-                      {agentMode === "plan" && (
-                        <div className="p-4 mx-auto max-w-2xl w-full">
-                          <PlanModeInfo />
-                        </div>
-                      )}
-                      {agentMode === "discuss" && (
-                        <div className="p-4 mx-auto max-w-2xl w-full">
-                          <DiscussModeInfo />
-                        </div>
-                      )}
-                      <GenerationWizard
-                        onGenerate={handleIntelligentGenerate}
-                        isGenerating={isGenerating || isPlanning}
-                        llmConnected={llmConnected}
-                        onCheckConnection={checkConnection}
-                        settings={settings}
-                        planBuildMode={agentMode === "build"}
-                      />
-                    </div>
-                  ) : activeProject?.plan && !displayCode && !isBuilding ? (
-                    <div className="h-full max-w-3xl mx-auto">
-                      <PlanReviewPanel
-                        plan={activeProject.plan}
-                        onApprove={handleApprovePlan}
-                        onReject={handleRejectPlan}
-                        onBuild={handleStartBuild}
-                        isApproving={isApproving}
-                        isBuilding={isBuilding}
-                      />
-                    </div>
-                  ) : !displayCode && isGenerating ? (
-                    <div className="flex flex-col items-center justify-center h-full">
-                      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground mb-4" />
-                      <p className="text-sm font-medium text-foreground" data-testid="text-app-starting">Your app is starting</p>
-                      {generationPhase && (
-                        <p className="text-xs text-muted-foreground mt-2">{generationPhase}</p>
-                      )}
-                    </div>
-                  ) : centerTab === "preview" ? (
-                    <MemoizedPreviewPanel
-                      code={displayCode}
-                      isGenerating={isGenerating}
-                      onDownload={handleDownload}
-                      generatedFiles={activeProject?.generatedFiles}
-                      projectName={activeProject?.name || "My Project"}
-                      lastPrompt={activeProject?.lastPrompt}
-                      dataModel={activeProject?.dataModel}
-                      validation={activeProject?.validation}
-                      projectId={activeProjectId || undefined}
-                      settings={settings}
-                      onRegenerate={(prompt, dataModel) => {
-                        if (activeProject && dataModel) {
-                          handleSendMessage(prompt, dataModel);
-                        }
-                      }}
-                      onCodeUpdate={(newCode) => {
-                        setStreamingCode(newCode);
-                        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      }}
-                      onFilesUpdate={() => {
-                        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                      }}
-                    />
-                  ) : centerTab === "team" ? (
-                    <DreamTeamFullPanel
-                      settings={dreamTeamSettings}
-                      activeDiscussion={activeDiscussion}
-                      discussionHistory={discussionHistory}
-                      onUserResponse={handleDreamTeamResponse}
-                      isGenerating={isDiscussionGenerating}
-                    />
-                  ) : (
-                    <div className="flex flex-col h-full bg-card">
-                      <div className="flex items-center gap-2 px-3 py-2 border-b bg-muted/30">
-                        <Terminal className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">Console Output</span>
-                      </div>
-                      <div className="flex-1 flex items-center justify-center p-4">
-                        <div className="text-center">
-                          <Terminal className="h-8 w-8 text-muted-foreground/50 mx-auto mb-2" />
-                          <p className="text-sm text-muted-foreground">No console output yet</p>
-                          <p className="text-xs text-muted-foreground/70 mt-1">Console logs will appear here during generation</p>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <DesktopContentPanel
+                centerTab={centerTab}
+                setCenterTab={setCenterTab}
+                displayCode={displayCode}
+                isGenerating={isGenerating}
+                isPlanning={isPlanning}
+                isBuilding={isBuilding}
+                isApproving={isApproving}
+                generationPhase={generationPhase}
+                activeProject={activeProject}
+                activeProjectId={activeProjectId}
+                agentMode={agentMode}
+                isFeatureVisible={isFeatureVisible}
+                activeDiscussion={activeDiscussion}
+                llmConnected={llmConnected}
+                checkConnection={checkConnection}
+                settings={settings}
+                dreamTeamSettings={dreamTeamSettings}
+                discussionHistory={discussionHistory}
+                isDiscussionGenerating={isDiscussionGenerating}
+                handleIntelligentGenerate={handleIntelligentGenerate}
+                handleApprovePlan={handleApprovePlan}
+                handleRejectPlan={handleRejectPlan}
+                handleStartBuild={handleStartBuild}
+                handleDownload={handleDownload}
+                handleSendMessage={handleSendMessage}
+                handleDreamTeamResponse={handleDreamTeamResponse}
+                setStreamingCode={setStreamingCode}
+                streamingCode={streamingCode}
+              />
             </ResizablePanel>
           </ResizablePanelGroup>
         </div>

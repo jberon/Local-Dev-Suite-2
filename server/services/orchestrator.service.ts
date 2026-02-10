@@ -5,7 +5,7 @@ import { createDreamTeamService, type DreamTeamService } from "./dream-team.serv
 import { llmSettingsSchema, CORE_DREAM_TEAM, detectModelRole, getOptimalTemperature } from "@shared/schema";
 import { z } from "zod";
 import { logger } from "../lib/logger";
-import { smartContextService } from "./smart-context.service";
+import { smartContextService, contextBudgetService } from "./context-manager.service";
 import { feedbackLearningService } from "./feedback-learning.service";
 import { extendedThinkingService } from "./extended-thinking.service";
 import { buildEnhancedPlanningPrompt, buildEnhancedBuildingPrompt, buildEnhancedReviewPrompt, type EnhancedPromptContext } from "../prompts/enhanced-prompts";
@@ -15,7 +15,6 @@ import { unifiedAutoFixService, type AutoFixSession } from "./unified-autofix.se
 import { type RefactoringResult } from "./refactoring-agent.service";
 import { runtimeFeedbackService } from "./runtime-feedback.service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
-import { contextBudgetService } from "./context-budget.service";
 import { fewShotCacheService } from "./few-shot-cache.service";
 import { v2OrchestratorService, type V2GenerationContext, type V2GenerationResult } from "./v2-orchestrator.service";
 import { getModelInstructions } from "./orchestrator/model-instructions";
@@ -30,14 +29,12 @@ import { conversationMemoryService } from "./conversation-memory.service";
 import { smartRetryService } from "./smart-retry.service";
 import { promptChunkingService } from "./prompt-chunking.service";
 import { getErrorMessage } from "../lib/errors";
+import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
 
 export type { OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent, PlannerMode, LLMSettings } from "./orchestrator/types";
 
-export class AIOrchestrator {
-  private settings: LLMSettings;
+export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
   private state: OrchestratorState;
-  private onEvent: (event: OrchestratorEvent) => void;
-  private aborted = false;
   private projectId?: string;
   private dreamTeam?: DreamTeamService;
 
@@ -46,8 +43,7 @@ export class AIOrchestrator {
     onEvent: (event: OrchestratorEvent) => void,
     projectId?: string
   ) {
-    this.settings = settings;
-    this.onEvent = onEvent;
+    super(settings, onEvent);
     this.projectId = projectId;
     this.state = this.createInitialState();
     
@@ -307,46 +303,6 @@ export class AIOrchestrator {
       logger.warn("V2 optimization failed, continuing without", {}, error as Error);
       return null;
     }
-  }
-
-  abort() {
-    this.aborted = true;
-  }
-
-  private getPlannerConfig() {
-    if (this.settings.useDualModels) {
-      const model = this.settings.plannerModel || this.settings.model || "";
-      // Use optimal temperature based on model type, fallback to settings or defaults
-      const optimalTemp = getOptimalTemperature(model, "planner");
-      return {
-        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-        model,
-        temperature: this.settings.plannerTemperature ?? optimalTemp,
-      };
-    }
-    return {
-      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-      model: this.settings.model || "",
-      temperature: LLM_DEFAULTS.temperature.planner,
-    };
-  }
-
-  private getBuilderConfig() {
-    if (this.settings.useDualModels) {
-      const model = this.settings.builderModel || this.settings.model || "";
-      // Use optimal temperature based on model type, fallback to settings or defaults
-      const optimalTemp = getOptimalTemperature(model, "builder");
-      return {
-        endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-        model,
-        temperature: this.settings.builderTemperature ?? optimalTemp,
-      };
-    }
-    return {
-      endpoint: this.settings.endpoint || LLM.DEFAULT_ENDPOINT,
-      model: this.settings.model || "",
-      temperature: LLM_DEFAULTS.temperature.builder,
-    };
   }
 
   private emitTasksUpdated() {
@@ -647,10 +603,6 @@ export class AIOrchestrator {
       this.emit({ type: "error", message: getErrorMessage(error) });
       return { success: false, code: this.state.generatedCode, summary: getErrorMessage(error) };
     }
-  }
-
-  private emit(event: OrchestratorEvent) {
-    this.onEvent(event);
   }
 
   private async planningPhase(

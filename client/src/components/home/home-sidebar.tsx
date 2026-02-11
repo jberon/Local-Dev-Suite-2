@@ -22,28 +22,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
-
-type ExperienceLevel = "beginner" | "intermediate" | "advanced";
-
-function getExperienceLevel(): ExperienceLevel {
-  try {
-    const stored = localStorage.getItem("localforge-experience-level");
-    if (stored === "beginner" || stored === "intermediate" || stored === "advanced") return stored;
-  } catch {}
-  return "beginner";
-}
-
-function isNavFeatureAvailable(feature: string): boolean {
-  const NAV_FEATURE_LEVELS: Record<string, string> = {
-    "nav-agents": "intermediate",
-    "nav-analytics": "intermediate",
-  };
-  const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
-  const requiredLevel = NAV_FEATURE_LEVELS[feature];
-  if (!requiredLevel) return true;
-  const level = getExperienceLevel();
-  return (LEVEL_RANK[level] || 0) >= (LEVEL_RANK[requiredLevel] || 0);
-}
+import { useExperienceLevel } from "@/contexts/experience-level-context";
 
 interface HomeSidebarProps {
   activeNav: string;
@@ -56,6 +35,7 @@ export function HomeSidebar({
   onNavClick,
   onCreateProject,
 }: HomeSidebarProps) {
+  const { isFeatureVisible } = useExperienceLevel();
   return (
     <Sidebar data-testid="nav-sidebar">
       <SidebarHeader className="p-3">
@@ -113,7 +93,7 @@ export function HomeSidebar({
                   <span>Projects</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              {isNavFeatureAvailable("nav-agents") && (
+              {isFeatureVisible("nav-agents") && (
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     onClick={() => onNavClick("Agents")}
@@ -124,7 +104,7 @@ export function HomeSidebar({
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
-              {isNavFeatureAvailable("nav-analytics") && (
+              {isFeatureVisible("nav-analytics") && (
                 <SidebarMenuItem>
                   <SidebarMenuButton
                     isActive={activeNav === "Analytics"}

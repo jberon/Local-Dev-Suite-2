@@ -16,6 +16,7 @@ import type { CloudProvider, CloudProviderConfig, CloudSettings } from "@/compon
 import { InterfaceTab } from "@/components/settings/interface-tab";
 import { PrivacyTab } from "@/components/settings/privacy-tab";
 import { HardwareTab } from "@/components/settings/hardware-tab";
+import { useExperienceLevel, type ExperienceLevel } from "@/contexts/experience-level-context";
 
 const SETTINGS_STORAGE_KEY = "localforge-llm-settings";
 const DUAL_MODEL_STORAGE_KEY = "localforge-dual-model-settings";
@@ -37,7 +38,6 @@ const cloudSettingsSchema = z.object({
   providers: z.record(cloudProviderSchema, cloudProviderConfigSchema),
 });
 
-type ExperienceLevel = "beginner" | "intermediate" | "advanced";
 
 const defaultSettings: LLMSettings = {
   endpoint: "http://localhost:1234/v1",
@@ -95,36 +95,16 @@ function loadCloudSettings(): CloudSettings {
   return DEFAULT_CLOUD_SETTINGS;
 }
 
-function loadExperienceLevel(): ExperienceLevel {
-  try {
-    const stored = localStorage.getItem("localforge-experience-level");
-    if (stored === "beginner" || stored === "intermediate" || stored === "advanced") return stored;
-  } catch {}
-  return "beginner";
-}
-
-function isFeatureAvailable(feature: string, level: ExperienceLevel): boolean {
-  const SETTINGS_FEATURE_LEVELS: Record<string, string> = {
-    "settings-hardware": "intermediate",
-    "settings-cloud": "intermediate",
-    "settings-models": "intermediate",
-    "settings-privacy": "advanced",
-  };
-  const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
-  const requiredLevel = SETTINGS_FEATURE_LEVELS[feature];
-  if (!requiredLevel) return true;
-  return (LEVEL_RANK[level] || 0) >= (LEVEL_RANK[requiredLevel] || 0);
-}
 
 export default function SettingsPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const { isDarkMode, toggleTheme } = useTheme();
 
+  const { level: experienceLevel, setLevel: setExperienceLevel, isFeatureVisible } = useExperienceLevel();
   const [settings, setSettings] = useState<LLMSettings>(loadSettings);
   const [dualModel, setDualModel] = useState<DualModelSettingsType>(loadDualModelSettings);
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(loadCloudSettings);
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>(loadExperienceLevel);
   const [showApiKeys, setShowApiKeys] = useState<Record<string, boolean>>({});
   const [testingProvider, setTestingProvider] = useState<CloudProvider | null>(null);
   const [testResults, setTestResults] = useState<Record<string, "success" | "error" | null>>({});
@@ -178,9 +158,8 @@ export default function SettingsPage() {
   }, [cloudSettings, toast]);
 
   const saveInterfaceSettings = useCallback(() => {
-    localStorage.setItem("localforge-experience-level", experienceLevel);
     toast({ title: "Interface settings saved", description: "Your interface preferences have been updated." });
-  }, [experienceLevel, toast]);
+  }, [toast]);
 
   const testCloudConnection = useCallback(async (provider: CloudProvider) => {
     const config = cloudSettings.providers[provider];
@@ -248,24 +227,24 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="connection" className="w-full">
-          <TabsList className="grid w-full mb-6" style={{ gridTemplateColumns: `repeat(${2 + (isFeatureAvailable("settings-models", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-hardware", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-cloud", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-privacy", experienceLevel) ? 1 : 0)}, minmax(0, 1fr))` }} data-testid="settings-tabs">
+          <TabsList className="grid w-full mb-6" style={{ gridTemplateColumns: `repeat(${2 + (isFeatureVisible("settings-models") ? 1 : 0) + (isFeatureVisible("settings-hardware") ? 1 : 0) + (isFeatureVisible("settings-cloud") ? 1 : 0) + (isFeatureVisible("settings-privacy") ? 1 : 0)}, minmax(0, 1fr))` }} data-testid="settings-tabs">
             <TabsTrigger value="connection" data-testid="tab-connection">
               <Wifi className="w-4 h-4 mr-2" />
               Connection
             </TabsTrigger>
-            {isFeatureAvailable("settings-models", experienceLevel) && (
+            {isFeatureVisible("settings-models") && (
               <TabsTrigger value="models" data-testid="tab-models">
                 <Brain className="w-4 h-4 mr-2" />
                 Models
               </TabsTrigger>
             )}
-            {isFeatureAvailable("settings-hardware", experienceLevel) && (
+            {isFeatureVisible("settings-hardware") && (
               <TabsTrigger value="hardware" data-testid="tab-hardware">
                 <Cpu className="w-4 h-4 mr-2" />
                 Hardware
               </TabsTrigger>
             )}
-            {isFeatureAvailable("settings-cloud", experienceLevel) && (
+            {isFeatureVisible("settings-cloud") && (
               <TabsTrigger value="cloud" data-testid="tab-cloud">
                 <Cloud className="w-4 h-4 mr-2" />
                 Cloud
@@ -275,7 +254,7 @@ export default function SettingsPage() {
               <Monitor className="w-4 h-4 mr-2" />
               Interface
             </TabsTrigger>
-            {isFeatureAvailable("settings-privacy", experienceLevel) && (
+            {isFeatureVisible("settings-privacy") && (
               <TabsTrigger value="privacy" data-testid="tab-privacy">
                 <Shield className="w-4 h-4 mr-2" />
                 Privacy
@@ -295,7 +274,7 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          {isFeatureAvailable("settings-models", experienceLevel) && (
+          {isFeatureVisible("settings-models") && (
             <TabsContent value="models">
               <ModelsTab
                 dualModel={dualModel}
@@ -305,7 +284,7 @@ export default function SettingsPage() {
             </TabsContent>
           )}
 
-          {isFeatureAvailable("settings-hardware", experienceLevel) && (
+          {isFeatureVisible("settings-hardware") && (
             <TabsContent value="hardware">
               <HardwareTab
                 endpoint={dualModel.planner.endpoint || settings.endpoint}
@@ -325,7 +304,7 @@ export default function SettingsPage() {
             </TabsContent>
           )}
 
-          {isFeatureAvailable("settings-cloud", experienceLevel) && (
+          {isFeatureVisible("settings-cloud") && (
             <TabsContent value="cloud">
               <CloudTab
                 cloudSettings={cloudSettings}
@@ -351,7 +330,7 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          {isFeatureAvailable("settings-privacy", experienceLevel) && (
+          {isFeatureVisible("settings-privacy") && (
             <TabsContent value="privacy">
               <PrivacyTab
                 isConnected={isConnected}

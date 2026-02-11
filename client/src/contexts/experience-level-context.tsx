@@ -31,6 +31,21 @@ const FEATURE_LEVELS: Record<string, ExperienceLevel> = {
   "feature-manifest": "advanced",
   "project-dashboard": "advanced",
   "image-import": "advanced",
+
+  "settings-hardware": "intermediate",
+  "settings-cloud": "intermediate",
+  "settings-models": "intermediate",
+  "settings-privacy": "advanced",
+
+  "nav-agents": "intermediate",
+  "nav-analytics": "intermediate",
+
+  "speculative-decoding": "advanced",
+  "quantization-detection": "advanced",
+  "cross-project-knowledge": "advanced",
+  "error-learning": "advanced",
+  "context-budget": "advanced",
+  "circuit-breaker": "advanced",
 };
 
 const LEVEL_RANK: Record<ExperienceLevel, number> = {

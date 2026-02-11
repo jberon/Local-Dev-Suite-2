@@ -3,7 +3,7 @@ import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler";
 import { semanticCodeSearchService } from "../../services/semantic-code-search.service";
 import { autoContextInjectionService } from "../../services/context-manager.service";
-import { errorPreventionService } from "../../services/error-prevention.service";
+import { errorPreventionService } from "../../services/error-handler.service";
 
 const buildGraphSchema = z.object({
   projectId: z.string(),

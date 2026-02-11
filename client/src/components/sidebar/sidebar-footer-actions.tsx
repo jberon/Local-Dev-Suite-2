@@ -5,6 +5,28 @@ import { SettingsDialog } from "@/components/sidebar/settings-dialog";
 import { APP_VERSION } from "@shared/version";
 import type { LLMSettings } from "@shared/schema";
 
+type ExperienceLevel = "beginner" | "intermediate" | "advanced";
+
+function getExperienceLevel(): ExperienceLevel {
+  try {
+    const stored = localStorage.getItem("localforge-experience-level");
+    if (stored === "beginner" || stored === "intermediate" || stored === "advanced") return stored;
+  } catch {}
+  return "beginner";
+}
+
+function isNavFeatureAvailable(feature: string): boolean {
+  const NAV_FEATURE_LEVELS: Record<string, string> = {
+    "nav-agents": "intermediate",
+    "nav-analytics": "intermediate",
+  };
+  const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+  const requiredLevel = NAV_FEATURE_LEVELS[feature];
+  if (!requiredLevel) return true;
+  const level = getExperienceLevel();
+  return (LEVEL_RANK[level] || 0) >= (LEVEL_RANK[requiredLevel] || 0);
+}
+
 interface SidebarFooterActionsProps {
   settings: LLMSettings;
   onUpdateSettings: (settings: LLMSettings) => void;
@@ -35,7 +57,7 @@ export function SidebarFooterActions({
             <span className="text-sm">Database</span>
           </Button>
         )}
-        {onOpenAnalytics && (
+        {onOpenAnalytics && isNavFeatureAvailable("nav-analytics") && (
           <Button
             variant="ghost"
             size="sm"

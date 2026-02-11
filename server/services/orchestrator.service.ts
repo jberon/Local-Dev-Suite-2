@@ -6,14 +6,13 @@ import { llmSettingsSchema, CORE_DREAM_TEAM, detectModelRole, getOptimalTemperat
 import { z } from "zod";
 import { logger } from "../lib/logger";
 import { smartContextService, contextBudgetService } from "./context-manager.service";
-import { feedbackLearningService } from "./feedback-learning.service";
+import { feedbackLearningService } from "./feedback-manager.service";
 import { extendedThinkingService } from "./extended-thinking.service";
 import { buildEnhancedPlanningPrompt, buildEnhancedBuildingPrompt, buildEnhancedReviewPrompt, type EnhancedPromptContext } from "../prompts/enhanced-prompts";
 import { type DecomposedTask } from "./task-decomposition.service";
 import { projectMemoryService } from "./project-memory.service";
 import { unifiedAutoFixService, type AutoFixSession } from "./unified-autofix.service";
 import { type RefactoringResult } from "./refactoring-agent.service";
-import { runtimeFeedbackService } from "./runtime-feedback.service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
 import { fewShotCacheService } from "./few-shot-cache.service";
 import { v2OrchestratorService, type V2GenerationContext, type V2GenerationResult } from "./v2-orchestrator.service";
@@ -30,6 +29,7 @@ import { smartRetryService } from "./smart-retry.service";
 import { promptChunkingService } from "./prompt-chunking.service";
 import { getErrorMessage } from "../lib/errors";
 import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
+import { eventBus } from "../lib/event-bus";
 
 export type { OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent, PlannerMode, LLMSettings } from "./orchestrator/types";
 
@@ -577,23 +577,20 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
           );
         }
         
-        // Clean up runtime feedback session after validation completes
-        runtimeFeedbackService.stopSession(this.projectId);
+        eventBus.emit("generation:completed", { projectId: this.projectId, code: this.state.generatedCode });
       }
 
       this.emit({ type: "phase_change", phase: "complete", message: "Generation complete!" });
       this.emit({ type: "complete", code: this.state.generatedCode, summary: plan.summary, reviewSummary });
 
-      // Record successful generation for feedback learning
       if (this.projectId) {
-        feedbackLearningService.recordSuccessfulGeneration(this.projectId, this.state.generatedCode);
+        eventBus.emit("feedback:received", { projectId: this.projectId, type: "success", code: this.state.generatedCode });
       }
 
       return { success: true, code: this.state.generatedCode, summary: plan.summary };
     } catch (error: unknown) {
-      // Ensure runtime session is cleaned up on error
       if (this.projectId) {
-        runtimeFeedbackService.stopSession(this.projectId);
+        eventBus.emit("generation:failed", { projectId: this.projectId, error: "Generation failed" });
       }
       
       if (getErrorMessage(error) === "Aborted") {

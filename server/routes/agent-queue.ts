@@ -612,7 +612,7 @@ router.post("/feedback", asyncHandler(async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   const { feedbackService } = await import("../services/agent-queue/feedback-service");
   const entry = await feedbackService.submit(parsed.data.jobId, parsed.data.projectId, parsed.data.rating, parsed.data.comment);
-  const { feedbackLoopService } = await import("../services/feedback-loop.service");
+  const { feedbackLoopService } = await import("../services/feedback-manager.service");
   feedbackLoopService.processFeedback({
     jobId: parsed.data.jobId,
     rating: parsed.data.rating,
@@ -634,7 +634,7 @@ router.get("/feedback/:jobId", asyncHandler(async (req, res) => {
 }));
 
 router.get("/feedback-weights", asyncHandler(async (_req, res) => {
-  const { feedbackLoopService } = await import("../services/feedback-loop.service");
+  const { feedbackLoopService } = await import("../services/feedback-manager.service");
   const details = feedbackLoopService.getWeightDetails();
   const weights = await feedbackLoopService.getAdjustedWeights();
   res.json({

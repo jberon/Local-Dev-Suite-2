@@ -15,11 +15,12 @@ import { patternLibraryService } from "./pattern-library.service";
 import { parallelGenerationService } from "./parallel-generation.service";
 import { liveSyntaxValidatorService } from "./live-syntax-validator.service";
 import { codeStyleEnforcerService } from "./code-style-enforcer.service";
-import { errorLearningService } from "./error-learning.service";
+import { errorLearningService } from "./error-handler.service";
 import { contextBudgetService } from "./context-manager.service";
 import { unifiedAutoFixService, type StaticFixResult, type FixConfig, type FixStatistics } from "./unified-autofix.service";
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
+import { eventBus } from "../lib/event-bus";
 
 export interface V2Config {
   speculativeDecoding: boolean;
@@ -592,34 +593,24 @@ class V2OrchestratorService extends BaseService {
     errorMessage: string,
     code: string,
     modelUsed?: string,
-    filePath?: string
+    filePath?: string,
+    context?: { projectId?: string }
   ): void {
     if (!this.config.errorLearning) return;
 
-    errorLearningService.recordError({
-      errorMessage,
-      code,
-      filePath,
-      wasFixed: false,
-      modelUsed,
-    });
+    eventBus.emit("error:detected", { projectId: context?.projectId || "", error: errorMessage, code, category: "generation" });
   }
 
   recordErrorFixed(
     errorMessage: string,
     code: string,
     fixApplied: string,
-    modelUsed?: string
+    modelUsed?: string,
+    context?: { projectId?: string }
   ): void {
     if (!this.config.errorLearning) return;
 
-    errorLearningService.recordError({
-      errorMessage,
-      code,
-      wasFixed: true,
-      fixApplied,
-      modelUsed,
-    });
+    eventBus.emit("error:detected", { projectId: context?.projectId || "", error: errorMessage, code, category: "syntax" });
   }
 
   getErrorPreventionPrompt(modelFamily?: string): string {

@@ -182,3 +182,15 @@ export const insertProjectVersionSchema = createInsertSchema(projectVersions).om
 export type ProjectVersion = z.infer<typeof projectVersionSchema>;
 export type ProjectVersionDb = typeof projectVersions.$inferSelect;
 export type InsertProjectVersion = z.infer<typeof insertProjectVersionSchema>;
+
+export const publishedApps = pgTable("published_apps", {
+  projectId: varchar("project_id", { length: 36 }).primaryKey(),
+  projectName: text("project_name").notNull(),
+  html: text("html").notNull(),
+  publishedAt: bigint("published_at", { mode: "number" }).notNull(),
+  url: text("url").notNull(),
+});
+
+export const insertPublishedAppSchema = createInsertSchema(publishedApps);
+export type PublishedAppDb = typeof publishedApps.$inferSelect;
+export type InsertPublishedApp = z.infer<typeof insertPublishedAppSchema>;

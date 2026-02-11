@@ -9,7 +9,32 @@ const mockStorage = {
   deleteProject: vi.fn(),
 };
 
-vi.mock("../../db", () => ({ db: null }));
+const publishedStore = new Map<string, any>();
+const mockDb = {
+  insert: vi.fn().mockReturnValue({
+    values: vi.fn().mockReturnValue({
+      onConflictDoUpdate: vi.fn().mockImplementation(({ target, set }: any) => {
+        return Promise.resolve();
+      }),
+    }),
+  }),
+  select: vi.fn().mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockImplementation(() => {
+          return Promise.resolve([]);
+        }),
+      }),
+    }),
+  }),
+  delete: vi.fn().mockReturnValue({
+    where: vi.fn().mockResolvedValue({ rowCount: 0 }),
+  }),
+};
+vi.mock("../../db", () => ({ db: mockDb }));
+vi.mock("drizzle-orm", () => ({
+  eq: vi.fn((...args: any[]) => args),
+}));
 vi.mock("../../lib/logger", () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -399,6 +424,13 @@ describe("POST /projects/:id/publish", () => {
 
 describe("GET /projects/:id/publish/status", () => {
   it("returns published: false when not published", async () => {
+    mockDb.select.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
     const req = createMockReq({ params: { id: "unpublished" } });
     const res = createMockRes();
     await getHandler("get", "/:id/publish/status")(req, res);
@@ -406,14 +438,20 @@ describe("GET /projects/:id/publish/status", () => {
   });
 
   it("returns published: true with details after publishing", async () => {
-    mockStorage.getProject.mockResolvedValue({
-      id: "pub1",
-      name: "Published",
-      generatedFiles: [{ path: "App.jsx", content: "code" }],
+    const publishedAt = Date.now();
+    mockDb.select.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([{
+            projectId: "pub1",
+            projectName: "Published",
+            html: "<html>code</html>",
+            publishedAt,
+            url: "/api/published/pub1",
+          }]),
+        }),
+      }),
     });
-    const publishReq = createMockReq({ params: { id: "pub1" } });
-    const publishRes = createMockRes();
-    await getHandler("post", "/:id/publish")(publishReq, publishRes);
 
     const statusReq = createMockReq({ params: { id: "pub1" } });
     const statusRes = createMockRes();
@@ -421,12 +459,15 @@ describe("GET /projects/:id/publish/status", () => {
     expect(statusRes._json.published).toBe(true);
     expect(statusRes._json.url).toBe("/api/published/pub1");
     expect(statusRes._json.projectName).toBe("Published");
-    expect(statusRes._json.publishedAt).toBeGreaterThan(0);
+    expect(statusRes._json.publishedAt).toBe(publishedAt);
   });
 });
 
 describe("DELETE /projects/:id/publish", () => {
   it("returns success: false when not published", async () => {
+    mockDb.delete.mockReturnValue({
+      where: vi.fn().mockResolvedValue({ rowCount: 0 }),
+    });
     const req = createMockReq({ params: { id: "never-published" } });
     const res = createMockRes();
     await getHandler("delete", "/:id/publish")(req, res);
@@ -434,20 +475,22 @@ describe("DELETE /projects/:id/publish", () => {
   });
 
   it("unpublishes and returns success: true", async () => {
-    mockStorage.getProject.mockResolvedValue({
-      id: "del1",
-      name: "ToDelete",
-      generatedFiles: [{ path: "App.jsx", content: "code" }],
+    mockDb.delete.mockReturnValue({
+      where: vi.fn().mockResolvedValue({ rowCount: 1 }),
     });
-    const publishReq = createMockReq({ params: { id: "del1" } });
-    const publishRes = createMockRes();
-    await getHandler("post", "/:id/publish")(publishReq, publishRes);
 
     const delReq = createMockReq({ params: { id: "del1" } });
     const delRes = createMockRes();
     await getHandler("delete", "/:id/publish")(delReq, delRes);
     expect(delRes._json.success).toBe(true);
 
+    mockDb.select.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
     const statusReq = createMockReq({ params: { id: "del1" } });
     const statusRes = createMockRes();
     await getHandler("get", "/:id/publish/status")(statusReq, statusRes);
@@ -457,27 +500,40 @@ describe("DELETE /projects/:id/publish", () => {
 
 describe("getPublishedApp export", () => {
   it("returns published app data", async () => {
-    mockStorage.getProject.mockResolvedValue({
-      id: "export1",
-      name: "ExportTest",
-      generatedFiles: [{ path: "App.jsx", content: "test code" }],
+    const mockRow = {
+      projectId: "export1",
+      projectName: "ExportTest",
+      html: "<!DOCTYPE html><html><body>test code</body></html>",
+      publishedAt: Date.now(),
+      url: "/api/published/export1",
+    };
+    mockDb.select.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([mockRow]),
+        }),
+      }),
     });
-    const req = createMockReq({ params: { id: "export1" } });
-    const res = createMockRes();
-    await getHandler("post", "/:id/publish")(req, res);
 
     const mod = await import("../projects");
-    const app = mod.getPublishedApp("export1");
+    const app = await mod.getPublishedApp("export1");
     expect(app).toBeDefined();
     expect(app?.projectId).toBe("export1");
     expect(app?.projectName).toBe("ExportTest");
     expect(app?.html).toContain("<!DOCTYPE html>");
-    expect(app?.html).toContain("test code");
   });
 
   it("returns undefined for non-published project", async () => {
+    mockDb.select.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
+
     const mod = await import("../projects");
-    const app = mod.getPublishedApp("nonexistent");
+    const app = await mod.getPublishedApp("nonexistent");
     expect(app).toBeUndefined();
   });
 });

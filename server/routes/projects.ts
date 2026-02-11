@@ -1,7 +1,7 @@
 import { Router } from "express";
 import path from "path";
 import { storage } from "../storage";
-import { insertProjectSchema } from "@shared/schema";
+import { insertProjectSchema, publishedApps as publishedAppsTable } from "@shared/schema";
 import { z } from "zod";
 import archiver from "archiver";
 import logger from "../lib/logger";
@@ -9,6 +9,8 @@ import { asyncHandler } from "../lib/async-handler";
 import { generationTracker } from "../services/generation-tracker.service";
 import { qualityScorecardService } from "../services/quality-scorecard.service";
 import { getErrorMessage } from "../lib/errors";
+import { db } from "../db";
+import { eq } from "drizzle-orm";
 
 function sanitizeFilePath(filePath: string): string | null {
   const cleaned = filePath
@@ -510,8 +512,6 @@ interface PublishedApp {
   url: string;
 }
 
-const publishedApps = new Map<string, PublishedApp>();
-
 function bundleProjectToHtml(projectName: string, files: Array<{ path: string; content: string }>, generatedCode?: string | null): string {
   const cssFiles = files.filter(f => f.path?.endsWith(".css"));
   const jsFiles = files.filter(f => !f.path?.endsWith(".css"));
@@ -568,7 +568,21 @@ router.post("/:id/publish", asyncHandler(async (req, res) => {
       url: publishUrl,
     };
 
-    publishedApps.set(project.id, published);
+    await db!.insert(publishedAppsTable).values({
+      projectId: project.id,
+      projectName: published.projectName,
+      html: published.html,
+      publishedAt: published.publishedAt,
+      url: published.url,
+    }).onConflictDoUpdate({
+      target: publishedAppsTable.projectId,
+      set: {
+        projectName: published.projectName,
+        html: published.html,
+        publishedAt: published.publishedAt,
+        url: published.url,
+      },
+    });
 
     logger.info("Project published", { projectId: project.id, name: project.name });
 
@@ -584,7 +598,7 @@ router.post("/:id/publish", asyncHandler(async (req, res) => {
 }));
 
 router.get("/:id/publish/status", asyncHandler(async (req, res) => {
-  const published = publishedApps.get(req.params.id as string);
+  const [published] = await db!.select().from(publishedAppsTable).where(eq(publishedAppsTable.projectId, req.params.id as string)).limit(1);
   if (!published) {
     return res.json({ published: false });
   }
@@ -597,12 +611,13 @@ router.get("/:id/publish/status", asyncHandler(async (req, res) => {
 }));
 
 router.delete("/:id/publish", asyncHandler(async (req, res) => {
-  const deleted = publishedApps.delete(req.params.id as string);
-  res.json({ success: deleted });
+  const result = await db!.delete(publishedAppsTable).where(eq(publishedAppsTable.projectId, req.params.id as string));
+  res.json({ success: (result.rowCount ?? 0) > 0 });
 }));
 
 export default router;
 
-export function getPublishedApp(projectId: string): PublishedApp | undefined {
-  return publishedApps.get(projectId);
+export async function getPublishedApp(projectId: string): Promise<PublishedApp | undefined> {
+  const [row] = await db!.select().from(publishedAppsTable).where(eq(publishedAppsTable.projectId, projectId)).limit(1);
+  return row || undefined;
 }

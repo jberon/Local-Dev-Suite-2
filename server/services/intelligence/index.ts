@@ -23,7 +23,7 @@ export {
   type FeedbackEntry,
   type LearnedPattern,
   type LearningStats
-} from "../feedback-learning.service";
+} from "../feedback-manager.service";
 
 export {
   enhancedAnalysisService,

@@ -1,4 +1,4 @@
-import { runtimeFeedbackService, type RuntimeError, type RuntimeLog } from "./runtime-feedback.service";
+import { runtimeFeedbackService, type RuntimeError, type RuntimeLog } from "./feedback-manager.service";
 import { unifiedAutoFixService } from "./unified-autofix.service";
 import { uiuxAgentService } from "./uiux-agent.service";
 import { projectMemoryService } from "./project-memory.service";

@@ -23,6 +23,28 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 
+type ExperienceLevel = "beginner" | "intermediate" | "advanced";
+
+function getExperienceLevel(): ExperienceLevel {
+  try {
+    const stored = localStorage.getItem("localforge-experience-level");
+    if (stored === "beginner" || stored === "intermediate" || stored === "advanced") return stored;
+  } catch {}
+  return "beginner";
+}
+
+function isNavFeatureAvailable(feature: string): boolean {
+  const NAV_FEATURE_LEVELS: Record<string, string> = {
+    "nav-agents": "intermediate",
+    "nav-analytics": "intermediate",
+  };
+  const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+  const requiredLevel = NAV_FEATURE_LEVELS[feature];
+  if (!requiredLevel) return true;
+  const level = getExperienceLevel();
+  return (LEVEL_RANK[level] || 0) >= (LEVEL_RANK[requiredLevel] || 0);
+}
+
 interface HomeSidebarProps {
   activeNav: string;
   onNavClick: (label: string) => void;
@@ -91,25 +113,29 @@ export function HomeSidebar({
                   <span>Projects</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => onNavClick("Agents")}
-                  data-testid="nav-agents"
-                >
-                  <Bot className="h-4 w-4" />
-                  <span>Agents</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  isActive={activeNav === "Analytics"}
-                  onClick={() => onNavClick("Analytics")}
-                  data-testid="nav-analytics"
-                >
-                  <BarChart3 className="h-4 w-4" />
-                  <span>Analytics</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              {isNavFeatureAvailable("nav-agents") && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    onClick={() => onNavClick("Agents")}
+                    data-testid="nav-agents"
+                  >
+                    <Bot className="h-4 w-4" />
+                    <span>Agents</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+              {isNavFeatureAvailable("nav-analytics") && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={activeNav === "Analytics"}
+                    onClick={() => onNavClick("Analytics")}
+                    data-testid="nav-analytics"
+                  >
+                    <BarChart3 className="h-4 w-4" />
+                    <span>Analytics</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

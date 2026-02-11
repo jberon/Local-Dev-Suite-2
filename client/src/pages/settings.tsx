@@ -103,6 +103,19 @@ function loadExperienceLevel(): ExperienceLevel {
   return "beginner";
 }
 
+function isFeatureAvailable(feature: string, level: ExperienceLevel): boolean {
+  const SETTINGS_FEATURE_LEVELS: Record<string, string> = {
+    "settings-hardware": "intermediate",
+    "settings-cloud": "intermediate",
+    "settings-models": "intermediate",
+    "settings-privacy": "advanced",
+  };
+  const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+  const requiredLevel = SETTINGS_FEATURE_LEVELS[feature];
+  if (!requiredLevel) return true;
+  return (LEVEL_RANK[level] || 0) >= (LEVEL_RANK[requiredLevel] || 0);
+}
+
 export default function SettingsPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -235,31 +248,39 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="connection" className="w-full">
-          <TabsList className="grid w-full grid-cols-6 mb-6" data-testid="settings-tabs">
+          <TabsList className="grid w-full mb-6" style={{ gridTemplateColumns: `repeat(${2 + (isFeatureAvailable("settings-models", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-hardware", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-cloud", experienceLevel) ? 1 : 0) + (isFeatureAvailable("settings-privacy", experienceLevel) ? 1 : 0)}, minmax(0, 1fr))` }} data-testid="settings-tabs">
             <TabsTrigger value="connection" data-testid="tab-connection">
               <Wifi className="w-4 h-4 mr-2" />
               Connection
             </TabsTrigger>
-            <TabsTrigger value="models" data-testid="tab-models">
-              <Brain className="w-4 h-4 mr-2" />
-              Models
-            </TabsTrigger>
-            <TabsTrigger value="hardware" data-testid="tab-hardware">
-              <Cpu className="w-4 h-4 mr-2" />
-              Hardware
-            </TabsTrigger>
-            <TabsTrigger value="cloud" data-testid="tab-cloud">
-              <Cloud className="w-4 h-4 mr-2" />
-              Cloud
-            </TabsTrigger>
+            {isFeatureAvailable("settings-models", experienceLevel) && (
+              <TabsTrigger value="models" data-testid="tab-models">
+                <Brain className="w-4 h-4 mr-2" />
+                Models
+              </TabsTrigger>
+            )}
+            {isFeatureAvailable("settings-hardware", experienceLevel) && (
+              <TabsTrigger value="hardware" data-testid="tab-hardware">
+                <Cpu className="w-4 h-4 mr-2" />
+                Hardware
+              </TabsTrigger>
+            )}
+            {isFeatureAvailable("settings-cloud", experienceLevel) && (
+              <TabsTrigger value="cloud" data-testid="tab-cloud">
+                <Cloud className="w-4 h-4 mr-2" />
+                Cloud
+              </TabsTrigger>
+            )}
             <TabsTrigger value="interface" data-testid="tab-interface">
               <Monitor className="w-4 h-4 mr-2" />
               Interface
             </TabsTrigger>
-            <TabsTrigger value="privacy" data-testid="tab-privacy">
-              <Shield className="w-4 h-4 mr-2" />
-              Privacy
-            </TabsTrigger>
+            {isFeatureAvailable("settings-privacy", experienceLevel) && (
+              <TabsTrigger value="privacy" data-testid="tab-privacy">
+                <Shield className="w-4 h-4 mr-2" />
+                Privacy
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="connection">
@@ -274,45 +295,51 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          <TabsContent value="models">
-            <ModelsTab
-              dualModel={dualModel}
-              setDualModel={setDualModel}
-              saveModelSettings={saveModelSettings}
-            />
-          </TabsContent>
+          {isFeatureAvailable("settings-models", experienceLevel) && (
+            <TabsContent value="models">
+              <ModelsTab
+                dualModel={dualModel}
+                setDualModel={setDualModel}
+                saveModelSettings={saveModelSettings}
+              />
+            </TabsContent>
+          )}
 
-          <TabsContent value="hardware">
-            <HardwareTab
-              endpoint={dualModel.planner.endpoint || settings.endpoint}
-              onApplyRecommended={(rec) => {
-                setDualModel(prev => {
-                  const updated = {
-                    ...prev,
-                    planner: { ...prev.planner, model: rec.plannerModel, temperature: rec.plannerTemperature },
-                    builder: { ...prev.builder, model: rec.builderModel, temperature: rec.builderTemperature },
-                  };
-                  localStorage.setItem(DUAL_MODEL_STORAGE_KEY, JSON.stringify(updated));
-                  return updated;
-                });
-                toast({ title: "Recommended settings applied", description: `Planner: ${rec.plannerModel} · Builder: ${rec.builderModel}` });
-              }}
-            />
-          </TabsContent>
+          {isFeatureAvailable("settings-hardware", experienceLevel) && (
+            <TabsContent value="hardware">
+              <HardwareTab
+                endpoint={dualModel.planner.endpoint || settings.endpoint}
+                onApplyRecommended={(rec) => {
+                  setDualModel(prev => {
+                    const updated = {
+                      ...prev,
+                      planner: { ...prev.planner, model: rec.plannerModel, temperature: rec.plannerTemperature },
+                      builder: { ...prev.builder, model: rec.builderModel, temperature: rec.builderTemperature },
+                    };
+                    localStorage.setItem(DUAL_MODEL_STORAGE_KEY, JSON.stringify(updated));
+                    return updated;
+                  });
+                  toast({ title: "Recommended settings applied", description: `Planner: ${rec.plannerModel} · Builder: ${rec.builderModel}` });
+                }}
+              />
+            </TabsContent>
+          )}
 
-          <TabsContent value="cloud">
-            <CloudTab
-              cloudSettings={cloudSettings}
-              setCloudSettings={setCloudSettings}
-              showApiKeys={showApiKeys}
-              toggleApiKeyVisibility={toggleApiKeyVisibility}
-              testingProvider={testingProvider}
-              testResults={testResults}
-              testCloudConnection={testCloudConnection}
-              updateCloudProvider={updateCloudProvider}
-              saveCloudSettings={saveCloudSettings}
-            />
-          </TabsContent>
+          {isFeatureAvailable("settings-cloud", experienceLevel) && (
+            <TabsContent value="cloud">
+              <CloudTab
+                cloudSettings={cloudSettings}
+                setCloudSettings={setCloudSettings}
+                showApiKeys={showApiKeys}
+                toggleApiKeyVisibility={toggleApiKeyVisibility}
+                testingProvider={testingProvider}
+                testResults={testResults}
+                testCloudConnection={testCloudConnection}
+                updateCloudProvider={updateCloudProvider}
+                saveCloudSettings={saveCloudSettings}
+              />
+            </TabsContent>
+          )}
 
           <TabsContent value="interface">
             <InterfaceTab
@@ -324,13 +351,15 @@ export default function SettingsPage() {
             />
           </TabsContent>
 
-          <TabsContent value="privacy">
-            <PrivacyTab
-              isConnected={isConnected}
-              useCloud={cloudSettings.useCloud}
-              primaryProviderName={PROVIDER_INFO[cloudSettings.primaryProvider].name}
-            />
-          </TabsContent>
+          {isFeatureAvailable("settings-privacy", experienceLevel) && (
+            <TabsContent value="privacy">
+              <PrivacyTab
+                isConnected={isConnected}
+                useCloud={cloudSettings.useCloud}
+                primaryProviderName={PROVIDER_INFO[cloudSettings.primaryProvider].name}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

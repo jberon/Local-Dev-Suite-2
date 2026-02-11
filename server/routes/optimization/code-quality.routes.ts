@@ -4,7 +4,7 @@ import { asyncHandler } from "../../lib/async-handler";
 import { parallelGenerationService } from "../../services/parallel-generation.service";
 import { liveSyntaxValidatorService } from "../../services/live-syntax-validator.service";
 import { codeStyleEnforcerService } from "../../services/code-style-enforcer.service";
-import { errorLearningService } from "../../services/error-learning.service";
+import { errorLearningService } from "../../services/error-handler.service";
 import { contextBudgetService } from "../../services/context-manager.service";
 import { unifiedAutoFixService } from "../../services/unified-autofix.service";
 

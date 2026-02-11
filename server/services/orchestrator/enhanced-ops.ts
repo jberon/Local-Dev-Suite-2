@@ -5,7 +5,7 @@ import { projectMemoryService, type DecisionCategory } from "../project-memory.s
 import { codeRunnerService } from "../code-runner.service";
 import { unifiedAutoFixService, type AutoFixSession } from "../unified-autofix.service";
 import { refactoringAgentService, type RefactoringResult } from "../refactoring-agent.service";
-import { runtimeFeedbackService } from "../runtime-feedback.service";
+import { runtimeFeedbackService } from "../feedback-manager.service";
 import { uiuxAgentService } from "../uiux-agent.service";
 import type { OrchestratorEvent } from "./types";
 import type { DreamTeamService } from "../dream-team.service";

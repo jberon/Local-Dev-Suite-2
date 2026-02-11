@@ -4,7 +4,7 @@ import { asyncHandler } from "../../lib/async-handler";
 import { performanceProfilerService } from "../../services/performance-profiler.service";
 import { userPreferenceLearningService } from "../../services/user-preference-learning.service";
 import { styleMemoryService } from "../../services/style-memory.service";
-import { feedbackLoopService } from "../../services/feedback-loop.service";
+import { feedbackLoopService } from "../../services/feedback-manager.service";
 
 const trackPerformanceSchema = z.object({
   name: z.string(),

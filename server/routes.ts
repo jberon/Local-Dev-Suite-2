@@ -24,6 +24,7 @@ import budgetRoutes from "./routes/budget";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
+import { registerEventSubscribers } from "./services/event-subscribers";
 
 // =============================================================================
 // API Route Registry — grouped by domain
@@ -42,6 +43,7 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  registerEventSubscribers();
   
   app.use(requestMetrics);
 
@@ -98,8 +100,8 @@ export async function registerRoutes(
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
   // --- Published Apps (served as standalone HTML) ---
-  app.get("/api/published/:id", (req, res) => {
-    const published = getPublishedApp(req.params.id);
+  app.get("/api/published/:id", async (req, res) => {
+    const published = await getPublishedApp(req.params.id);
     if (!published) {
       return res.status(404).send(`<!DOCTYPE html><html><body style="font-family:system-ui;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#111;color:#fff"><div style="text-align:center"><h1>Not Published</h1><p>This app hasn't been published yet or has been unpublished.</p></div></body></html>`);
     }

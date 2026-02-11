@@ -46,6 +46,8 @@ LocalForge is an AI-powered web application builder that generates working React
 - **Budget Controls:** Implements per-project token/cost limits with warnings and critical alerts.
 - **Operational Resilience:** Built with circuit breakers, graceful shutdown, enhanced health checks, webhook retry mechanisms, and robust rate limiting.
 - **Hardware Optimization:** Includes `m4-pro-config.ts` for Apple Silicon optimization, dynamic model recommendations, dedicated Hardware Settings tab, memory pressure monitoring (GET `/api/llm/memory-pressure` with 30s polling), and Apple Silicon-specific helpers (`getAppleSiliconOptimalThreads`, `getAppleSiliconOptimalBatchSize`, `getAppleSiliconOptimalContextLength`).
+- **One-Click Publishing:** `POST /api/projects/:id/publish` bundles generated code into a self-contained HTML page served at `GET /api/published/:id`. Status check via `GET /api/projects/:id/publish/status`, unpublish via `DELETE /api/projects/:id/publish`. In-memory store for published apps.
+- **Export/Download:** `POST /api/projects/:id/package` creates ZIP with optional Docker, CI/CD (GitHub Actions), `.env.example`, and test scaffolding. `GET /api/projects/:id/download` for simple ZIP download. UI in PublishingPanel with Package/Docker/Deploy tabs.
 - **Consolidated Services:** `BaseOrchestrator<TEvent>` for orchestrators, `unified-autofix.service.ts` for autofix, and `ContextManager` facade for context management streamline the codebase.
 - **Component Modularity:** Large frontend components have been refactored into smaller, focused sub-components.
 

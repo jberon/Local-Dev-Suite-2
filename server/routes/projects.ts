@@ -1,4 +1,5 @@
 import { Router } from "express";
+import path from "path";
 import { storage } from "../storage";
 import { insertProjectSchema } from "@shared/schema";
 import { z } from "zod";
@@ -8,6 +9,19 @@ import { asyncHandler } from "../lib/async-handler";
 import { generationTracker } from "../services/generation-tracker.service";
 import { qualityScorecardService } from "../services/quality-scorecard.service";
 import { getErrorMessage } from "../lib/errors";
+
+function sanitizeFilePath(filePath: string): string | null {
+  const cleaned = filePath
+    .replace(/\\/g, "/")
+    .replace(/^\/+/, "")
+    .replace(/\.\.\//g, "")
+    .replace(/\/\.\.\//g, "/");
+  const normalized = path.posix.normalize(cleaned);
+  if (normalized.startsWith("..") || normalized.startsWith("/") || normalized.includes("..")) {
+    return null;
+  }
+  return normalized;
+}
 
 const router = Router();
 
@@ -221,6 +235,228 @@ router.get("/:id/quality-score", asyncHandler(async (req, res) => {
   }
 }));
 
+const packageSchema = z.object({
+  format: z.enum(["zip"]).default("zip"),
+  includeDocker: z.boolean().default(false),
+  includeCICD: z.boolean().default(false),
+  includeEnvTemplate: z.boolean().default(false),
+  includeTests: z.boolean().default(false),
+});
+
+function generateDockerfile(safeName: string, isFullStack: boolean): string {
+  if (isFullStack) {
+    return `FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM node:20-alpine
+WORKDIR /app
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/package*.json ./
+RUN npm ci --production
+EXPOSE 3000
+ENV NODE_ENV=production
+CMD ["node", "dist/index.js"]
+`;
+  }
+  return `FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+`;
+}
+
+function generateDockerCompose(safeName: string, isFullStack: boolean): string {
+  const services: string[] = [`  app:
+    build: .
+    ports:
+      - "3000:${isFullStack ? "3000" : "80"}"
+    restart: unless-stopped`];
+
+  if (isFullStack) {
+    services[0] += `
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/${safeName}
+      - NODE_ENV=production
+    depends_on:
+      - db`;
+    services.push(`  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${safeName}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"`);
+  }
+
+  let compose = `version: "3.8"
+services:
+${services.join("\n\n")}`;
+
+  if (isFullStack) {
+    compose += `
+
+volumes:
+  pgdata:`;
+  }
+
+  return compose + "\n";
+}
+
+function generateGithubActions(safeName: string): string {
+  return `name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test --if-present
+`;
+}
+
+function generateEnvTemplate(isFullStack: boolean): string {
+  let env = `# Application
+NODE_ENV=development
+PORT=3000
+`;
+  if (isFullStack) {
+    env += `
+# Database
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/myapp
+`;
+  }
+  return env;
+}
+
+function generateTestSetup(): string {
+  return `import { describe, it, expect } from "vitest";
+
+describe("App", () => {
+  it("should pass a basic test", () => {
+    expect(true).toBe(true);
+  });
+});
+`;
+}
+
+router.post("/:id/package", asyncHandler(async (req, res) => {
+  try {
+    const project = await storage.getProject(req.params.id as string);
+    if (!project) {
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    const files = project.generatedFiles || [];
+    if (files.length === 0) {
+      return res.status(400).json({ error: "No files to package" });
+    }
+
+    const parsed = packageSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+    }
+
+    const config = parsed.data;
+    const safeName = (project.name || "project").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const isFullStack = files.some(f =>
+      f.path?.includes("server") || f.path?.includes("api") || f.path?.includes("routes")
+    );
+
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}-project.zip"`);
+
+    const archive = archiver("zip", { zlib: { level: 9 } });
+
+    archive.on("error", (err) => {
+      logger.error("Package archive error", { error: err.message, projectId: req.params.id });
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to create package" });
+      }
+    });
+
+    archive.pipe(res);
+
+    for (const file of files) {
+      if (file.path && file.content != null) {
+        const safePath = sanitizeFilePath(file.path);
+        if (safePath) {
+          archive.append(file.content, { name: `${safeName}/${safePath}` });
+        }
+      }
+    }
+
+    if (config.includeDocker) {
+      archive.append(generateDockerfile(safeName, isFullStack), { name: `${safeName}/Dockerfile` });
+      archive.append(generateDockerCompose(safeName, isFullStack), { name: `${safeName}/docker-compose.yml` });
+      archive.append(".env\nnode_modules/\ndist/\n", { name: `${safeName}/.dockerignore` });
+    }
+
+    if (config.includeCICD) {
+      archive.append(generateGithubActions(safeName), { name: `${safeName}/.github/workflows/ci.yml` });
+    }
+
+    if (config.includeEnvTemplate) {
+      archive.append(generateEnvTemplate(isFullStack), { name: `${safeName}/.env.example` });
+    }
+
+    if (config.includeTests) {
+      archive.append(generateTestSetup(), { name: `${safeName}/tests/app.test.ts` });
+    }
+
+    const readme = `# ${project.name || safeName}
+
+${project.description || "Generated by LocalForge"}
+
+## Getting Started
+
+\`\`\`bash
+npm install
+npm run dev
+\`\`\`
+${config.includeDocker ? `
+## Docker
+
+\`\`\`bash
+docker-compose up -d
+\`\`\`
+` : ""}
+`;
+    archive.append(readme, { name: `${safeName}/README.md` });
+
+    await archive.finalize();
+  } catch (error: unknown) {
+    if (!res.headersSent) {
+      res.status(500).json({ error: getErrorMessage(error) });
+    }
+  }
+}));
+
 router.get("/:id/download", asyncHandler(async (req, res) => {
   try {
     const project = await storage.getProject(req.params.id as string);
@@ -251,7 +487,10 @@ router.get("/:id/download", asyncHandler(async (req, res) => {
 
     for (const file of files) {
       if (file.path && file.content != null) {
-        archive.append(file.content, { name: file.path });
+        const safePath = sanitizeFilePath(file.path);
+        if (safePath) {
+          archive.append(file.content, { name: safePath });
+        }
       }
     }
 
@@ -263,4 +502,107 @@ router.get("/:id/download", asyncHandler(async (req, res) => {
   }
 }));
 
+interface PublishedApp {
+  projectId: string;
+  projectName: string;
+  html: string;
+  publishedAt: number;
+  url: string;
+}
+
+const publishedApps = new Map<string, PublishedApp>();
+
+function bundleProjectToHtml(projectName: string, files: Array<{ path: string; content: string }>, generatedCode?: string | null): string {
+  const cssFiles = files.filter(f => f.path?.endsWith(".css"));
+  const jsFiles = files.filter(f => !f.path?.endsWith(".css"));
+  const cssContent = cssFiles.map(f => f.content).join("\n");
+  const jsContent = jsFiles.map(f => `// ${f.path}\n${f.content}`).join("\n\n");
+  const codeToUse = jsContent || generatedCode || "";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${projectName}</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    ${cssContent}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext } = React;
+    ${codeToUse}
+  </script>
+</body>
+</html>`;
+}
+
+router.post("/:id/publish", asyncHandler(async (req, res) => {
+  try {
+    const project = await storage.getProject(req.params.id as string);
+    if (!project) {
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    const files = project.generatedFiles || [];
+    const generatedCode = (project as any).generatedCode;
+    if (files.length === 0 && !generatedCode) {
+      return res.status(400).json({ error: "No code to publish. Generate some code first." });
+    }
+
+    const html = bundleProjectToHtml(project.name || "App", files, generatedCode);
+    const publishUrl = `/api/published/${project.id}`;
+
+    const published: PublishedApp = {
+      projectId: project.id,
+      projectName: project.name || "App",
+      html,
+      publishedAt: Date.now(),
+      url: publishUrl,
+    };
+
+    publishedApps.set(project.id, published);
+
+    logger.info("Project published", { projectId: project.id, name: project.name });
+
+    res.json({
+      success: true,
+      url: publishUrl,
+      publishedAt: published.publishedAt,
+      projectName: published.projectName,
+    });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/:id/publish/status", asyncHandler(async (req, res) => {
+  const published = publishedApps.get(req.params.id as string);
+  if (!published) {
+    return res.json({ published: false });
+  }
+  res.json({
+    published: true,
+    url: published.url,
+    publishedAt: published.publishedAt,
+    projectName: published.projectName,
+  });
+}));
+
+router.delete("/:id/publish", asyncHandler(async (req, res) => {
+  const deleted = publishedApps.delete(req.params.id as string);
+  res.json({ success: deleted });
+}));
+
 export default router;
+
+export function getPublishedApp(projectId: string): PublishedApp | undefined {
+  return publishedApps.get(projectId);
+}

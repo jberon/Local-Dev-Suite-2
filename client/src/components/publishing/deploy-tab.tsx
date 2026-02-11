@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   Server,
   Globe,
@@ -7,20 +9,190 @@ import {
   ExternalLink,
   Zap,
   Cloud,
+  Rocket,
+  Copy,
+  Check,
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import { CommandBlock } from "./shared-components";
+import { useToast } from "@/hooks/use-toast";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
-export function DeployTab() {
+interface DeployTabProps {
+  projectId?: number | string;
+  projectName?: string;
+  hasFiles?: boolean;
+}
+
+export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [copied, setCopied] = useState(false);
+
+  const { data: publishStatus, isLoading: isStatusLoading } = useQuery<{
+    published: boolean;
+    url?: string;
+    publishedAt?: number;
+    projectName?: string;
+  }>({
+    queryKey: ["/api/projects", projectId, "publish", "status"],
+    queryFn: async () => {
+      if (!projectId) return { published: false };
+      const res = await fetch(`/api/projects/${projectId}/publish/status`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    staleTime: 10_000,
+  });
+
+  const publishMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/publish`);
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "publish", "status"] });
+      toast({ title: "Published!", description: "Your app is now live." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Publish failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const unpublishMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("DELETE", `/api/projects/${projectId}/publish`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "publish", "status"] });
+      toast({ title: "Unpublished", description: "Your app has been taken offline." });
+    },
+  });
+
+  const handleCopyUrl = () => {
+    if (publishStatus?.url) {
+      const fullUrl = `${window.location.origin}${publishStatus.url}`;
+      navigator.clipboard.writeText(fullUrl);
+      setCopied(true);
+      toast({ title: "Link copied!" });
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const fullPublishUrl = publishStatus?.url ? `${window.location.origin}${publishStatus.url}` : null;
+
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
-            <Cloud className="h-4 w-4" />
-            Deployment Options
+            <Rocket className="h-4 w-4" />
+            One-Click Publish
           </CardTitle>
           <CardDescription>
-            Choose where to deploy your application
+            Instantly make your app available at a live URL
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isStatusLoading ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+              <span className="ml-2 text-sm text-muted-foreground">Checking publish status...</span>
+            </div>
+          ) : publishStatus?.published ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                  <CheckCircle2 className="h-3 w-3 mr-1" />
+                  Live
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  Published {publishStatus.publishedAt ? new Date(publishStatus.publishedAt).toLocaleString() : ""}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 p-3 rounded-md border bg-muted/30">
+                <Globe className="h-4 w-4 text-muted-foreground shrink-0" />
+                <code className="text-sm flex-1 truncate" data-testid="text-publish-url">{fullPublishUrl}</code>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleCopyUrl}
+                  data-testid="button-copy-url"
+                >
+                  {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </div>
+
+              <div className="flex gap-2">
+                <Button asChild className="flex-1" data-testid="button-open-published">
+                  <a href={publishStatus.url} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="h-4 w-4 mr-2" />
+                    Open Live App
+                  </a>
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => publishMutation.mutate()}
+                  disabled={publishMutation.isPending}
+                  data-testid="button-republish"
+                >
+                  {publishMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => unpublishMutation.mutate()}
+                  disabled={unpublishMutation.isPending}
+                  data-testid="button-unpublish"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Publish your generated app to get an instant shareable link. Your app will be bundled into a standalone page anyone can view.
+              </p>
+              <Button
+                onClick={() => publishMutation.mutate()}
+                disabled={publishMutation.isPending || !projectId || !hasFiles}
+                className="w-full"
+                size="lg"
+                data-testid="button-publish"
+              >
+                {publishMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Publishing...
+                  </>
+                ) : (
+                  <>
+                    <Rocket className="h-4 w-4 mr-2" />
+                    Publish Now
+                  </>
+                )}
+              </Button>
+              {!hasFiles && (
+                <p className="text-xs text-muted-foreground text-center">
+                  Generate some code first to publish your app
+                </p>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Cloud className="h-4 w-4" />
+            External Deployment
+          </CardTitle>
+          <CardDescription>
+            Deploy to your own server or cloud platform
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

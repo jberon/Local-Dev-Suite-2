@@ -99,7 +99,11 @@ export function PublishingPanel({ projectId, projectName, generatedFiles, isFull
               </TabsContent>
 
               <TabsContent value="deploy" className="m-0">
-                <DeployTab />
+                <DeployTab
+                  projectId={projectId}
+                  projectName={projectName}
+                  hasFiles={fileCount > 0}
+                />
               </TabsContent>
             </div>
           </ScrollArea>

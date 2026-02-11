@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 
-import projectRoutes from "./routes/projects";
+import projectRoutes, { getPublishedApp } from "./routes/projects";
 import fileRoutes from "./routes/files";
 import versionRoutes from "./routes/versions";
 import packageRoutes from "./routes/package";
@@ -96,6 +96,16 @@ export async function registerRoutes(
   // --- Integration ---
   app.use("/api/templates", apiRateLimiter, templateRoutes);
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
+
+  // --- Published Apps (served as standalone HTML) ---
+  app.get("/api/published/:id", (req, res) => {
+    const published = getPublishedApp(req.params.id);
+    if (!published) {
+      return res.status(404).send(`<!DOCTYPE html><html><body style="font-family:system-ui;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#111;color:#fff"><div style="text-align:center"><h1>Not Published</h1><p>This app hasn't been published yet or has been unpublished.</p></div></body></html>`);
+    }
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(published.html);
+  });
 
   return httpServer;
 }

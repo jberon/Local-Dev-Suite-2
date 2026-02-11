@@ -8,6 +8,10 @@ import {
   MODEL_CATALOG,
   APPLE_SILICON_CHIPS,
   detectedChip,
+  getAppleSiliconOptimalThreads,
+  getAppleSiliconOptimalBatchSize,
+  getAppleSiliconOptimalContextLength,
+  getMemoryPressure,
   type M4ProConfig,
 } from "./m4-pro-config";
 
@@ -471,5 +475,137 @@ describe("M4_PRO_OPTIMIZED derived values", () => {
 
   it("unifiedMemoryGB matches detectedHardware.totalMemoryGB", () => {
     expect(M4_PRO_OPTIMIZED.hardware.unifiedMemoryGB).toBe(detectedHardware.totalMemoryGB);
+  });
+});
+
+describe("getAppleSiliconOptimalThreads", () => {
+  it("returns at least 4 threads without chip info", () => {
+    const threads = getAppleSiliconOptimalThreads(null, 2);
+    expect(threads).toBe(4);
+  });
+
+  it("returns floor(cores * 0.75) for non-Apple Silicon with many cores", () => {
+    const threads = getAppleSiliconOptimalThreads(null, 12);
+    expect(threads).toBe(9);
+  });
+
+  it("returns pCores - 1 for Apple Silicon", () => {
+    const chip = APPLE_SILICON_CHIPS["m4-pro"];
+    const threads = getAppleSiliconOptimalThreads(chip, 14);
+    const pCores = Math.ceil(14 * 0.7);
+    expect(threads).toBe(Math.max(4, pCores - 1));
+  });
+
+  it("never returns less than 4 for Apple Silicon", () => {
+    const chip = APPLE_SILICON_CHIPS["m1"];
+    const threads = getAppleSiliconOptimalThreads(chip, 4);
+    expect(threads).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("getAppleSiliconOptimalBatchSize", () => {
+  it("returns 512 without chip info", () => {
+    expect(getAppleSiliconOptimalBatchSize(null, 32)).toBe(512);
+  });
+
+  it("returns 2048 for chips with bandwidth >= 400", () => {
+    const chip = APPLE_SILICON_CHIPS["m1-max"];
+    expect(chip.memoryBandwidthGBps).toBeGreaterThanOrEqual(400);
+    expect(getAppleSiliconOptimalBatchSize(chip, 64)).toBe(2048);
+  });
+
+  it("returns 1024 for chips with bandwidth >= 200 and < 400", () => {
+    const chip = APPLE_SILICON_CHIPS["m4-pro"];
+    expect(chip.memoryBandwidthGBps).toBeGreaterThanOrEqual(200);
+    expect(chip.memoryBandwidthGBps).toBeLessThan(400);
+    expect(getAppleSiliconOptimalBatchSize(chip, 32)).toBe(1024);
+  });
+
+  it("returns 512 for chips with bandwidth >= 100 and < 200", () => {
+    const chip = APPLE_SILICON_CHIPS["m4"];
+    expect(chip.memoryBandwidthGBps).toBeGreaterThanOrEqual(100);
+    expect(chip.memoryBandwidthGBps).toBeLessThan(200);
+    expect(getAppleSiliconOptimalBatchSize(chip, 16)).toBe(512);
+  });
+
+  it("returns 256 for chips with bandwidth < 100", () => {
+    const chip = APPLE_SILICON_CHIPS["m1"];
+    expect(chip.memoryBandwidthGBps).toBeLessThan(100);
+    expect(getAppleSiliconOptimalBatchSize(chip, 8)).toBe(256);
+  });
+});
+
+describe("getAppleSiliconOptimalContextLength", () => {
+  it("returns 65536 for non-Apple with >= 48GB", () => {
+    expect(getAppleSiliconOptimalContextLength(null, 48)).toBe(65536);
+  });
+
+  it("returns 32768 for non-Apple with >= 24GB", () => {
+    expect(getAppleSiliconOptimalContextLength(null, 24)).toBe(32768);
+  });
+
+  it("returns 16384 for non-Apple with >= 16GB", () => {
+    expect(getAppleSiliconOptimalContextLength(null, 16)).toBe(16384);
+  });
+
+  it("returns 8192 for non-Apple with < 16GB", () => {
+    expect(getAppleSiliconOptimalContextLength(null, 8)).toBe(8192);
+  });
+
+  it("returns 131072 for Apple Silicon with >= 96GB", () => {
+    const chip = APPLE_SILICON_CHIPS["m2-ultra"];
+    expect(getAppleSiliconOptimalContextLength(chip, 96)).toBe(131072);
+  });
+
+  it("returns 65536 for Apple Silicon with >= 64GB", () => {
+    const chip = APPLE_SILICON_CHIPS["m4-max"];
+    expect(getAppleSiliconOptimalContextLength(chip, 64)).toBe(65536);
+  });
+
+  it("returns 32768 for Apple Silicon with >= 36GB", () => {
+    const chip = APPLE_SILICON_CHIPS["m3-max"];
+    expect(getAppleSiliconOptimalContextLength(chip, 36)).toBe(32768);
+  });
+
+  it("returns 16384 for Apple Silicon with >= 24GB", () => {
+    const chip = APPLE_SILICON_CHIPS["m3-pro"];
+    expect(getAppleSiliconOptimalContextLength(chip, 24)).toBe(16384);
+  });
+
+  it("returns 8192 for Apple Silicon with < 24GB", () => {
+    const chip = APPLE_SILICON_CHIPS["m1"];
+    expect(getAppleSiliconOptimalContextLength(chip, 16)).toBe(8192);
+  });
+});
+
+describe("getMemoryPressure", () => {
+  it("returns required fields", () => {
+    const pressure = getMemoryPressure();
+    expect(pressure).toHaveProperty("level");
+    expect(pressure).toHaveProperty("usedPercent");
+    expect(pressure).toHaveProperty("freeMemoryGB");
+    expect(pressure).toHaveProperty("totalMemoryGB");
+    expect(pressure).toHaveProperty("recommendation");
+  });
+
+  it("level is one of normal, warning, critical", () => {
+    const pressure = getMemoryPressure();
+    expect(["normal", "warning", "critical"]).toContain(pressure.level);
+  });
+
+  it("usedPercent is between 0 and 100", () => {
+    const pressure = getMemoryPressure();
+    expect(pressure.usedPercent).toBeGreaterThanOrEqual(0);
+    expect(pressure.usedPercent).toBeLessThanOrEqual(100);
+  });
+
+  it("totalMemoryGB is positive", () => {
+    const pressure = getMemoryPressure();
+    expect(pressure.totalMemoryGB).toBeGreaterThan(0);
+  });
+
+  it("freeMemoryGB is non-negative", () => {
+    const pressure = getMemoryPressure();
+    expect(pressure.freeMemoryGB).toBeGreaterThanOrEqual(0);
   });
 });

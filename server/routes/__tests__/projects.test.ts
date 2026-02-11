@@ -332,3 +332,152 @@ describe("GET /projects/:id/download", () => {
     expect(res._json.error).toBe("No files to download");
   });
 });
+
+describe("POST /projects/:id/publish", () => {
+  it("returns 404 when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(undefined);
+    const req = createMockReq({ params: { id: "missing" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res._json.error).toBe("Project not found");
+  });
+
+  it("returns 400 when project has no files and no generated code", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "p1",
+      name: "EmptyApp",
+      generatedFiles: [],
+    });
+    const req = createMockReq({ params: { id: "p1" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res._json.error).toContain("No code to publish");
+  });
+
+  it("publishes project with generated files", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "p1",
+      name: "TestApp",
+      generatedFiles: [{ path: "App.jsx", content: "function App() { return <div>Hello</div>; }" }],
+    });
+    const req = createMockReq({ params: { id: "p1" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+    expect(res._json.success).toBe(true);
+    expect(res._json.url).toBe("/api/published/p1");
+    expect(res._json.projectName).toBe("TestApp");
+    expect(res._json.publishedAt).toBeGreaterThan(0);
+  });
+
+  it("publishes project with only generatedCode (no files)", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "p2",
+      name: "CodeOnly",
+      generatedFiles: [],
+      generatedCode: "function App() { return <div>Code</div>; }",
+    });
+    const req = createMockReq({ params: { id: "p2" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+    expect(res._json.success).toBe(true);
+    expect(res._json.url).toBe("/api/published/p2");
+  });
+
+  it("defaults project name to 'App' when name is missing", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "p3",
+      generatedFiles: [{ path: "index.js", content: "x" }],
+    });
+    const req = createMockReq({ params: { id: "p3" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+    expect(res._json.projectName).toBe("App");
+  });
+});
+
+describe("GET /projects/:id/publish/status", () => {
+  it("returns published: false when not published", async () => {
+    const req = createMockReq({ params: { id: "unpublished" } });
+    const res = createMockRes();
+    await getHandler("get", "/:id/publish/status")(req, res);
+    expect(res._json).toEqual({ published: false });
+  });
+
+  it("returns published: true with details after publishing", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "pub1",
+      name: "Published",
+      generatedFiles: [{ path: "App.jsx", content: "code" }],
+    });
+    const publishReq = createMockReq({ params: { id: "pub1" } });
+    const publishRes = createMockRes();
+    await getHandler("post", "/:id/publish")(publishReq, publishRes);
+
+    const statusReq = createMockReq({ params: { id: "pub1" } });
+    const statusRes = createMockRes();
+    await getHandler("get", "/:id/publish/status")(statusReq, statusRes);
+    expect(statusRes._json.published).toBe(true);
+    expect(statusRes._json.url).toBe("/api/published/pub1");
+    expect(statusRes._json.projectName).toBe("Published");
+    expect(statusRes._json.publishedAt).toBeGreaterThan(0);
+  });
+});
+
+describe("DELETE /projects/:id/publish", () => {
+  it("returns success: false when not published", async () => {
+    const req = createMockReq({ params: { id: "never-published" } });
+    const res = createMockRes();
+    await getHandler("delete", "/:id/publish")(req, res);
+    expect(res._json.success).toBe(false);
+  });
+
+  it("unpublishes and returns success: true", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "del1",
+      name: "ToDelete",
+      generatedFiles: [{ path: "App.jsx", content: "code" }],
+    });
+    const publishReq = createMockReq({ params: { id: "del1" } });
+    const publishRes = createMockRes();
+    await getHandler("post", "/:id/publish")(publishReq, publishRes);
+
+    const delReq = createMockReq({ params: { id: "del1" } });
+    const delRes = createMockRes();
+    await getHandler("delete", "/:id/publish")(delReq, delRes);
+    expect(delRes._json.success).toBe(true);
+
+    const statusReq = createMockReq({ params: { id: "del1" } });
+    const statusRes = createMockRes();
+    await getHandler("get", "/:id/publish/status")(statusReq, statusRes);
+    expect(statusRes._json.published).toBe(false);
+  });
+});
+
+describe("getPublishedApp export", () => {
+  it("returns published app data", async () => {
+    mockStorage.getProject.mockResolvedValue({
+      id: "export1",
+      name: "ExportTest",
+      generatedFiles: [{ path: "App.jsx", content: "test code" }],
+    });
+    const req = createMockReq({ params: { id: "export1" } });
+    const res = createMockRes();
+    await getHandler("post", "/:id/publish")(req, res);
+
+    const mod = await import("../projects");
+    const app = mod.getPublishedApp("export1");
+    expect(app).toBeDefined();
+    expect(app?.projectId).toBe("export1");
+    expect(app?.projectName).toBe("ExportTest");
+    expect(app?.html).toContain("<!DOCTYPE html>");
+    expect(app?.html).toContain("test code");
+  });
+
+  it("returns undefined for non-published project", async () => {
+    const mod = await import("../projects");
+    const app = mod.getPublishedApp("nonexistent");
+    expect(app).toBeUndefined();
+  });
+});

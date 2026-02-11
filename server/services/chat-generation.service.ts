@@ -1,19 +1,15 @@
+import { storage } from "../storage";
+import { LLM_DEFAULTS, getActiveLLMClient } from "../llm-client";
+import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../routes/llm";
+import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
+import { shouldUseWebSearch, decideWebSearchAction } from "./web-search-classifier.service";
 import {
-  storage,
-  LLM_DEFAULTS,
-  getActiveLLMClient,
-  SYSTEM_PROMPT,
-  REFINEMENT_SYSTEM,
-  searchWeb,
-  formatSearchResultsForContext,
-  shouldUseWebSearch,
-  decideWebSearchAction,
   getModelForPhase,
   validateCodeSyntax,
   extractLLMLimitations,
   extractCodeFromLLMResponse,
   attemptCodeFix,
-} from "../routes/generation/index";
+} from "../routes/generation/shared";
 import { logger } from "../lib/logger";
 import { BaseService } from "../lib/base-service";
 import { generationTracker } from "./generation-tracker.service";

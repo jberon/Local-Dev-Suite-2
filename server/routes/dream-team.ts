@@ -42,12 +42,12 @@ const analyzeSpecialistsSchema = z.object({
   temperature: z.number().optional(),
 });
 
-router.get("/members", (req, res) => {
+router.get("/members", asyncHandler(async (req, res) => {
   res.json({
     core: CORE_DREAM_TEAM,
     description: "The core Dream Team members available for all projects",
   });
-});
+}));
 
 router.get("/projects/:projectId/team", asyncHandler(async (req, res) => {
   const projectId = req.params.projectId as string;

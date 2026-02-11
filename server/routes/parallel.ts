@@ -23,15 +23,15 @@ router.get("/pool/discover", asyncHandler(async (_req: Request, res: Response) =
   }
 }));
 
-router.get("/pool/stats", (_req: Request, res: Response) => {
+router.get("/pool/stats", asyncHandler(async (_req: Request, res: Response) => {
   res.json(modelPoolManager.getStats());
-});
+}));
 
-router.get("/pool/slots", (_req: Request, res: Response) => {
+router.get("/pool/slots", asyncHandler(async (_req: Request, res: Response) => {
   res.json(modelPoolManager.getSlots());
-});
+}));
 
-router.post("/pool/configure", (req: Request, res: Response) => {
+router.post("/pool/configure", asyncHandler(async (req: Request, res: Response) => {
   const { endpoints, maxSlotsPerModel, roleAssignments } = req.body;
 
   if (endpoints && Array.isArray(endpoints)) {
@@ -49,20 +49,20 @@ router.post("/pool/configure", (req: Request, res: Response) => {
   }
 
   res.json({ success: true, stats: modelPoolManager.getStats() });
-});
+}));
 
-router.post("/pool/start-discovery", (req: Request, res: Response) => {
+router.post("/pool/start-discovery", asyncHandler(async (req: Request, res: Response) => {
   const { intervalMs } = req.body;
   modelPoolManager.startDiscovery(intervalMs);
   res.json({ success: true, message: "Discovery started" });
-});
+}));
 
-router.post("/pool/stop-discovery", (_req: Request, res: Response) => {
+router.post("/pool/stop-discovery", asyncHandler(async (_req: Request, res: Response) => {
   modelPoolManager.stopDiscovery();
   res.json({ success: true, message: "Discovery stopped" });
-});
+}));
 
-router.post("/pool/role", (req: Request, res: Response) => {
+router.post("/pool/role", asyncHandler(async (req: Request, res: Response) => {
   const { model, role } = req.body;
   if (!model || !role) {
     return res.status(400).json({ error: "model and role are required" });
@@ -72,21 +72,21 @@ router.post("/pool/role", (req: Request, res: Response) => {
   }
   modelPoolManager.setRoleAssignment(model, role);
   res.json({ success: true });
-});
+}));
 
-router.get("/pipeline/config", (_req: Request, res: Response) => {
+router.get("/pipeline/config", asyncHandler(async (_req: Request, res: Response) => {
   res.json(parallelPipelineService.getConfig());
-});
+}));
 
-router.post("/pipeline/configure", (req: Request, res: Response) => {
+router.post("/pipeline/configure", asyncHandler(async (req: Request, res: Response) => {
   const config = req.body;
   parallelPipelineService.configure(config);
   res.json({ success: true, config: parallelPipelineService.getConfig() });
-});
+}));
 
-router.get("/pipeline/state", (_req: Request, res: Response) => {
+router.get("/pipeline/state", asyncHandler(async (_req: Request, res: Response) => {
   res.json(parallelPipelineService.getExecutionState());
-});
+}));
 
 router.get("/orchestrator/status", asyncHandler(async (_req: Request, res: Response) => {
   try {

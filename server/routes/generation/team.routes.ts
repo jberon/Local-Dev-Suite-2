@@ -1,14 +1,13 @@
 import { Router } from "express";
-import {
-  storage,
-  z,
-  llmSettingsSchema,
-  generationRateLimiter,
-  asyncHandler,
-  createOrchestrator,
-  createProductionOrchestrator,
-} from "./index";
-import type { OrchestratorEvent, ProductionEvent } from "./index";
+import { z } from "zod";
+import { storage } from "../../storage";
+import { llmSettingsSchema } from "@shared/schema";
+import { generationRateLimiter } from "../../middleware/rate-limit";
+import { asyncHandler } from "../../lib/async-handler";
+import { createOrchestrator } from "../../services/orchestrator.service";
+import type { OrchestratorEvent } from "../../services/orchestrator.service";
+import { createProductionOrchestrator } from "../../services/production-orchestrator.service";
+import type { ProductionEvent } from "../../services/production-orchestrator.service";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
 import { createSSEConnection } from "../../lib/sse";

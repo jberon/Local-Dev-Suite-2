@@ -145,7 +145,7 @@ router.post("/analyze/:sessionId", asyncHandler((req: Request, res: Response) =>
   res.json(analysis);
 }));
 
-router.post("/classify-intent", (req: Request, res: Response) => {
+router.post("/classify-intent", asyncHandler(async (req: Request, res: Response) => {
   try {
     const { message } = z.object({ message: z.string() }).parse(req.body);
     const classification = discussionModeService.classifyIntent(message);
@@ -153,7 +153,7 @@ router.post("/classify-intent", (req: Request, res: Response) => {
   } catch (error: unknown) {
     res.status(400).json({ error: getErrorMessage(error) });
   }
-});
+}));
 
 router.delete("/session/:projectId", asyncHandler((req: Request, res: Response) => {
   const projectId = req.params.projectId as string;

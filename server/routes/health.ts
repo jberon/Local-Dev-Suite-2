@@ -158,9 +158,9 @@ router.get("/ready", asyncHandler(async (req, res) => {
   }
 }));
 
-router.get("/live", (_req, res) => {
+router.get("/live", asyncHandler(async (_req, res) => {
   res.json({ alive: true, timestamp: Date.now(), pid: process.pid });
-});
+}));
 
 router.get("/dashboard", asyncHandler(async (req, res) => {
   const startTime = Date.now();
@@ -260,13 +260,13 @@ router.get("/dashboard", asyncHandler(async (req, res) => {
   });
 }));
 
-router.get("/heap", (req, res) => {
+router.get("/heap", asyncHandler(async (req, res) => {
   const stats = heapMonitorService.getStats();
   res.json(stats);
-});
+}));
 
-router.get("/metrics", (req, res) => {
+router.get("/metrics", asyncHandler(async (req, res) => {
   res.json(metricsCollector.getMetrics());
-});
+}));
 
 export default router;

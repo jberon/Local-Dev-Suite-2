@@ -1,20 +1,18 @@
 import { Router } from "express";
+import { z } from "zod";
+import { storage } from "../../storage";
+import { LLM_DEFAULTS, getActiveLLMClient } from "../../llm-client";
+import { llmSettingsSchema, dataModelSchema } from "@shared/schema";
+import { generateFullStackProject } from "../../code-generator";
+import { validateGeneratedCode } from "../../generators/validator";
+import { asyncHandler } from "../../lib/async-handler";
+import { SYSTEM_PROMPT } from "../llm";
 import {
-  storage,
-  LLM_DEFAULTS,
-  getActiveLLMClient,
-  z,
-  SYSTEM_PROMPT,
-  dataModelSchema,
-  generateFullStackProject,
-  validateGeneratedCode,
-  llmSettingsSchema,
-  asyncHandler,
   PLANNING_SYSTEM_PROMPT,
   getModelForPhase,
   extractLLMLimitations,
   extractCodeFromLLMResponse,
-} from "./index";
+} from "./shared";
 import { generateRateLimit } from "../../middleware/rate-limiter";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
 import { logger } from "../../lib/logger";

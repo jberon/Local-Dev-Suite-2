@@ -18,7 +18,7 @@ const router = Router();
 const writeRateLimiter = new RateLimiter(30, 5);
 const writeRateLimit = rateLimitMiddleware(writeRateLimiter);
 
-router.get("/stream", (req, res) => {
+router.get("/stream", asyncHandler(async (req, res) => {
   const sse = createSSEConnection(req, res, "agent-queue-stream");
   sse.sendData({ type: "connected" });
 
@@ -89,7 +89,7 @@ router.get("/stream", (req, res) => {
     parallelAgentQueue.off("stats:update", onStatsUpdate);
     clearInterval(resourceInterval);
   });
-});
+}));
 
 router.get("/models", asyncHandler(async (_req, res) => {
   const resources = parallelAgentQueue.getResourceInfo();

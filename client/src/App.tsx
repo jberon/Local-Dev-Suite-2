@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { ThemeProvider } from "@/hooks/use-theme";
+import { ExperienceLevelProvider } from "@/contexts/experience-level-context";
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -73,12 +74,14 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <TooltipProvider>
-          <ErrorBoundary>
-            <Toaster />
-            <Router />
-          </ErrorBoundary>
-        </TooltipProvider>
+        <ExperienceLevelProvider>
+          <TooltipProvider>
+            <ErrorBoundary>
+              <Toaster />
+              <Router />
+            </ErrorBoundary>
+          </TooltipProvider>
+        </ExperienceLevelProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

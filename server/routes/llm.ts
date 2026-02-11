@@ -117,7 +117,7 @@ router.post("/status", asyncHandler(async (req, res) => {
   }
 }));
 
-router.get("/queue-status", (_req, res) => {
+router.get("/queue-status", asyncHandler(async (_req, res) => {
   const extendedQueue = getExtendedQueueTelemetry();
   res.json({
     queue: {
@@ -131,16 +131,16 @@ router.get("/queue-status", (_req, res) => {
     telemetry: getTelemetry(),
     circuitBreaker: getCircuitBreakerStatus(),
   });
-});
+}));
 
-router.post("/reset-circuit-breaker", (_req, res) => {
+router.post("/reset-circuit-breaker", asyncHandler(async (_req, res) => {
   resetCircuitBreaker();
   res.json({ 
     success: true, 
     message: "Circuit breaker reset",
     status: getCircuitBreakerStatus(),
   });
-});
+}));
 
 router.get("/models", asyncHandler(async (req, res) => {
   const endpoint = (req.query.endpoint as string) || LLM.DEFAULT_ENDPOINT;
@@ -457,15 +457,15 @@ router.post("/test-cloud", asyncHandler(async (req, res) => {
   }
 }));
 
-router.get("/cloud-settings", (_req, res) => {
+router.get("/cloud-settings", asyncHandler(async (_req, res) => {
   res.json(getCloudSettings());
-});
+}));
 
-router.post("/cloud-settings", (req, res) => {
+router.post("/cloud-settings", asyncHandler(async (req, res) => {
   setCloudSettings(req.body);
   logger.info("Cloud LLM settings updated", { provider: req.body.provider });
   res.json({ success: true });
-});
+}));
 
 router.get("/active-provider", asyncHandler(async (_req, res) => {
   const cloudActive = isCloudProviderActive();

@@ -8,7 +8,7 @@ import { HomeHeader } from "@/components/home-header";
 import { KeyboardShortcutsDialog, useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { HomePanelsProvider, useHomePanels } from "@/contexts/home-panels-context";
 import { GenerationProvider, useGeneration } from "@/contexts/generation-context";
-import { ExperienceLevelProvider, useExperienceLevel } from "@/contexts/experience-level-context";
+import { useExperienceLevel } from "@/contexts/experience-level-context";
 import { type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileHomeLayout } from "@/components/mobile-home-layout";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -36,13 +36,11 @@ import { HomeNoProject } from "@/components/home/home-no-project";
 
 export default function Home() {
   return (
-    <ExperienceLevelProvider>
-      <GenerationProvider>
-        <HomePanelsProvider>
-          <HomeInner />
-        </HomePanelsProvider>
-      </GenerationProvider>
-    </ExperienceLevelProvider>
+    <GenerationProvider>
+      <HomePanelsProvider>
+        <HomeInner />
+      </HomePanelsProvider>
+    </GenerationProvider>
   );
 }
 

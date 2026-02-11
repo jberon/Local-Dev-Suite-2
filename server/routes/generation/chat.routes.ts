@@ -1,10 +1,8 @@
 import { Router } from "express";
-import {
-  z,
-  asyncHandler,
-  llmSettingsSchema,
-  chatRequestSchema,
-} from "./index";
+import { z } from "zod";
+import { asyncHandler } from "../../lib/async-handler";
+import { llmSettingsSchema } from "@shared/schema";
+import { chatRequestSchema } from "./shared";
 import { chatRateLimit } from "../../middleware/rate-limiter";
 import { chatGenerationService, SSEWriter } from "../../services/chat-generation.service";
 import { logger } from "../../lib/logger";

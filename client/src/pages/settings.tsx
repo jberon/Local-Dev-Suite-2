@@ -227,35 +227,35 @@ export default function SettingsPage() {
         </div>
 
         <Tabs defaultValue="connection" className="w-full">
-          <TabsList className="grid w-full mb-6" style={{ gridTemplateColumns: `repeat(${2 + (isFeatureVisible("settings-models") ? 1 : 0) + (isFeatureVisible("settings-hardware") ? 1 : 0) + (isFeatureVisible("settings-cloud") ? 1 : 0) + (isFeatureVisible("settings-privacy") ? 1 : 0)}, minmax(0, 1fr))` }} data-testid="settings-tabs">
-            <TabsTrigger value="connection" data-testid="tab-connection">
+          <TabsList className="flex w-full mb-6 overflow-x-auto justify-start md:justify-center gap-1" data-testid="settings-tabs">
+            <TabsTrigger value="connection" className="shrink-0 whitespace-nowrap" data-testid="tab-connection">
               <Wifi className="w-4 h-4 mr-2" />
               Connection
             </TabsTrigger>
             {isFeatureVisible("settings-models") && (
-              <TabsTrigger value="models" data-testid="tab-models">
+              <TabsTrigger value="models" className="shrink-0 whitespace-nowrap" data-testid="tab-models">
                 <Brain className="w-4 h-4 mr-2" />
                 Models
               </TabsTrigger>
             )}
             {isFeatureVisible("settings-hardware") && (
-              <TabsTrigger value="hardware" data-testid="tab-hardware">
+              <TabsTrigger value="hardware" className="shrink-0 whitespace-nowrap" data-testid="tab-hardware">
                 <Cpu className="w-4 h-4 mr-2" />
                 Hardware
               </TabsTrigger>
             )}
             {isFeatureVisible("settings-cloud") && (
-              <TabsTrigger value="cloud" data-testid="tab-cloud">
+              <TabsTrigger value="cloud" className="shrink-0 whitespace-nowrap" data-testid="tab-cloud">
                 <Cloud className="w-4 h-4 mr-2" />
                 Cloud
               </TabsTrigger>
             )}
-            <TabsTrigger value="interface" data-testid="tab-interface">
+            <TabsTrigger value="interface" className="shrink-0 whitespace-nowrap" data-testid="tab-interface">
               <Monitor className="w-4 h-4 mr-2" />
               Interface
             </TabsTrigger>
             {isFeatureVisible("settings-privacy") && (
-              <TabsTrigger value="privacy" data-testid="tab-privacy">
+              <TabsTrigger value="privacy" className="shrink-0 whitespace-nowrap" data-testid="tab-privacy">
                 <Shield className="w-4 h-4 mr-2" />
                 Privacy
               </TabsTrigger>

@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    include: ["server/**/*.test.ts", "shared/**/*.test.ts"],
+    include: ["server/**/*.test.ts", "shared/**/*.test.ts", "client/src/hooks/**/*.test.ts", "client/src/**/*.logic.test.ts"],
     exclude: ["node_modules", ".cache"],
     coverage: {
       provider: "v8",

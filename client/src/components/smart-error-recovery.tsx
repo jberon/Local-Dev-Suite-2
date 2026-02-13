@@ -6,13 +6,14 @@ import {
   AlertTriangle, RefreshCw, WifiOff, Bug, Lightbulb,
   ChevronDown, ChevronUp, Copy, Check,
 } from "lucide-react";
+import { classifyError } from "@/lib/error-classifier";
 
-interface ErrorSuggestion {
-  title: string;
-  description: string;
-  action?: () => void;
-  actionLabel?: string;
-}
+const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
+  "wifi-off": WifiOff,
+  "refresh": RefreshCw,
+  "bug": Bug,
+  "alert": AlertTriangle,
+};
 
 interface SmartErrorRecoveryProps {
   error: string | null;
@@ -21,56 +22,6 @@ interface SmartErrorRecoveryProps {
   onReconnect?: () => void;
   onDismiss?: () => void;
   isRetrying?: boolean;
-}
-
-function classifyError(error: string): { type: string; icon: React.ComponentType<{ className?: string }>; suggestions: ErrorSuggestion[] } {
-  const lowerErr = error.toLowerCase();
-
-  if (lowerErr.includes("econnrefused") || lowerErr.includes("network") || lowerErr.includes("fetch") || lowerErr.includes("connection")) {
-    return {
-      type: "Connection Error",
-      icon: WifiOff,
-      suggestions: [
-        { title: "Check LM Studio", description: "Make sure LM Studio is running and a model is loaded." },
-        { title: "Verify endpoint", description: "Go to Settings and confirm your API endpoint URL is correct." },
-        { title: "Restart server", description: "Try restarting LM Studio or the cloud provider service." },
-      ],
-    };
-  }
-
-  if (lowerErr.includes("timeout") || lowerErr.includes("timed out") || lowerErr.includes("deadline")) {
-    return {
-      type: "Timeout Error",
-      icon: RefreshCw,
-      suggestions: [
-        { title: "Simplify your prompt", description: "Try a shorter, more focused description to reduce generation time." },
-        { title: "Use a smaller model", description: "Larger models take longer. Try a smaller, faster model." },
-        { title: "Check system resources", description: "Close other applications to free up memory and CPU." },
-      ],
-    };
-  }
-
-  if (lowerErr.includes("syntax") || lowerErr.includes("parse") || lowerErr.includes("invalid") || lowerErr.includes("validation")) {
-    return {
-      type: "Validation Error",
-      icon: Bug,
-      suggestions: [
-        { title: "Rephrase your prompt", description: "Try describing your app differently with clearer structure." },
-        { title: "Try again", description: "The AI sometimes generates imperfect code. Retrying often fixes it." },
-        { title: "Break it down", description: "Start with a simpler version and iterate from there." },
-      ],
-    };
-  }
-
-  return {
-    type: "Error",
-    icon: AlertTriangle,
-    suggestions: [
-      { title: "Try again", description: "Temporary issues often resolve on retry." },
-      { title: "Simplify", description: "Try a simpler prompt to isolate the issue." },
-      { title: "Check settings", description: "Verify your model and API configuration in Settings." },
-    ],
-  };
 }
 
 export function SmartErrorRecovery({
@@ -85,7 +36,9 @@ export function SmartErrorRecovery({
 
   if (!error) return null;
 
-  const { type, icon: ErrorIcon, suggestions } = classifyError(error);
+  const classified = classifyError(error);
+  const { type, suggestions } = classified;
+  const ErrorIcon = iconMap[classified.icon] || AlertTriangle;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(error);

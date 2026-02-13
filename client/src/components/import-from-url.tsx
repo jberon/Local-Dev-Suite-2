@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Globe, Loader2, ArrowRight, AlertTriangle, Check } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
+import { isValidUrl } from "@/lib/share-utils";
 import { useToast } from "@/hooks/use-toast";
 
 interface ImportJob {
@@ -87,14 +88,6 @@ export function ImportFromUrl({ open, onOpenChange, onImportComplete }: ImportFr
     }
   };
 
-  const isValidUrl = (value: string) => {
-    try {
-      new URL(value);
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { setJob(null); setUrl(""); } }}>

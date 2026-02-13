@@ -22,6 +22,7 @@ import {
 import { Share2, Copy, Check, Trash2, Link, Clock, Loader2 } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { formatExpiry, EXPIRY_OPTIONS } from "@/lib/share-utils";
 
 interface ShareToken {
   id: string;
@@ -52,15 +53,8 @@ export function ShareDialog({ open, onOpenChange, projectId, projectName }: Shar
 
   const createMut = useMutation({
     mutationFn: async () => {
-      const expiryMs: Record<string, number | undefined> = {
-        "1h": 3600000,
-        "24h": 86400000,
-        "7d": 604800000,
-        "30d": 2592000000,
-        "never": undefined,
-      };
       const res = await apiRequest("POST", `/api/projects/${projectId}/share`, {
-        expiresInMs: expiryMs[expiryOption],
+        expiresInMs: EXPIRY_OPTIONS[expiryOption],
       });
       return res.json();
     },
@@ -88,15 +82,6 @@ export function ShareDialog({ open, onOpenChange, projectId, projectName }: Shar
     navigator.clipboard.writeText(getShareUrl(token.token));
     setCopiedId(token.id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const formatExpiry = (expiresAt: number | null) => {
-    if (!expiresAt) return "Never";
-    const diff = expiresAt - Date.now();
-    if (diff < 0) return "Expired";
-    if (diff < 3600000) return `${Math.floor(diff / 60000)}m left`;
-    if (diff < 86400000) return `${Math.floor(diff / 3600000)}h left`;
-    return `${Math.floor(diff / 86400000)}d left`;
   };
 
   return (

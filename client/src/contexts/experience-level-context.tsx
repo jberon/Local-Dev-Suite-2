@@ -13,7 +13,7 @@ const FEATURE_LEVELS: Record<string, ExperienceLevel> = {
   "theme-toggle": "beginner",
   "deploy-button": "beginner",
 
-  "plan-build-mode": "intermediate",
+  "plan-build-mode": "beginner",
   "dream-team": "intermediate",
   "file-explorer": "intermediate",
   "version-history": "intermediate",

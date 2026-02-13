@@ -32,6 +32,7 @@ import { SidePanels } from "@/components/home/side-panels";
 import { DesktopChatPanel } from "@/components/home/desktop-chat-panel";
 import { DesktopContentPanel } from "@/components/home/desktop-content-panel";
 import { HomeNoProject } from "@/components/home/home-no-project";
+import { SetupWizard } from "@/components/setup-wizard";
 
 
 export default function Home() {
@@ -51,6 +52,9 @@ function HomeInner() {
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
   const shortcutsDialog = useKeyboardShortcutsDialog();
+  const [showWizard, setShowWizard] = useState(() => {
+    return !localStorage.getItem("onboarding-complete");
+  });
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const [previewReady, setPreviewReady] = useState(false);
   const TAB_ORDER: MobileTab[] = ["chat", "preview", "team", "tools"];
@@ -346,37 +350,48 @@ function HomeInner() {
 
   if (!activeProjectId) {
     return (
-      <HomeNoProject
-        projects={projects}
-        createProject={() => createProject()}
-        setActiveProjectId={setActiveProjectId}
-        setAgentMode={setAgentMode}
-        handleIntelligentGenerate={handleIntelligentGenerate}
-        isGenerating={isGenerating}
-        isPlanning={isPlanning}
-        llmConnected={llmConnected}
-        testModeActive={testModeActive}
-        testModeConnected={testModeConnected}
-        showHomeSettings={showHomeSettings}
-        showHooksConfig={showHooksConfig}
-        showFeatureManifest={showFeatureManifest}
-        showBuildProgress={showBuildProgress}
-        showProjectDashboard={showProjectDashboard}
-        setPanel={setPanel}
-        settings={settings}
-        setSettings={setSettings}
-        checkConnection={checkConnection}
-        toggleTheme={toggleTheme}
-        isDarkMode={isDarkMode}
-        navigate={navigate}
-        toast={toast}
-        activeProjectId={activeProjectId}
-      />
+      <>
+        <HomeNoProject
+          projects={projects}
+          createProject={() => createProject()}
+          setActiveProjectId={setActiveProjectId}
+          setAgentMode={setAgentMode}
+          handleIntelligentGenerate={handleIntelligentGenerate}
+          isGenerating={isGenerating}
+          isPlanning={isPlanning}
+          llmConnected={llmConnected}
+          testModeActive={testModeActive}
+          testModeConnected={testModeConnected}
+          showHomeSettings={showHomeSettings}
+          showHooksConfig={showHooksConfig}
+          showFeatureManifest={showFeatureManifest}
+          showBuildProgress={showBuildProgress}
+          showProjectDashboard={showProjectDashboard}
+          setPanel={setPanel}
+          settings={settings}
+          setSettings={setSettings}
+          checkConnection={checkConnection}
+          toggleTheme={toggleTheme}
+          isDarkMode={isDarkMode}
+          navigate={navigate}
+          toast={toast}
+          activeProjectId={activeProjectId}
+        />
+        <SetupWizard
+          open={showWizard}
+          onOpenChange={setShowWizard}
+          onComplete={() => {
+            setShowWizard(false);
+            localStorage.setItem("onboarding-complete", "true");
+          }}
+        />
+      </>
     );
   }
 
   if (isMobile) {
     return (
+      <>
       <MobileHomeLayout
         activeProject={activeProject}
         activeProjectId={activeProjectId}
@@ -455,6 +470,15 @@ function HomeInner() {
         setActiveProjectId={setActiveProjectId}
         previewReady={previewReady}
       />
+      <SetupWizard
+        open={showWizard}
+        onOpenChange={setShowWizard}
+        onComplete={() => {
+          setShowWizard(false);
+          localStorage.setItem("onboarding-complete", "true");
+        }}
+      />
+      </>
     );
   }
 
@@ -630,6 +654,14 @@ function HomeInner() {
         dreamTeamSettings={dreamTeamSettings}
         startDreamTeamDiscussion={startDreamTeamDiscussion}
         toast={toast}
+      />
+      <SetupWizard
+        open={showWizard}
+        onOpenChange={setShowWizard}
+        onComplete={() => {
+          setShowWizard(false);
+          localStorage.setItem("onboarding-complete", "true");
+        }}
       />
     </div>
   );

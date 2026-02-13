@@ -1,5 +1,9 @@
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Shield, ShieldCheck, Key, Info } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { DataLocalityDashboard } from "@/components/data-locality-dashboard";
 
 interface PrivacyTabProps {
   isConnected: boolean | null;
@@ -8,8 +12,63 @@ interface PrivacyTabProps {
 }
 
 export function PrivacyTab({ isConnected, useCloud, primaryProviderName }: PrivacyTabProps) {
+  const [airGapMode, setAirGapMode] = useState(false);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("localforge-air-gap-mode");
+    setAirGapMode(stored === "true");
+  }, []);
+
+  const handleAirGapToggle = (checked: boolean) => {
+    setAirGapMode(checked);
+    localStorage.setItem("localforge-air-gap-mode", String(checked));
+  };
+
   return (
     <div className="space-y-4" data-testid="section-privacy">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="w-4 h-4" />
+            Air-Gap Mode
+          </CardTitle>
+          <CardDescription>
+            Control whether LocalForge can make external network requests.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="air-gap-toggle" className="text-sm font-medium">Air-Gap Mode</Label>
+              <p className="text-xs text-muted-foreground">
+                Block all external network requests. When enabled, LocalForge operates completely offline with no data leaving your machine.
+              </p>
+            </div>
+            <Switch
+              id="air-gap-toggle"
+              checked={airGapMode}
+              onCheckedChange={handleAirGapToggle}
+              data-testid="toggle-air-gap"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Shield className="w-4 h-4" />
+            Data Locality
+          </CardTitle>
+          <CardDescription>
+            See exactly what data stays local and what may reach the cloud.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DataLocalityDashboard airGapMode={airGapMode} />
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">

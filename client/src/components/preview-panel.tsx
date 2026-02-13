@@ -22,6 +22,8 @@ import { usePreviewDataUrl } from "./preview/use-preview-data-url";
 import { useLocalBuild } from "./preview/use-local-build";
 import { useFileOperations } from "./preview/use-file-operations";
 import { useCodeEditor } from "./preview/use-code-editor";
+import { VerifyProgressIndicator } from "./verify-progress";
+import { queryClient } from "@/lib/queryClient";
 
 export { getFileLanguage } from "./preview/code-editor-pane";
 
@@ -68,6 +70,8 @@ export function PreviewPanel({
   const [devToolsExpanded, setDevToolsExpanded] = useState(false);
   const [bundlerEnabled, setBundlerEnabled] = useState(true);
   const [visualEditorEnabled, setVisualEditorEnabled] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [showVerifyProgress, setShowVerifyProgress] = useState(false);
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
   const fileEditorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const nonceRef = useRef<string>(crypto.randomUUID());
@@ -216,6 +220,26 @@ export function PreviewPanel({
     }
   }, [localCode, generateAndRunTests]);
 
+  const handleVerify = useCallback(() => {
+    setShowVerifyProgress(true);
+    setIsVerifying(true);
+  }, []);
+
+  const handleVerifyComplete = useCallback((success: boolean) => {
+    setIsVerifying(false);
+    if (projectId) {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+    }
+    toast({
+      title: success ? "Verification Passed" : "Verification Failed",
+      description: success
+        ? "All checks passed successfully."
+        : "Some issues could not be auto-fixed.",
+      variant: success ? "default" : "destructive",
+    });
+  }, [projectId, toast]);
+
   const { result: envResult, detect: detectEnv, dismiss: dismissEnv, hasEnvVars } = useEnvDetection(projectId ?? "");
 
   useEffect(() => {
@@ -349,7 +373,19 @@ export function PreviewPanel({
         isTestRunning={isTestRunning}
         testProgress={testProgress}
         lastTestResult={lastTestResult}
+        onVerify={projectId ? handleVerify : undefined}
+        isVerifying={isVerifying}
       />
+
+      {showVerifyProgress && projectId && (
+        <div className="px-4 pt-2">
+          <VerifyProgressIndicator
+            projectId={projectId}
+            isActive={isVerifying}
+            onComplete={handleVerifyComplete}
+          />
+        </div>
+      )}
 
       <div className="flex-1 overflow-hidden">
         {isEmpty ? (

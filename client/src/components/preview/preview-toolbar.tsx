@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Eye, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, Download, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, RotateCcw, MousePointer2, AlertTriangle } from "lucide-react";
+import { Eye, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, Download, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, RotateCcw, MousePointer2, AlertTriangle, ShieldCheck } from "lucide-react";
 import type { ConsoleLog } from "../console-panel";
 import type { GeneratedFile } from "@shared/schema";
 
@@ -45,6 +45,8 @@ export interface PreviewToolbarProps {
   isTestRunning?: boolean;
   testProgress?: { current: number; total: number; scenarioName: string };
   lastTestResult?: { totalPassed: number; totalFailed: number } | null;
+  onVerify?: () => void;
+  isVerifying?: boolean;
 }
 
 export function PreviewToolbar({
@@ -87,6 +89,8 @@ export function PreviewToolbar({
   isTestRunning,
   testProgress,
   lastTestResult,
+  onVerify,
+  isVerifying,
 }: PreviewToolbarProps) {
   return (
     <div className="flex items-center justify-between gap-2 px-4 py-3 border-b min-w-0">
@@ -223,6 +227,19 @@ export function PreviewToolbar({
             >
               {isTestRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
             </Button>
+            {onVerify && (
+              <Button
+                size="icon"
+                variant={isVerifying ? "default" : "ghost"}
+                onClick={onVerify}
+                disabled={isVerifying || isGenerating || (!code && !hasFullStackProject)}
+                title={isVerifying ? "Verifying..." : "Verify & Fix"}
+                data-testid="button-verify-fix"
+                className={isVerifying ? "animate-pulse" : ""}
+              >
+                {isVerifying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+              </Button>
+            )}
             {hasFullStackProject && projectId && (
               <>
                 {localBuildStatus === "running" ? (

@@ -8,6 +8,7 @@ import {
   BookOpen,
   GitBranch,
   Bot,
+  Layout,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +30,7 @@ interface HomeSidebarProps {
   onNavClick: (label: string) => void;
   onCreateProject: () => void;
   onImportCode?: () => void;
+  onTemplateSelect?: () => void;
 }
 
 export function HomeSidebar({
@@ -36,6 +38,7 @@ export function HomeSidebar({
   onNavClick,
   onCreateProject,
   onImportCode,
+  onTemplateSelect,
 }: HomeSidebarProps) {
   const { isFeatureVisible } = useExperienceLevel();
   return (
@@ -68,6 +71,14 @@ export function HomeSidebar({
             data-testid="button-import"
           >
             Import code or design
+          </SidebarMenuButton>
+          <SidebarMenuButton
+            className="text-xs text-muted-foreground"
+            onClick={onTemplateSelect}
+            data-testid="button-template-select"
+          >
+            <Layout className="h-4 w-4" />
+            Start from template
           </SidebarMenuButton>
         </div>
       </SidebarHeader>

@@ -8,6 +8,7 @@ import packageRoutes from "./routes/package";
 import llmRoutes from "./routes/llm";
 import analyticsRoutes from "./routes/analytics";
 import generationRoutes from "./routes/generation";
+import { componentTemplateRegistryService } from "./services/component-template-registry.service";
 import dreamTeamRoutes from "./routes/dream-team";
 import healthRoutes from "./routes/health";
 import databaseRoutes from "./routes/database";
@@ -50,6 +51,22 @@ export async function registerRoutes(
 
   // --- Infrastructure (no rate limiting for health probes) ---
   app.use("/api/health", healthRoutes);
+
+  // --- Component Templates (must be before /api/projects to avoid /:id conflicts) ---
+  app.get("/api/component-templates", apiRateLimiter, (_req, res) => {
+    const templates = componentTemplateRegistryService.getTemplates();
+    res.json(templates.map(t => ({
+      id: t.id, name: t.name, category: t.category, description: t.description,
+      tags: t.tags, complexity: t.complexity, successRate: t.successRate,
+    })));
+  });
+  app.get("/api/component-templates/:category", apiRateLimiter, (req, res) => {
+    const templates = componentTemplateRegistryService.getTemplatesByCategory(req.params.category);
+    res.json(templates.map(t => ({
+      id: t.id, name: t.name, category: t.category, description: t.description,
+      tags: t.tags, complexity: t.complexity, successRate: t.successRate,
+    })));
+  });
 
   // --- Project Domain ---
   app.use("/api/projects", apiRateLimiter, projectRoutes);

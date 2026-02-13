@@ -5,6 +5,9 @@ import { asyncHandler } from "../../lib/async-handler";
 import { registerChatRoutes } from "./chat.routes.js";
 import { registerPlanBuildRoutes } from "./plan-build.routes.js";
 import { registerTeamRoutes } from "./team.routes.js";
+import { registerTemplateComposeRoutes } from "./template-compose.routes.js";
+import { registerVerifyRoutes } from "./verify.routes.js";
+import { registerDecomposeRoutes } from "./decompose.routes.js";
 
 export {
   MAX_AUTO_RETRY,
@@ -27,8 +30,11 @@ const router = Router();
 registerChatRoutes(router);
 registerPlanBuildRoutes(router);
 registerTeamRoutes(router);
+registerTemplateComposeRoutes(router);
+registerVerifyRoutes(router);
+registerDecomposeRoutes(router);
 
-const generationSubpaths = ["chat", "refine", "generate-fullstack", "plan", "build", "dream-team", "production"];
+const generationSubpaths = ["chat", "refine", "generate-fullstack", "plan", "build", "dream-team", "production", "template-compose", "template-suggest", "templates", "verify", "verify-status", "decompose", "decomposition"];
 
 router.use("/:id/:subpath", asyncHandler(async (req, res, next) => {
   if (res.headersSent) {

@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { FlaskConical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { PrivacyBadge } from "@/components/privacy-badge";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { DocumentationPage } from "@/components/documentation-page";
 import { GitPublishingPanel } from "@/components/git-publishing-panel";
@@ -13,7 +14,10 @@ import { DesignSystemPicker } from "@/components/design-system-picker";
 import { ComponentLibraryBrowser } from "@/components/component-library-browser";
 import { ImportFromUrl } from "@/components/import-from-url";
 import { CodeImportDialog } from "@/components/code-import-dialog";
+import { TemplateSelector } from "@/components/template-selector";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { MobileHomeScreen } from "@/components/home/mobile-home-screen";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { PromptComposer } from "@/components/home/prompt-composer";
@@ -58,6 +62,8 @@ export function HomeScreen({
   const [componentPromptFragments, setComponentPromptFragments] = useState<Map<string, string>>(new Map());
   const [showImportUrl, setShowImportUrl] = useState(false);
   const [showCodeImport, setShowCodeImport] = useState(false);
+  const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+  const { toast } = useToast();
 
   const isMobile = useIsMobile();
 
@@ -85,6 +91,23 @@ export function HomeScreen({
       setComponentPromptFragments(old => new Map(old).set(id, fragment));
       return [...prev, id];
     });
+  };
+
+  const handleTemplateCompose = async (templateIds: string[], projectName: string) => {
+    try {
+      const res = await apiRequest("POST", "/api/projects", { name: projectName });
+      const project = await res.json();
+      const composeRes = await apiRequest("POST", `/api/projects/${project.id}/template-compose`, {
+        templateIds,
+        projectName,
+      });
+      const result = await composeRes.json();
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      setShowTemplateSelector(false);
+      onSelectProject(project.id);
+    } catch (error) {
+      toast({ title: "Template compose failed", description: error instanceof Error ? error.message : "Unknown error", variant: "destructive" });
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -142,6 +165,7 @@ export function HomeScreen({
           onNavClick={handleNavClick}
           onCreateProject={onCreateProject}
           onImportCode={() => setShowCodeImport(true)}
+          onTemplateSelect={() => setShowTemplateSelector(true)}
         />
 
         <main className="flex-1 overflow-y-auto">
@@ -167,7 +191,8 @@ export function HomeScreen({
             />
           ) : (
             <div className="flex flex-col items-center pt-12 pb-16 px-4 min-h-full relative">
-              <div className="absolute top-3 right-3">
+              <div className="absolute top-3 right-3 flex items-center gap-3">
+                <PrivacyBadge />
                 <ThemeToggle />
               </div>
 
@@ -257,6 +282,11 @@ export function HomeScreen({
         open={showCodeImport}
         onOpenChange={setShowCodeImport}
         onImportComplete={(projectId) => onSelectProject(projectId)}
+      />
+      <TemplateSelector
+        open={showTemplateSelector}
+        onOpenChange={setShowTemplateSelector}
+        onSelectTemplates={handleTemplateCompose}
       />
     </SidebarProvider>
   );

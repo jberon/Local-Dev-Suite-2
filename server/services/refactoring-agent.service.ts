@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
 import { projectMemoryService } from "./project-memory.service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface RefactoringResult {
   success: boolean;
@@ -527,4 +528,4 @@ class RefactoringAgentService extends BaseService {
   }
 }
 
-export const refactoringAgentService = RefactoringAgentService.getInstance();
+export const refactoringAgentService = lazyService(() => RefactoringAgentService.getInstance());

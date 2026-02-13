@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface AuthTemplate {
   id: string;
@@ -911,6 +912,7 @@ ALTER TABLE users ENABLE ROW LEVEL SECURITY;`,
           description: "Firebase Admin SDK initialization",
           content: `import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
+import { lazyService } from "../lib/lazy-service";
 
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}");
 
@@ -1045,4 +1047,4 @@ interface User {
   }
 }
 
-export const authDbTemplatesService = AuthDbTemplatesService.getInstance();
+export const authDbTemplatesService = lazyService(() => AuthDbTemplatesService.getInstance());

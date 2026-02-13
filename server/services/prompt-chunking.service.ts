@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokens } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 interface ChunkingConfig {
   maxChunkTokens: number;
@@ -405,4 +406,4 @@ class PromptChunkingService extends BaseService {
   }
 }
 
-export const promptChunkingService = PromptChunkingService.getInstance();
+export const promptChunkingService = lazyService(() => PromptChunkingService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface Message {
   role: "user" | "assistant" | "system";
@@ -430,4 +431,4 @@ Summary:`;
   }
 }
 
-export const contextPruningService = ContextPruningService.getInstance();
+export const contextPruningService = lazyService(() => ContextPruningService.getInstance());

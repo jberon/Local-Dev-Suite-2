@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 import { ModelFamily } from "./local-model-optimizer.service";
 
 export interface FewShotExample {
@@ -222,6 +223,7 @@ export class ErrorBoundary extends Component<Props, State> {
         output: `import { db } from "../db";
 import { users, InsertUser } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import { lazyService } from "../lib/lazy-service";
 
 export const userService = {
   async getAll() {
@@ -436,4 +438,4 @@ export const userService = {
   }
 }
 
-export const fewShotCacheService = FewShotCacheService.getInstance();
+export const fewShotCacheService = lazyService(() => FewShotCacheService.getInstance());

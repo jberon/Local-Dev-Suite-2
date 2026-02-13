@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ValidationResult {
   isValid: boolean;
@@ -505,4 +506,4 @@ class SelfValidationService extends BaseService {
   }
 }
 
-export const selfValidationService = SelfValidationService.getInstance();
+export const selfValidationService = lazyService(() => SelfValidationService.getInstance());

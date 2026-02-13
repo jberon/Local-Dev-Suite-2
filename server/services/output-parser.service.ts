@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
+import { lazyService } from "../lib/lazy-service";
 
 export interface CodeBlock {
   language: string;
@@ -569,4 +570,4 @@ class OutputParserService extends BaseService {
   }
 }
 
-export const outputParserService = OutputParserService.getInstance();
+export const outputParserService = lazyService(() => OutputParserService.getInstance());

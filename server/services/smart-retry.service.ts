@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export type RetryStrategy = "rephrase" | "simplify" | "add-examples" | "decompose" | "constrain-output" | "increase-context";
 
@@ -326,4 +327,4 @@ class SmartRetryService extends BaseService {
   }
 }
 
-export const smartRetryService = SmartRetryService.getInstance();
+export const smartRetryService = lazyService(() => SmartRetryService.getInstance());

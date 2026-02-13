@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface SyntaxError {
   line: number;
@@ -425,4 +426,4 @@ class LiveSyntaxValidatorService extends BaseService {
   }
 }
 
-export const liveSyntaxValidatorService = LiveSyntaxValidatorService.getInstance();
+export const liveSyntaxValidatorService = lazyService(() => LiveSyntaxValidatorService.getInstance());

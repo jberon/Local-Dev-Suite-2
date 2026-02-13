@@ -4,6 +4,7 @@ import * as path from "path";
 import * as fs from "fs/promises";
 import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
+import { lazyService } from "../lib/lazy-service";
 
 export interface RunResult {
   success: boolean;
@@ -705,4 +706,4 @@ export interface ValidationResult {
   remainingErrors: ParsedError[];
 }
 
-export const codeRunnerService = CodeRunnerService.getInstance();
+export const codeRunnerService = lazyService(() => CodeRunnerService.getInstance());

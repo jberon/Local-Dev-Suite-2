@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface DesignIssue {
   id: string;
@@ -600,4 +601,4 @@ class UIUXAgentService extends BaseService {
   }
 }
 
-export const uiuxAgentService = UIUXAgentService.getInstance();
+export const uiuxAgentService = lazyService(() => UIUXAgentService.getInstance());

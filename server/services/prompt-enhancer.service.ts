@@ -4,6 +4,7 @@ import { feedbackLearningService } from "./feedback-learning.service";
 import { smartContextService } from "./smart-context.service";
 import { projectStateService } from "./project-state.service";
 import { logger } from "../lib/logger";
+import { lazyService } from "../lib/lazy-service";
 
 export interface PromptEnhancement {
   enhancedSystemPrompt: string;
@@ -380,4 +381,4 @@ class PromptEnhancerService extends BaseService {
   }
 }
 
-export const promptEnhancerService = PromptEnhancerService.getInstance();
+export const promptEnhancerService = lazyService(() => PromptEnhancerService.getInstance());

@@ -21,6 +21,7 @@ import { unifiedAutoFixService, type StaticFixResult, type FixConfig, type FixSt
 import { codeScaffoldLibraryService } from "./code-scaffold-library.service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 import { eventBus } from "../lib/event-bus";
+import { lazyService } from "../lib/lazy-service";
 
 export interface V2Config {
   speculativeDecoding: boolean;
@@ -776,4 +777,4 @@ class V2OrchestratorService extends BaseService {
   }
 }
 
-export const v2OrchestratorService = V2OrchestratorService.getInstance();
+export const v2OrchestratorService = lazyService(() => V2OrchestratorService.getInstance());

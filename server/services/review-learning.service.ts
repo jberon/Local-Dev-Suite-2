@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { storage } from "../storage";
 import type { CodeReview, ReviewFinding } from "@shared/schema";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ReviewPattern {
   category: string;
@@ -169,4 +170,4 @@ class ReviewLearningService extends BaseService {
   }
 }
 
-export const reviewLearningService = ReviewLearningService.getInstance();
+export const reviewLearningService = lazyService(() => ReviewLearningService.getInstance());

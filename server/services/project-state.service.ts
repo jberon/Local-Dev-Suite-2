@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FeatureEntry {
   id: string;
@@ -319,4 +320,4 @@ class ProjectStateService extends BaseService {
   }
 }
 
-export const projectStateService = ProjectStateService.getInstance();
+export const projectStateService = lazyService(() => ProjectStateService.getInstance());

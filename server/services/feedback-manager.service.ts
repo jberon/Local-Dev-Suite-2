@@ -1,6 +1,7 @@
 import { feedbackLearningService } from "./feedback-learning.service";
 import { feedbackLoopService } from "./feedback-loop.service";
 import { runtimeFeedbackService } from "./runtime-feedback.service";
+import { lazyService } from "../lib/lazy-service";
 
 export type { LearnedPattern, LearningStats, FeedbackEntry } from "./feedback-learning.service";
 export type { RuntimeError, RuntimeLog } from "./runtime-feedback.service";
@@ -34,4 +35,4 @@ class FeedbackManagerService {
   }
 }
 
-export const feedbackManagerService = FeedbackManagerService.getInstance();
+export const feedbackManagerService = lazyService(() => FeedbackManagerService.getInstance());

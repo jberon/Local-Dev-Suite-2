@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { TIMING } from "../lib/constants";
+import { lazyService } from "../lib/lazy-service";
 
 export type ThinkingMode = "standard" | "extended" | "deep";
 
@@ -587,4 +588,4 @@ class ExtendedThinkingService extends BaseService {
   }
 }
 
-export const extendedThinkingService = ExtendedThinkingService.getInstance();
+export const extendedThinkingService = lazyService(() => ExtendedThinkingService.getInstance());

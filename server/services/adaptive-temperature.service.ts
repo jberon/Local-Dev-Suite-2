@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 type TaskType = "code-generation" | "planning" | "refactoring" | "bug-fix" | "documentation" | "design" | "discussion" | "question-answering";
 
@@ -240,4 +241,4 @@ class AdaptiveTemperatureService extends BaseService {
   }
 }
 
-export const adaptiveTemperatureService = AdaptiveTemperatureService.getInstance();
+export const adaptiveTemperatureService = lazyService(() => AdaptiveTemperatureService.getInstance());

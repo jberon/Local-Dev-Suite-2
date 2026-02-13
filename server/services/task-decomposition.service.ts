@@ -1,5 +1,6 @@
 import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface Subtask {
   id: string;
@@ -512,4 +513,4 @@ class TaskDecompositionService extends BaseService {
   }
 }
 
-export const taskDecompositionService = TaskDecompositionService.getInstance();
+export const taskDecompositionService = lazyService(() => TaskDecompositionService.getInstance());

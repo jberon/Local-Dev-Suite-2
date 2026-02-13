@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface DetectedEnvVar {
   name: string;
@@ -326,4 +327,4 @@ class EnvDetectionService extends BaseService {
   }
 }
 
-export const envDetectionService = EnvDetectionService.getInstance();
+export const envDetectionService = lazyService(() => EnvDetectionService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ImportedDesign {
   id: string;
@@ -241,4 +242,4 @@ Generate the complete component code with all necessary imports.`;
   }
 }
 
-export const imageImportService = ImageImportService.getInstance();
+export const imageImportService = lazyService(() => ImageImportService.getInstance());

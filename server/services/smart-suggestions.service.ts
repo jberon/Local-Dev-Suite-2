@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface SmartSuggestion {
   id: string;
@@ -255,4 +256,4 @@ class SmartSuggestionsService extends BaseService {
   }
 }
 
-export const smartSuggestionsService = SmartSuggestionsService.getInstance();
+export const smartSuggestionsService = lazyService(() => SmartSuggestionsService.getInstance());

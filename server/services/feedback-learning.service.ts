@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface FeedbackEntry {
   id: string;
@@ -378,4 +379,4 @@ class FeedbackLearningService extends BaseService {
   }
 }
 
-export const feedbackLearningService = FeedbackLearningService.getInstance();
+export const feedbackLearningService = lazyService(() => FeedbackLearningService.getInstance());

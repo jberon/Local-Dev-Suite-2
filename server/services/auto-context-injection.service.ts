@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokens } from "../lib/token-estimator";
 import { TIMING } from "../lib/constants";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -350,4 +351,4 @@ class AutoContextInjectionService extends BaseService {
   }
 }
 
-export const autoContextInjectionService = AutoContextInjectionService.getInstance();
+export const autoContextInjectionService = lazyService(() => AutoContextInjectionService.getInstance());

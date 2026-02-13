@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ProjectState {
   projectId: string;
@@ -359,4 +360,4 @@ ${decisionsText || "- none"}
   }
 }
 
-export const conversationMemoryService = ConversationMemoryService.getInstance();
+export const conversationMemoryService = lazyService(() => ConversationMemoryService.getInstance());

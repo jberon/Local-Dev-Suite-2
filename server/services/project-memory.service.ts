@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { storage } from "../storage";
+import { lazyService } from "../lib/lazy-service";
 
 export interface FileMetadata {
   path: string;
@@ -945,4 +946,4 @@ export interface ActiveDependency {
   priority: number;
 }
 
-export const projectMemoryService = ProjectMemoryService.getInstance();
+export const projectMemoryService = lazyService(() => ProjectMemoryService.getInstance());

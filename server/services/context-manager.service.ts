@@ -4,6 +4,7 @@ import { contextBudgetService } from "./context-budget.service";
 import { contextPruningService } from "./context-pruning.service";
 import { twoPassContextService } from "./two-pass-context.service";
 import { autoContextInjectionService } from "./auto-context-injection.service";
+import { lazyService } from "../lib/lazy-service";
 
 export type { ConversationMemory, SemanticChunk, SmartSummary } from "./smart-context.service";
 export type { TaskProfile, LocalModelAllocation, TokenUsageReport, ContextBudgetConfig, ContextSelection } from "./context-budget.service";
@@ -121,4 +122,4 @@ class ContextManagerService {
   }
 }
 
-export const contextManagerService = ContextManagerService.getInstance();
+export const contextManagerService = lazyService(() => ContextManagerService.getInstance());

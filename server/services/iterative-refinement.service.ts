@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface RefinementClassification {
   type: 'style' | 'add-feature' | 'modify-behavior' | 'fix-bug' | 'remove' | 'restructure' | 'full-regeneration';
@@ -405,4 +406,4 @@ INSTRUCTIONS:
   }
 }
 
-export const iterativeRefinementService = IterativeRefinementService.getInstance();
+export const iterativeRefinementService = lazyService(() => IterativeRefinementService.getInstance());

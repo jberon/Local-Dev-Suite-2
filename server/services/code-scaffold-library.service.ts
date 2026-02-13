@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 type AppCategory =
   | "dashboard"
@@ -1257,6 +1258,7 @@ function SearchBar({ onSearch, placeholder }: { onSearch: (query: string) => Pro
         successRate: 0.96,
         code: `// Use the existing useToast hook from shadcn/ui:
 import { useToast } from "@/hooks/use-toast";
+import { lazyService } from "../lib/lazy-service";
 
 // Usage pattern for showing notifications:
 function useNotifications() {
@@ -1615,4 +1617,4 @@ function SettingsPanel({ sections, onChange, onSave, isSaving }: {
   }
 }
 
-export const codeScaffoldLibraryService = CodeScaffoldLibraryService.getInstance();
+export const codeScaffoldLibraryService = lazyService(() => CodeScaffoldLibraryService.getInstance());

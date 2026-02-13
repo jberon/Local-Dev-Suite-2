@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import * as os from "os";
+import { lazyService } from "../lib/lazy-service";
 
 export interface HardwareProfile {
   platform: string;
@@ -415,4 +416,4 @@ class HardwareOptimizerService extends BaseService {
   }
 }
 
-export const hardwareOptimizerService = HardwareOptimizerService.getInstance();
+export const hardwareOptimizerService = lazyService(() => HardwareOptimizerService.getInstance());

@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokens } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 interface ContextReduction {
   projectId: string;
@@ -339,4 +340,4 @@ class TwoPassContextService extends BaseService {
   }
 }
 
-export const twoPassContextService = TwoPassContextService.getInstance();
+export const twoPassContextService = lazyService(() => TwoPassContextService.getInstance());

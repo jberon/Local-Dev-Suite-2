@@ -252,7 +252,7 @@ async function streamLLMResponse(
   for await (const chunk of stream) {
     if (!sse.isConnected()) break;
 
-    const delta = (chunk as any).choices[0]?.delta?.content || "";
+    const delta = chunk.choices[0]?.delta?.content || "";
     if (delta) {
       chunks.push(delta);
       sse.write({ type: "chunk", content: delta });
@@ -436,7 +436,7 @@ async function handleSuccessfulGeneration(
                 stream: false,
               });
 
-              const stepContent = (stepStream as any).choices[0]?.message?.content || "";
+              const stepContent = stepStream.choices[0]?.message?.content || "";
               let stepCode = extractCodeFromLLMResponse(stepContent) || stepContent.trim();
 
               const { cleanedCode: stepCleaned } = extractLLMLimitations(stepCode);

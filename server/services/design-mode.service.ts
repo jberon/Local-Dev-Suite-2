@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export type DesignStyle = "minimal" | "modern" | "playful" | "corporate" | "creative";
 
@@ -909,4 +910,4 @@ export default function ${this.toPascalCase(mockup.name)}() {
   }
 }
 
-export const designModeService = DesignModeService.getInstance();
+export const designModeService = lazyService(() => DesignModeService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileNode {
   path: string;
@@ -306,4 +307,4 @@ class DependencyGraphService extends BaseService {
   }
 }
 
-export const dependencyGraphService = DependencyGraphService.getInstance();
+export const dependencyGraphService = lazyService(() => DependencyGraphService.getInstance());

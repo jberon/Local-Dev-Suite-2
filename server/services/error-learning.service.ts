@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ErrorPattern {
   id: string;
@@ -208,6 +209,12 @@ class ErrorLearningService extends BaseService {
       if (matchedPatternId) {
         const patternCount = tracking.patterns.get(matchedPatternId) || 0;
         tracking.patterns.set(matchedPatternId, patternCount + 1);
+        if (tracking.patterns.size > 200) {
+          const entries = Array.from(tracking.patterns.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 100);
+          tracking.patterns = new Map(entries);
+        }
       }
     }
 
@@ -624,4 +631,4 @@ class ErrorLearningService extends BaseService {
   }
 }
 
-export const errorLearningService = ErrorLearningService.getInstance();
+export const errorLearningService = lazyService(() => ErrorLearningService.getInstance());

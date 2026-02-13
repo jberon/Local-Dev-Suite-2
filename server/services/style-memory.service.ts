@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface StyleProfile {
   projectId: string;
@@ -330,4 +331,4 @@ class StyleMemoryService extends BaseService {
   }
 }
 
-export const styleMemoryService = StyleMemoryService.getInstance();
+export const styleMemoryService = lazyService(() => StyleMemoryService.getInstance());

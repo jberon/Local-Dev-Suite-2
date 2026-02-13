@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface Template {
   id: string;
@@ -332,6 +333,7 @@ export default router;`,
             content: `import { useAuth } from "@/hooks/use-auth";
 import { useLocation } from "wouter";
 import { useEffect } from "react";
+import { lazyService } from "../lib/lazy-service";
 
 export function {{PageName}}Page() {
   const { user, isLoading } = useAuth();
@@ -516,4 +518,4 @@ export function {{PageName}}Page() {
   }
 }
 
-export const smartTemplatesService = SmartTemplatesService.getInstance();
+export const smartTemplatesService = lazyService(() => SmartTemplatesService.getInstance());

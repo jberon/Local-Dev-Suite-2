@@ -1,6 +1,7 @@
 import { logger } from "../lib/logger";
 import { EventEmitter } from "events";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface RuntimeError {
   id: string;
@@ -529,4 +530,4 @@ class RuntimeFeedbackService extends BaseService {
   }
 }
 
-export const runtimeFeedbackService = RuntimeFeedbackService.getInstance();
+export const runtimeFeedbackService = lazyService(() => RuntimeFeedbackService.getInstance());

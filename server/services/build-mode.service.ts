@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export type BuildMode = "fast" | "full";
 
@@ -282,4 +283,4 @@ class BuildModeService extends BaseService {
   }
 }
 
-export const buildModeService = BuildModeService.getInstance();
+export const buildModeService = lazyService(() => BuildModeService.getInstance());

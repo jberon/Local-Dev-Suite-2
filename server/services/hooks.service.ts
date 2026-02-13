@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
+import { lazyService } from "../lib/lazy-service";
 
 type HookEvent =
   | "post-generation"
@@ -353,4 +354,4 @@ class HooksService extends BaseService {
   }
 }
 
-export const hooksService = HooksService.getInstance();
+export const hooksService = lazyService(() => HooksService.getInstance());

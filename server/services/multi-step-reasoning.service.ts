@@ -1,5 +1,6 @@
 import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ReasoningStep {
   id: string;
@@ -519,4 +520,4 @@ class MultiStepReasoningService extends BaseService {
   }
 }
 
-export const multiStepReasoningService = MultiStepReasoningService.getInstance();
+export const multiStepReasoningService = lazyService(() => MultiStepReasoningService.getInstance());

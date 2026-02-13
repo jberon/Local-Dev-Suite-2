@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface CodeModification {
   originalCode: string;
@@ -266,4 +267,4 @@ class UserPreferenceLearningService extends BaseService {
   }
 }
 
-export const userPreferenceLearningService = UserPreferenceLearningService.getInstance();
+export const userPreferenceLearningService = lazyService(() => UserPreferenceLearningService.getInstance());

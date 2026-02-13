@@ -2,6 +2,7 @@ import { logger } from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
 import { TIMING, LLM } from "../lib/constants";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ModelTier {
   id: string;
@@ -617,4 +618,4 @@ class ModelRouterService extends BaseService {
   }
 }
 
-export const modelRouterService = ModelRouterService.getInstance();
+export const modelRouterService = lazyService(() => ModelRouterService.getInstance());

@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileInfo {
   path: string;
@@ -371,4 +372,4 @@ MIT License
   }
 }
 
-export const autoDocumentationService = AutoDocumentationService.getInstance();
+export const autoDocumentationService = lazyService(() => AutoDocumentationService.getInstance());

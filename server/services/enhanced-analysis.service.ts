@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface AnalysisResult {
   score: number;
@@ -678,4 +679,4 @@ class EnhancedAnalysisService extends BaseService {
   }
 }
 
-export const enhancedAnalysisService = EnhancedAnalysisService.getInstance();
+export const enhancedAnalysisService = lazyService(() => EnhancedAnalysisService.getInstance());

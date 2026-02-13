@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { contextPruningService, Message } from "./context-pruning.service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ConversationMemory {
   projectId: string;
@@ -784,4 +785,4 @@ class SmartContextService extends BaseService {
   }
 }
 
-export const smartContextService = SmartContextService.getInstance();
+export const smartContextService = lazyService(() => SmartContextService.getInstance());

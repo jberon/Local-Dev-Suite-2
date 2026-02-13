@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 export interface Message {
   role: "user" | "assistant" | "system";
@@ -422,4 +423,4 @@ class ConversationCompressorService extends BaseService {
   }
 }
 
-export const conversationCompressorService = ConversationCompressorService.getInstance();
+export const conversationCompressorService = lazyService(() => ConversationCompressorService.getInstance());

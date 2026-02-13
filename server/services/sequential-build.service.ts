@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { getErrorMessage } from "../lib/errors";
+import { lazyService } from "../lib/lazy-service";
 
 interface BuildStep {
   id: string;
@@ -345,4 +346,4 @@ class SequentialBuildService extends BaseService {
   }
 }
 
-export const sequentialBuildService = SequentialBuildService.getInstance();
+export const sequentialBuildService = lazyService(() => SequentialBuildService.getInstance());

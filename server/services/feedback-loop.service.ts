@@ -4,6 +4,7 @@ import logger from "../lib/logger";
 import { db } from "../db";
 import { agentFeedback as fbTable } from "@shared/schema";
 import { desc } from "drizzle-orm";
+import { lazyService } from "../lib/lazy-service";
 
 interface FeedbackEntry {
   id: string;
@@ -516,4 +517,4 @@ class FeedbackLoopService extends BaseService {
   }
 }
 
-export const feedbackLoopService = FeedbackLoopService.getInstance();
+export const feedbackLoopService = lazyService(() => FeedbackLoopService.getInstance());

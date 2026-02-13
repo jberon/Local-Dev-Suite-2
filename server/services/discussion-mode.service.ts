@@ -1,5 +1,6 @@
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 export interface DiscussionMessage {
   id: string;
@@ -294,4 +295,4 @@ class DiscussionModeService extends BaseService {
   }
 }
 
-export const discussionModeService = DiscussionModeService.getInstance();
+export const discussionModeService = lazyService(() => DiscussionModeService.getInstance());

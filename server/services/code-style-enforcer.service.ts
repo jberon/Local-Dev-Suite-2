@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FormatOptions {
   printWidth: number;
@@ -395,4 +396,4 @@ class CodeStyleEnforcerService extends BaseService {
   }
 }
 
-export const codeStyleEnforcerService = CodeStyleEnforcerService.getInstance();
+export const codeStyleEnforcerService = lazyService(() => CodeStyleEnforcerService.getInstance());

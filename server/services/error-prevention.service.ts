@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface ErrorPattern {
   id: string;
@@ -404,4 +405,4 @@ class ErrorPreventionService extends BaseService {
   }
 }
 
-export const errorPreventionService = ErrorPreventionService.getInstance();
+export const errorPreventionService = lazyService(() => ErrorPreventionService.getInstance());

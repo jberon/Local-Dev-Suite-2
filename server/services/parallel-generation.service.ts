@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface FileTask {
   filePath: string;
@@ -275,4 +276,4 @@ class ParallelGenerationService extends BaseService {
   }
 }
 
-export const parallelGenerationService = ParallelGenerationService.getInstance();
+export const parallelGenerationService = lazyService(() => ParallelGenerationService.getInstance());

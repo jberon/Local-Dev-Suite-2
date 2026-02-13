@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { lazyService } from "../lib/lazy-service";
 
 interface DecomposedStep {
   id: number;
@@ -397,4 +398,4 @@ class PromptDecomposerService extends BaseService {
   }
 }
 
-export const promptDecomposerService = PromptDecomposerService.getInstance();
+export const promptDecomposerService = lazyService(() => PromptDecomposerService.getInstance());

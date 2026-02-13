@@ -1,6 +1,7 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokensTight as estimateTokens } from "../lib/token-estimator";
 import { TIMING } from "../lib/constants";
+import { lazyService } from "../lib/lazy-service";
 
 export interface StreamingMetrics {
   tokenCount: number;
@@ -411,4 +412,4 @@ class StreamingSession {
   }
 }
 
-export const streamingBudgetService = StreamingBudgetService.getInstance();
+export const streamingBudgetService = lazyService(() => StreamingBudgetService.getInstance());

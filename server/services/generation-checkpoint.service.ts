@@ -2,6 +2,7 @@ import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { v4 as uuidv4 } from "uuid";
 import { TIMING } from "../lib/constants";
+import { lazyService } from "../lib/lazy-service";
 
 export interface FileState {
   path: string;
@@ -335,4 +336,4 @@ export class GenerationCheckpointService extends BaseService {
   }
 }
 
-export const generationCheckpointService = GenerationCheckpointService.getInstance();
+export const generationCheckpointService = lazyService(() => GenerationCheckpointService.getInstance());

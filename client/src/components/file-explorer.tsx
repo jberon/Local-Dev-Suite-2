@@ -9,24 +9,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { 
   Search, 
   ChevronRight, 
@@ -46,6 +28,7 @@ import {
   Copy,
   Download,
 } from "lucide-react";
+import { NewFileDialog, DeleteFileDialog } from "@/components/file-explorer-dialogs";
 import type { GeneratedFile } from "@shared/schema";
 
 interface FileTreeNode {
@@ -243,7 +226,7 @@ function TreeNode({
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                className="opacity-0 group-hover:opacity-100"
                 data-testid={`file-menu-${node.path.replace(/\//g, '-')}`}
               >
                 <MoreVertical className="h-3.5 w-3.5" />
@@ -303,7 +286,6 @@ export function FileExplorer({
     return folders;
   });
   const [showNewFileDialog, setShowNewFileDialog] = useState(false);
-  const [newFilePath, setNewFilePath] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   
   const fileTree = useMemo(() => buildFileTree(files), [files]);
@@ -337,11 +319,9 @@ export function FileExplorer({
     setExpandedFolders(new Set());
   }, []);
   
-  const handleCreateFile = () => {
-    if (onCreateFile && newFilePath.trim()) {
-      onCreateFile(newFilePath.trim(), "");
-      setNewFilePath("");
-      setShowNewFileDialog(false);
+  const handleCreateFile = (path: string) => {
+    if (onCreateFile) {
+      onCreateFile(path, "");
     }
   };
   
@@ -361,7 +341,6 @@ export function FileExplorer({
             <Button
               size="icon"
               variant="ghost"
-              className="h-6 w-6"
               onClick={() => setShowNewFileDialog(true)}
               title="New File"
               data-testid="button-new-file"
@@ -374,7 +353,6 @@ export function FileExplorer({
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6"
                 data-testid="button-file-menu"
               >
                 <MoreVertical className="h-3.5 w-3.5" />
@@ -445,50 +423,16 @@ export function FileExplorer({
         </div>
       )}
       
-      <Dialog open={showNewFileDialog} onOpenChange={setShowNewFileDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create New File</DialogTitle>
-            <DialogDescription>
-              Enter the path for the new file (e.g., src/utils/helpers.ts)
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <Input
-              placeholder="path/to/file.ts"
-              value={newFilePath}
-              onChange={(e) => setNewFilePath(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleCreateFile()}
-              data-testid="input-new-file-path"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowNewFileDialog(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleCreateFile} disabled={!newFilePath.trim()}>
-              Create
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      
-      <AlertDialog open={!!deleteConfirm} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete File</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to delete "{deleteConfirm}"? This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <NewFileDialog
+        open={showNewFileDialog}
+        onOpenChange={setShowNewFileDialog}
+        onCreateFile={handleCreateFile}
+      />
+      <DeleteFileDialog
+        filePath={deleteConfirm}
+        onOpenChange={() => setDeleteConfirm(null)}
+        onConfirmDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

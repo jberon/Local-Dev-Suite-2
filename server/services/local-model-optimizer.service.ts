@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { estimateTokensTight } from "../lib/token-estimator";
+import { lazyService } from "../lib/lazy-service";
 
 export interface ModelProfile {
   id: string;
@@ -583,4 +584,4 @@ class LocalModelOptimizerService extends BaseService {
   }
 }
 
-export const localModelOptimizerService = LocalModelOptimizerService.getInstance();
+export const localModelOptimizerService = lazyService(() => LocalModelOptimizerService.getInstance());

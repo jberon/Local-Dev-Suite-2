@@ -95,6 +95,19 @@ export class ManagedMap<K, V> {
     this.accessOrder = [];
   }
 
+  trimToPercent(keepPercent: number): number {
+    const target = Math.floor(this.map.size * Math.max(0, Math.min(1, keepPercent)));
+    let evicted = 0;
+    while (this.map.size > target && this.accessOrder.length > 0) {
+      const evictKey = this.accessOrder.shift();
+      if (evictKey !== undefined) {
+        this.map.delete(evictKey);
+        evicted++;
+      }
+    }
+    return evicted;
+  }
+
   private touchKey(key: K): void {
     this.accessOrder = this.accessOrder.filter((k) => k !== key);
     this.accessOrder.push(key);

@@ -1,6 +1,7 @@
 import { getErrorMessage } from "../lib/errors";
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 
 interface CacheEntry {
   response: string;
@@ -31,7 +32,7 @@ interface BatchResult {
   tokensUsed?: number;
 }
 
-export class LLMCacheService extends BaseService {
+export class LLMCacheService extends BaseService implements PressureReliefCapable {
   private static instance: LLMCacheService;
   private cache: ManagedMap<string, CacheEntry>;
   private pendingRequests: ManagedMap<string, PendingRequest[]>;
@@ -251,6 +252,15 @@ export class LLMCacheService extends BaseService {
     this.requestQueue = [];
     this.stats = { hits: 0, misses: 0, deduplicated: 0, batched: 0 };
     this.log("LLMCacheService shut down");
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    const freed = this.cache.trimToPercent(keepPercent);
+    if (freed > 0) {
+      this.log(`Pressure relief: trimmed cache`, { level, freed, remaining: this.cache.size });
+    }
+    return freed;
   }
 
   clearCache(): void {

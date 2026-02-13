@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 import { getLLMConfig } from "../llm-client";
 import { lazyService } from "../lib/lazy-service";
 
@@ -34,7 +35,7 @@ interface CachedEmbedding {
   createdAt: number;
 }
 
-class LocalEmbeddingService extends BaseService {
+class LocalEmbeddingService extends BaseService implements PressureReliefCapable {
   private static instance: LocalEmbeddingService;
   private config: EmbeddingConfig;
   private embeddingCache: ManagedMap<string, CachedEmbedding>;
@@ -392,6 +393,12 @@ class LocalEmbeddingService extends BaseService {
     }
     this.embeddingCache.clear();
     this.log("LocalEmbeddingService shut down");
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    const freed = this.embeddingCache.trimToPercent(keepPercent);
+    return freed;
   }
 
   clearCache(): void {

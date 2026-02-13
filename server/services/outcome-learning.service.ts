@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 import { lazyService } from "../lib/lazy-service";
 
 interface GenerationOutcome {
@@ -35,7 +36,7 @@ interface TaskTypeModelScore {
 
 type OutcomeInput = Omit<GenerationOutcome, "id" | "timestamp">;
 
-class OutcomeLearningService extends BaseService {
+class OutcomeLearningService extends BaseService implements PressureReliefCapable {
   private static instance: OutcomeLearningService;
   private outcomes: ManagedMap<string, GenerationOutcome>;
   private taskModelScores: ManagedMap<string, TaskTypeModelScore>;
@@ -343,6 +344,12 @@ class OutcomeLearningService extends BaseService {
     if (lower.includes("14b") || lower.includes("8b")) return "balanced";
     if (lower.includes("30b") || lower.includes("70b") || lower.includes("opus") || lower.includes("o3")) return "powerful";
     return "balanced";
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    const freed = this.outcomes.trimToPercent(keepPercent);
+    return freed;
   }
 
   destroy(): void {

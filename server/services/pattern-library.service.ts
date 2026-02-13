@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 import { lazyService } from "../lib/lazy-service";
 
 interface CodePattern {
@@ -41,7 +42,7 @@ interface PatternSuggestion {
   adaptedCode: string;
 }
 
-class PatternLibraryService extends BaseService {
+class PatternLibraryService extends BaseService implements PressureReliefCapable {
   private static instance: PatternLibraryService;
   private patterns: ManagedMap<string, CodePattern>;
   private categoryIndex: ManagedMap<PatternCategory, Set<string>>;
@@ -532,6 +533,12 @@ function SearchComponent() {
 
     this.log("Pattern deleted", { patternId });
     return true;
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    const freed = this.patterns.trimToPercent(keepPercent);
+    return freed;
   }
 
   destroy(): void {

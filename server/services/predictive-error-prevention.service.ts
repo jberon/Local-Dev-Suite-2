@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 import { lazyService } from "../lib/lazy-service";
 
 interface ErrorRiskPattern {
@@ -28,7 +29,7 @@ interface PromptRiskAssessment {
   recommendations: string[];
 }
 
-class PredictiveErrorPreventionService extends BaseService {
+class PredictiveErrorPreventionService extends BaseService implements PressureReliefCapable {
   private static instance: PredictiveErrorPreventionService;
   private patterns: ManagedMap<string, ErrorRiskPattern>;
   private assessedPrompts: ManagedMap<string, string[]>;
@@ -376,6 +377,15 @@ class PredictiveErrorPreventionService extends BaseService {
       preventionRate: Math.round(preventionRate * 100) / 100,
       topRisks,
     };
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    let freed = this.assessedPrompts.trimToPercent(keepPercent);
+    if (level === "critical") {
+      freed += this.patterns.trimToPercent(0.25);
+    }
+    return freed;
   }
 
   destroy(): void {

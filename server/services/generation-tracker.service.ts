@@ -1,5 +1,6 @@
 import logger from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 
 export interface GenerationStatus {
   projectId: string;
@@ -11,12 +12,23 @@ export interface GenerationStatus {
   error: string | null;
 }
 
-class GenerationTrackerService extends BaseService {
+class GenerationTrackerService extends BaseService implements PressureReliefCapable {
   private activeGenerations!: ManagedMap<string, GenerationStatus>;
 
   constructor() {
     super("GenerationTrackerService");
     this.activeGenerations = this.createManagedMap<string, GenerationStatus>({ maxSize: 100, strategy: "fifo" });
+  }
+
+  releasePressure(_level: "warn" | "critical"): number {
+    let freed = 0;
+    for (const [key, entry] of this.activeGenerations.entries()) {
+      if (entry.status === "idle" || entry.status === "completed") {
+        this.activeGenerations.delete(key);
+        freed++;
+      }
+    }
+    return freed;
   }
 
   destroy(): void {

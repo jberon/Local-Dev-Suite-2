@@ -5,6 +5,14 @@ export interface Destroyable {
   destroy(): void;
 }
 
+export interface PressureReliefCapable {
+  releasePressure(level: "warn" | "critical"): number;
+}
+
+export function isPressureReliefCapable(obj: unknown): obj is PressureReliefCapable {
+  return typeof obj === "object" && obj !== null && typeof (obj as PressureReliefCapable).releasePressure === "function";
+}
+
 interface RegisteredService {
   name: string;
   instance: Destroyable;
@@ -44,6 +52,24 @@ class ServiceRegistry {
       }
     }
     this.services.clear();
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    let totalFreed = 0;
+    for (const [name, { instance }] of Array.from(this.services.entries())) {
+      if (isPressureReliefCapable(instance)) {
+        try {
+          const freed = instance.releasePressure(level);
+          if (freed > 0) {
+            logger.info(`Pressure relief: ${name} freed ${freed} entries`, { level });
+            totalFreed += freed;
+          }
+        } catch (e: unknown) {
+          logger.warn(`Pressure relief failed for ${name}`, { error: getErrorMessage(e) });
+        }
+      }
+    }
+    return totalFreed;
   }
 
   getRegisteredNames(): string[] {

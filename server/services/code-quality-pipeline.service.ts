@@ -1,4 +1,5 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
+import type { PressureReliefCapable } from "../lib/service-registry";
 import type { Issue, PassResult, QualityReport, AnalyzeOptions } from "./code-quality/types";
 import { runStructuralIntegrity } from "./code-quality/structural-pass";
 import { runReactJsxPass } from "./code-quality/react-jsx-pass";
@@ -16,7 +17,7 @@ interface AnalysisHistoryEntry {
   issueTypes: string[];
 }
 
-class CodeQualityPipelineService extends BaseService {
+class CodeQualityPipelineService extends BaseService implements PressureReliefCapable {
   private static instance: CodeQualityPipelineService;
   private analysisHistory: ManagedMap<string, AnalysisHistoryEntry>;
   private issueCounter: ManagedMap<string, number>;
@@ -38,6 +39,15 @@ class CodeQualityPipelineService extends BaseService {
       CodeQualityPipelineService.instance = new CodeQualityPipelineService();
     }
     return CodeQualityPipelineService.instance;
+  }
+
+  releasePressure(level: "warn" | "critical"): number {
+    const keepPercent = level === "critical" ? 0.25 : 0.5;
+    let freed = this.analysisHistory.trimToPercent(keepPercent);
+    if (level === "critical") {
+      freed += this.issueCounter.trimToPercent(0.25);
+    }
+    return freed;
   }
 
   destroy(): void {

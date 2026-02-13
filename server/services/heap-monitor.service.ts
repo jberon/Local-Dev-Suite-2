@@ -1,4 +1,5 @@
 import { BaseService } from "../lib/base-service";
+import { serviceRegistry } from "../lib/service-registry";
 
 interface HeapSnapshot {
   timestamp: number;
@@ -17,6 +18,7 @@ interface HeapStats {
   uptimeMinutes: number;
   trend: "stable" | "growing" | "shrinking";
   warnings: string[];
+  pressureReliefEvents: number;
 }
 
 const MB = 1024 * 1024;
@@ -24,6 +26,7 @@ const HISTORY_MAX = 120;
 const DEFAULT_INTERVAL_MS = 30_000;
 const WARN_HEAP_PERCENT = 92;
 const CRITICAL_HEAP_PERCENT = 97;
+const RELIEF_COOLDOWN_MS = 60_000;
 
 class HeapMonitorService extends BaseService {
   private static instance: HeapMonitorService;
@@ -31,6 +34,8 @@ class HeapMonitorService extends BaseService {
   private history: HeapSnapshot[] = [];
   private peak: HeapSnapshot | null = null;
   private startTime: number = Date.now();
+  private lastReliefAt: number = 0;
+  private pressureReliefEvents: number = 0;
 
   private constructor() {
     super("HeapMonitorService");
@@ -96,12 +101,32 @@ class HeapMonitorService extends BaseService {
         heapTotalMB: snapshot.heapTotalMB,
         percent: snapshot.heapUsedPercent,
       });
+      this.triggerPressureRelief("critical");
     } else if (snapshot.heapUsedPercent >= WARN_HEAP_PERCENT) {
       this.logWarn(`High heap usage (>${WARN_HEAP_PERCENT}%)`, {
         heapUsedMB: snapshot.heapUsedMB,
         heapTotalMB: snapshot.heapTotalMB,
         percent: snapshot.heapUsedPercent,
       });
+      this.triggerPressureRelief("warn");
+    }
+  }
+
+  private triggerPressureRelief(level: "warn" | "critical"): void {
+    const now = Date.now();
+    const cooldown = level === "critical" ? RELIEF_COOLDOWN_MS / 2 : RELIEF_COOLDOWN_MS;
+    if (now - this.lastReliefAt < cooldown) {
+      return;
+    }
+    this.lastReliefAt = now;
+    this.pressureReliefEvents++;
+
+    const freed = serviceRegistry.releasePressure(level);
+    if (freed > 0) {
+      this.log(`Pressure relief completed`, { level, freedEntries: freed, event: this.pressureReliefEvents });
+      if (typeof global.gc === "function") {
+        global.gc();
+      }
     }
   }
 
@@ -152,6 +177,7 @@ class HeapMonitorService extends BaseService {
       uptimeMinutes: Math.round((Date.now() - this.startTime) / 60_000 * 10) / 10,
       trend,
       warnings,
+      pressureReliefEvents: this.pressureReliefEvents,
     };
   }
 }

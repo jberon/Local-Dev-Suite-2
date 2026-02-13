@@ -28,8 +28,15 @@ registerChatRoutes(router);
 registerPlanBuildRoutes(router);
 registerTeamRoutes(router);
 
+const generationSubpaths = ["chat", "refine", "generate-fullstack", "plan", "build", "dream-team", "production"];
+
 router.use("/:id/:subpath", asyncHandler(async (req, res, next) => {
   if (res.headersSent) {
+    return next();
+  }
+
+  const subpath = String(req.params.subpath);
+  if (!generationSubpaths.includes(subpath)) {
     return next();
   }
   
@@ -41,8 +48,8 @@ router.use("/:id/:subpath", asyncHandler(async (req, res, next) => {
   }
   
   return res.status(404).json({ 
-    error: "Unknown endpoint", 
-    message: `No handler for ${req.method} ${req.path}`,
+    error: "Unknown generation endpoint", 
+    message: `No handler for ${req.method} /${subpath}`,
     projectId 
   });
 }));

@@ -345,8 +345,7 @@ describe("Generation Index - Router", () => {
     expect(typeof mod.getModelForPhase).toBe("function");
   });
 
-  it("fallback route returns 404 for unknown subpaths when project not found", async () => {
-    mockStorage.getProject.mockResolvedValue(null);
+  it("fallback route passes through for non-generation subpaths", async () => {
     const mod = await import("../generation/index");
     const app = express();
     app.use(express.json());
@@ -354,17 +353,30 @@ describe("Generation Index - Router", () => {
 
     const res = await request(app).get("/api/projects/proj1/unknown");
     expect(res.status).toBe(404);
-    expect(res.body.error).toBeDefined();
+    expect(res.body.error).toBeUndefined();
   });
 
-  it("fallback route returns 404 for unknown endpoint when project exists", async () => {
+  it("fallback route returns 404 for known generation subpath when project not found", async () => {
+    mockStorage.getProject.mockResolvedValue(null);
+    const mod = await import("../generation/index");
+    const app = express();
+    app.use(express.json());
+    app.use("/api/projects", mod.default);
+
+    const res = await request(app).get("/api/projects/proj1/chat");
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("Project not found");
+  });
+
+  it("fallback route returns 404 for known generation subpath when project exists", async () => {
     mockStorage.getProject.mockResolvedValue({ id: "proj1" });
     const mod = await import("../generation/index");
     const app = express();
     app.use(express.json());
     app.use("/api/projects", mod.default);
 
-    const res = await request(app).get("/api/projects/proj1/nonexistent");
+    const res = await request(app).get("/api/projects/proj1/chat");
     expect(res.status).toBe(404);
+    expect(res.body.error).toBe("Unknown generation endpoint");
   });
 });

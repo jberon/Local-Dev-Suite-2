@@ -2,19 +2,13 @@ import { Router } from "express";
 import { storage } from "../storage";
 import { asyncHandler } from "../lib/async-handler";
 import logger from "../lib/logger";
-import OpenAI from "openai";
-import {
-  isReplitIntegrationAvailable,
-  getCloudSettings,
-  isCloudProviderActive,
-  getActiveLLMClient,
-} from "../llm-client";
+import { getReviewClient } from "../lib/review-client";
 import type { ReviewFinding } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 const router = Router();
 
-const REVIEW_SYSTEM_PROMPT = `You are an expert senior code reviewer. Analyze the provided code and return a JSON response with your findings.
+export const REVIEW_SYSTEM_PROMPT = `You are an expert senior code reviewer. Analyze the provided code and return a JSON response with your findings.
 
 REVIEW CATEGORIES:
 - bug: Logic errors, runtime exceptions, incorrect behavior
@@ -58,25 +52,6 @@ RULES:
 4. Focus on actionable, specific feedback — not vague suggestions
 5. When autoFixAvailable is true, the suggestion field MUST contain the corrected code
 6. Return ONLY valid JSON. No markdown, no explanations outside the JSON.`;
-
-function getReviewClient(): { client: OpenAI; provider: string; model: string } | null {
-  if (isReplitIntegrationAvailable()) {
-    const client = new OpenAI({
-      apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY!,
-      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL!,
-      timeout: 120000,
-    });
-    return { client, provider: "replit", model: "gpt-4o-mini" };
-  }
-
-  if (isCloudProviderActive()) {
-    const settings = getCloudSettings();
-    const { client } = getActiveLLMClient();
-    return { client, provider: settings.provider, model: settings.model || "unknown" };
-  }
-
-  return null;
-}
 
 router.post("/:id/review", asyncHandler(async (req, res) => {
   const projectId = req.params.id as string;

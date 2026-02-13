@@ -12,6 +12,7 @@ import { TemplateGallery } from "@/components/template-gallery";
 import { DesignSystemPicker } from "@/components/design-system-picker";
 import { ComponentLibraryBrowser } from "@/components/component-library-browser";
 import { ImportFromUrl } from "@/components/import-from-url";
+import { CodeImportDialog } from "@/components/code-import-dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileHomeScreen } from "@/components/home/mobile-home-screen";
 import { HomeSidebar } from "@/components/home/home-sidebar";
@@ -56,6 +57,7 @@ export function HomeScreen({
   const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([]);
   const [componentPromptFragments, setComponentPromptFragments] = useState<Map<string, string>>(new Map());
   const [showImportUrl, setShowImportUrl] = useState(false);
+  const [showCodeImport, setShowCodeImport] = useState(false);
 
   const isMobile = useIsMobile();
 
@@ -139,6 +141,7 @@ export function HomeScreen({
           activeNav={activeNav}
           onNavClick={handleNavClick}
           onCreateProject={onCreateProject}
+          onImportCode={() => setShowCodeImport(true)}
         />
 
         <main className="flex-1 overflow-y-auto">
@@ -249,6 +252,11 @@ export function HomeScreen({
         open={showImportUrl}
         onOpenChange={setShowImportUrl}
         onImportComplete={(generatedPrompt) => setPrompt(generatedPrompt)}
+      />
+      <CodeImportDialog
+        open={showCodeImport}
+        onOpenChange={setShowCodeImport}
+        onImportComplete={(projectId) => onSelectProject(projectId)}
       />
     </SidebarProvider>
   );

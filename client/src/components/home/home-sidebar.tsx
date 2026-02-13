@@ -28,12 +28,14 @@ interface HomeSidebarProps {
   activeNav: string;
   onNavClick: (label: string) => void;
   onCreateProject: () => void;
+  onImportCode?: () => void;
 }
 
 export function HomeSidebar({
   activeNav,
   onNavClick,
   onCreateProject,
+  onImportCode,
 }: HomeSidebarProps) {
   const { isFeatureVisible } = useExperienceLevel();
   return (
@@ -62,6 +64,7 @@ export function HomeSidebar({
           </Button>
           <SidebarMenuButton
             className="text-xs text-muted-foreground"
+            onClick={onImportCode}
             data-testid="button-import"
           >
             Import code or design

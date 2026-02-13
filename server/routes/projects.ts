@@ -91,6 +91,60 @@ router.post("/", asyncHandler(async (req, res) => {
   }
 }));
 
+const importProjectSchema = z.object({
+  name: z.string().min(1).max(100),
+  files: z.array(z.object({
+    path: z.string().min(1),
+    content: z.string(),
+  })).min(1),
+  description: z.string().optional(),
+});
+
+router.post("/import", asyncHandler(async (req, res) => {
+  try {
+    const parsed = importProjectSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid import data", details: parsed.error.errors });
+    }
+
+    const sanitizedFiles = parsed.data.files
+      .map(f => {
+        const safePath = sanitizeFilePath(f.path);
+        if (!safePath) return null;
+        return { path: safePath, content: f.content };
+      })
+      .filter((f): f is { path: string; content: string } => f !== null);
+
+    if (sanitizedFiles.length === 0) {
+      return res.status(400).json({ error: "No valid files provided" });
+    }
+
+    const mainFile = sanitizedFiles.find(f =>
+      f.path === "index.html" || f.path === "App.tsx" || f.path === "App.jsx" ||
+      f.path === "src/App.tsx" || f.path === "src/App.jsx" || f.path === "index.js" || f.path === "index.ts"
+    );
+    const generatedCode = mainFile?.content || sanitizedFiles[0].content;
+
+    const project = await storage.createProject({
+      name: parsed.data.name,
+      description: parsed.data.description || `Imported project with ${sanitizedFiles.length} files`,
+      messages: [{
+        role: "system" as const,
+        content: `Project imported with ${sanitizedFiles.length} files: ${sanitizedFiles.map(f => f.path).join(", ")}`,
+      }],
+    });
+
+    const updated = await storage.updateProject(project.id, {
+      generatedFiles: sanitizedFiles,
+      generatedCode,
+    });
+
+    res.json(updated || project);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
 router.delete("/:id", asyncHandler(async (req, res) => {
   try {
     const deleted = await storage.deleteProject(req.params.id as string);

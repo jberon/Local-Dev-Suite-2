@@ -183,3 +183,58 @@ export const insertImportJobSchema = createInsertSchema(importJobs).omit({ id: t
 export type ImportJob = z.infer<typeof importJobSchema>;
 export type ImportJobDb = typeof importJobs.$inferSelect;
 export type InsertImportJob = z.infer<typeof insertImportJobSchema>;
+
+export const reviewSeverities = ["critical", "warning", "suggestion", "praise"] as const;
+export const reviewCategories = ["bug", "security", "performance", "accessibility", "best-practice", "error-handling", "style", "architecture"] as const;
+export const reviewStatuses = ["pending", "running", "completed", "failed"] as const;
+
+export const reviewFindingSchema = z.object({
+  id: z.string(),
+  severity: z.enum(reviewSeverities),
+  category: z.enum(reviewCategories),
+  title: z.string(),
+  description: z.string(),
+  file: z.string().optional(),
+  line: z.number().optional(),
+  codeSnippet: z.string().optional(),
+  suggestion: z.string().optional(),
+  autoFixAvailable: z.boolean().default(false),
+});
+
+export const codeReviewSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  status: z.enum(reviewStatuses).default("pending"),
+  provider: z.string(),
+  model: z.string(),
+  findings: z.array(reviewFindingSchema).default([]),
+  summary: z.string().nullable(),
+  score: z.number().nullable(),
+  codeSnippetReviewed: z.string().nullable(),
+  createdAt: z.number(),
+  completedAt: z.number().nullable(),
+  errorMessage: z.string().nullable(),
+});
+
+export const codeReviews = pgTable("code_reviews", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  provider: varchar("provider", { length: 30 }).notNull(),
+  model: varchar("model", { length: 100 }).notNull(),
+  findings: jsonb("findings").default([]),
+  summary: text("summary"),
+  score: bigint("score", { mode: "number" }),
+  codeSnippetReviewed: text("code_snippet_reviewed"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  completedAt: bigint("completed_at", { mode: "number" }),
+  errorMessage: text("error_message"),
+}, (table) => [
+  index("idx_code_reviews_project_id").on(table.projectId),
+]);
+
+export const insertCodeReviewSchema = createInsertSchema(codeReviews).omit({ id: true });
+export type ReviewFinding = z.infer<typeof reviewFindingSchema>;
+export type CodeReview = z.infer<typeof codeReviewSchema>;
+export type CodeReviewDb = typeof codeReviews.$inferSelect;
+export type InsertCodeReview = z.infer<typeof insertCodeReviewSchema>;

@@ -21,6 +21,7 @@ import parallelRoutes from "./routes/parallel";
 import gitPublishingRoutes from "./routes/git-publishing";
 import agentQueueRoutes from "./routes/agent-queue";
 import budgetRoutes from "./routes/budget";
+import reviewRoutes from "./routes/review";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -56,6 +57,7 @@ export async function registerRoutes(
   app.use("/api/projects", apiRateLimiter, versionRoutes);
   app.use("/api/projects", apiRateLimiter, packageRoutes);
   app.use("/api/projects", apiRateLimiter, budgetRoutes);
+  app.use("/api/projects", apiRateLimiter, reviewRoutes);
   app.use("/api/projects", apiRateLimiter, generationRoutes);
   
   // --- LLM Domain ---

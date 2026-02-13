@@ -1,9 +1,10 @@
 import { useState, useMemo } from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, AlertCircle, ExternalLink, Copy, Check, FileCode, Download, CheckCircle2 } from "lucide-react";
+import { Loader2, AlertCircle, ExternalLink, Copy, Check, FileCode, Download, CheckCircle2, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { CodeReviewPanel } from "@/components/code-review-panel";
 import type { Project, GeneratedFile } from "@shared/schema";
 
 export default function Preview() {
@@ -11,6 +12,8 @@ export default function Preview() {
   const projectId = params.id;
   const [copied, setCopied] = useState(false);
   const [selectedFileIndex, setSelectedFileIndex] = useState(0);
+
+  const [showReview, setShowReview] = useState(false);
 
   const { data: project, isLoading, error } = useQuery<Project>({
     queryKey: ["/api/projects", projectId],
@@ -174,6 +177,15 @@ try {
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <Button
+              variant={showReview ? "default" : "outline"}
+              size="sm"
+              onClick={() => setShowReview(!showReview)}
+              data-testid="button-toggle-review-multi"
+            >
+              <Shield className="h-4 w-4 mr-2" />
+              AI Review
+            </Button>
             <Button 
               variant="outline" 
               size="sm" 
@@ -291,6 +303,12 @@ try {
               </pre>
             </ScrollArea>
           </main>
+
+          {showReview && projectId && (
+            <aside className="w-80 border-l overflow-auto bg-background p-4 shrink-0" data-testid="aside-review-panel-multi">
+              <CodeReviewPanel projectId={projectId} hasCode={hasCode} />
+            </aside>
+          )}
         </div>
       </div>
     );
@@ -305,6 +323,15 @@ try {
           <span className="text-xs text-muted-foreground">LocalForge Preview</span>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant={showReview ? "default" : "outline"}
+            size="sm"
+            onClick={() => setShowReview(!showReview)}
+            data-testid="button-toggle-review"
+          >
+            <Shield className="h-4 w-4 mr-2" />
+            AI Review
+          </Button>
           <Button 
             variant="outline" 
             size="sm" 
@@ -333,15 +360,22 @@ try {
           </Button>
         </div>
       </header>
-      <main className="flex-1 overflow-hidden bg-white">
-        <iframe
-          src={previewDataUrl}
-          className="w-full h-full border-0"
-          sandbox="allow-scripts"
-          title={`Preview: ${project.name}`}
-          data-testid="iframe-standalone-preview"
-        />
-      </main>
+      <div className="flex-1 overflow-hidden flex">
+        <main className={`${showReview ? 'w-1/2' : 'w-full'} overflow-hidden bg-white transition-all`}>
+          <iframe
+            src={previewDataUrl}
+            className="w-full h-full border-0"
+            sandbox="allow-scripts"
+            title={`Preview: ${project.name}`}
+            data-testid="iframe-standalone-preview"
+          />
+        </main>
+        {showReview && projectId && (
+          <aside className="w-1/2 border-l overflow-auto bg-background p-4" data-testid="aside-review-panel">
+            <CodeReviewPanel projectId={projectId} hasCode={hasCode} />
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

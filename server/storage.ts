@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -45,6 +45,11 @@ export interface IStorage {
   createImportJob(sourceUrl: string): Promise<ImportJob>;
   getImportJob(id: string): Promise<ImportJob | undefined>;
   updateImportJob(id: string, updates: Partial<ImportJob>): Promise<ImportJob | undefined>;
+
+  createCodeReview(projectId: string, provider: string, model: string): Promise<CodeReview>;
+  getCodeReview(id: string): Promise<CodeReview | undefined>;
+  getCodeReviewsForProject(projectId: string): Promise<CodeReview[]>;
+  updateCodeReview(id: string, updates: Partial<CodeReview>): Promise<CodeReview | undefined>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -277,6 +282,41 @@ export class MemoryStorage implements IStorage {
     if (!job) return undefined;
     const updated = { ...job, ...updates };
     this.memImportJobs.set(id, updated);
+    return updated;
+  }
+
+  private memCodeReviews: Map<string, CodeReview> = new Map();
+  async createCodeReview(projectId: string, provider: string, model: string): Promise<CodeReview> {
+    const review: CodeReview = {
+      id: randomUUID(),
+      projectId,
+      status: "pending",
+      provider,
+      model,
+      findings: [],
+      summary: null,
+      score: null,
+      codeSnippetReviewed: null,
+      createdAt: Date.now(),
+      completedAt: null,
+      errorMessage: null,
+    };
+    this.memCodeReviews.set(review.id, review);
+    return review;
+  }
+  async getCodeReview(id: string): Promise<CodeReview | undefined> {
+    return this.memCodeReviews.get(id);
+  }
+  async getCodeReviewsForProject(projectId: string): Promise<CodeReview[]> {
+    return Array.from(this.memCodeReviews.values())
+      .filter(r => r.projectId === projectId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+  async updateCodeReview(id: string, updates: Partial<CodeReview>): Promise<CodeReview | undefined> {
+    const review = this.memCodeReviews.get(id);
+    if (!review) return undefined;
+    const updated = { ...review, ...updates };
+    this.memCodeReviews.set(id, updated);
     return updated;
   }
 }
@@ -743,6 +783,69 @@ export class DatabaseStorage implements IStorage {
       createdAt: row.createdAt,
       completedAt: row.completedAt ?? null,
     };
+  }
+
+  private dbToCodeReview(row: typeof codeReviews.$inferSelect): CodeReview {
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      status: row.status as CodeReview["status"],
+      provider: row.provider,
+      model: row.model,
+      findings: (row.findings as ReviewFinding[]) ?? [],
+      summary: row.summary ?? null,
+      score: row.score ?? null,
+      codeSnippetReviewed: row.codeSnippetReviewed ?? null,
+      createdAt: row.createdAt,
+      completedAt: row.completedAt ?? null,
+      errorMessage: row.errorMessage ?? null,
+    };
+  }
+
+  async createCodeReview(projectId: string, provider: string, model: string): Promise<CodeReview> {
+    const id = randomUUID();
+    const now = Date.now();
+    const [row] = await db!.insert(codeReviews).values({
+      id,
+      projectId,
+      status: "pending",
+      provider,
+      model,
+      findings: [],
+      createdAt: now,
+    }).returning();
+    return this.dbToCodeReview(row);
+  }
+
+  async getCodeReview(id: string): Promise<CodeReview | undefined> {
+    const [row] = await db!.select().from(codeReviews).where(eq(codeReviews.id, id));
+    if (!row) return undefined;
+    return this.dbToCodeReview(row);
+  }
+
+  async getCodeReviewsForProject(projectId: string): Promise<CodeReview[]> {
+    const rows = await db!.select().from(codeReviews)
+      .where(eq(codeReviews.projectId, projectId))
+      .orderBy(desc(codeReviews.createdAt));
+    return rows.map(r => this.dbToCodeReview(r));
+  }
+
+  async updateCodeReview(id: string, updates: Partial<CodeReview>): Promise<CodeReview | undefined> {
+    const updateData: Record<string, unknown> = {};
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.findings !== undefined) updateData.findings = updates.findings;
+    if (updates.summary !== undefined) updateData.summary = updates.summary;
+    if (updates.score !== undefined) updateData.score = updates.score;
+    if (updates.codeSnippetReviewed !== undefined) updateData.codeSnippetReviewed = updates.codeSnippetReviewed;
+    if (updates.completedAt !== undefined) updateData.completedAt = updates.completedAt;
+    if (updates.errorMessage !== undefined) updateData.errorMessage = updates.errorMessage;
+
+    const [row] = await db!.update(codeReviews)
+      .set(updateData)
+      .where(eq(codeReviews.id, id))
+      .returning();
+    if (!row) return undefined;
+    return this.dbToCodeReview(row);
   }
 }
 

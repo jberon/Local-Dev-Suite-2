@@ -2,7 +2,7 @@ import { memo } from "react";
 import { ChatPanel } from "@/components/chat-panel";
 import { AIThinkingPanel } from "@/components/ai-thinking-panel";
 import { DreamTeamThinkingTab } from "@/components/dream-team-thinking-tab";
-import { ErrorRecovery } from "@/components/error-recovery";
+import { SmartErrorRecovery } from "@/components/smart-error-recovery";
 import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan-mode-task-list";
 import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
 import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-panel";
@@ -94,11 +94,10 @@ export function MobileChatView({
     <div className="flex flex-col h-full" data-testid="mobile-chat-view">
       {lastError && !isGenerating && (
         <div className="p-3 border-b shrink-0">
-          <ErrorRecovery
+          <SmartErrorRecovery
             error={lastError.message}
-            originalPrompt={lastError.prompt}
-            onRetry={handleRetryFromError}
-            onCheckConnection={checkConnection}
+            onRetry={() => handleRetryFromError(lastError.prompt)}
+            onReconnect={checkConnection}
             isRetrying={isGenerating}
           />
         </div>

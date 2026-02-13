@@ -14,6 +14,8 @@ import {
   FileCode,
   Globe,
   Settings,
+  Palette,
+  Blocks,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +33,10 @@ import { DocumentationPage } from "@/components/documentation-page";
 import { GitPublishingPanel } from "@/components/git-publishing-panel";
 import { AgentControlCenter } from "@/components/agent-control-center";
 import { ProjectCompare } from "@/components/project-compare";
+import { TemplateGallery } from "@/components/template-gallery";
+import { DesignSystemPicker } from "@/components/design-system-picker";
+import { ComponentLibraryBrowser } from "@/components/component-library-browser";
+import { ImportFromUrl } from "@/components/import-from-url";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MobileHomeScreen } from "@/components/home/mobile-home-screen";
 import { HomeSidebar } from "@/components/home/home-sidebar";
@@ -68,14 +74,39 @@ export function HomeScreen({
   const [mode, setMode] = useState<"app" | "design">("app");
   const [activeNav, setActiveNav] = useState("Home");
   const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
+  const [showDesignPicker, setShowDesignPicker] = useState(false);
+  const [selectedDesignPresetId, setSelectedDesignPresetId] = useState<string | undefined>();
+  const [showComponentLibrary, setShowComponentLibrary] = useState(false);
+  const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([]);
+  const [componentPromptFragments, setComponentPromptFragments] = useState<Map<string, string>>(new Map());
+  const [showImportUrl, setShowImportUrl] = useState(false);
 
   const isMobile = useIsMobile();
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
-      onGenerate(prompt.trim(), mode);
+      let fullPrompt = prompt.trim();
+      const fragments = Array.from(componentPromptFragments.values());
+      if (fragments.length > 0) {
+        fullPrompt += "\n\nInclude these components:\n" + fragments.map(f => `- ${f}`).join("\n");
+      }
+      onGenerate(fullPrompt, mode);
       setPrompt("");
+      setSelectedComponentIds([]);
+      setComponentPromptFragments(new Map());
     }
+  };
+
+  const handleToggleComponent = (id: string, fragment: string) => {
+    setSelectedComponentIds(prev => {
+      if (prev.includes(id)) {
+        const next = prev.filter(x => x !== id);
+        setComponentPromptFragments(old => { const m = new Map(old); m.delete(id); return m; });
+        return next;
+      }
+      setComponentPromptFragments(old => new Map(old).set(id, fragment));
+      return [...prev, id];
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -274,9 +305,43 @@ export function HomeScreen({
                       >
                         <Paperclip className="h-4 w-4" />
                       </Button>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setShowDesignPicker(true)}
+                        className={selectedDesignPresetId ? "text-primary" : ""}
+                        data-testid="button-design-picker"
+                      >
+                        <Palette className="h-4 w-4" />
+                      </Button>
+
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setShowComponentLibrary(true)}
+                        className={selectedComponentIds.length > 0 ? "text-primary" : ""}
+                        data-testid="button-component-library"
+                      >
+                        <Blocks className="h-4 w-4" />
+                      </Button>
+                      {selectedComponentIds.length > 0 && (
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                          {selectedComponentIds.length}
+                        </Badge>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1 flex-wrap">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setShowImportUrl(true)}
+                        data-testid="button-import-url"
+                      >
+                        <Globe className="h-4 w-4" />
+                      </Button>
+
                       <Button 
                         variant="ghost" 
                         size="icon"
@@ -353,8 +418,10 @@ export function HomeScreen({
                 </div>
               </div>
 
+              <TemplateGallery onSelectTemplate={(prompt) => setPrompt(prompt)} />
+
               {recentProjects.length > 0 && (
-                <div className="w-full max-w-[900px] mt-16">
+                <div className="w-full max-w-[900px] mt-8">
                   <div className="flex items-center justify-between gap-2 mb-4 px-1 flex-wrap">
                     <h2 className="text-lg font-semibold text-foreground" data-testid="text-recent-apps">
                       Recent Apps
@@ -415,6 +482,23 @@ export function HomeScreen({
           )}
         </main>
       </div>
+      <DesignSystemPicker
+        open={showDesignPicker}
+        onOpenChange={setShowDesignPicker}
+        onSelectPreset={(preset) => setSelectedDesignPresetId(preset.id)}
+        selectedPresetId={selectedDesignPresetId}
+      />
+      <ComponentLibraryBrowser
+        open={showComponentLibrary}
+        onOpenChange={setShowComponentLibrary}
+        selectedComponents={selectedComponentIds}
+        onToggleComponent={handleToggleComponent}
+      />
+      <ImportFromUrl
+        open={showImportUrl}
+        onOpenChange={setShowImportUrl}
+        onImportComplete={(generatedPrompt) => setPrompt(generatedPrompt)}
+      />
     </SidebarProvider>
   );
 }

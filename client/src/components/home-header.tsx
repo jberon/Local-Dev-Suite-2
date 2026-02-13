@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeployButton } from "@/components/deploy-button";
-import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download } from "lucide-react";
+import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2 } from "lucide-react";
+import { ProjectForkDialog } from "@/components/project-fork-dialog";
+import { IterationTimeline } from "@/components/iteration-timeline";
+import { ShareDialog } from "@/components/share-dialog";
 import { Link } from "wouter";
 import {
   DropdownMenu,
@@ -57,6 +61,9 @@ export function HomeHeader({
 }: HomeHeaderProps) {
   const { level, setLevel } = useExperienceLevel();
   const { toast } = useToast();
+  const [showFork, setShowFork] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
+  const [showShare, setShowShare] = useState(false);
 
   const hasFiles = activeProject?.generatedFiles && activeProject.generatedFiles.length > 0;
 
@@ -254,6 +261,51 @@ export function HomeHeader({
           </Tooltip>
         )}
         {activeProject && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowShare(true)}
+                data-testid="button-share-project"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Share project</TooltipContent>
+          </Tooltip>
+        )}
+        {activeProject && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowFork(true)}
+                data-testid="button-fork-project"
+              >
+                <GitFork className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Fork project</TooltipContent>
+          </Tooltip>
+        )}
+        {activeProject && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowTimeline(true)}
+                data-testid="button-iteration-timeline"
+              >
+                <History className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Version history</TooltipContent>
+          </Tooltip>
+        )}
+        {activeProject && (
           <BuildWithAgentButton
             projectId={activeProject.id}
             projectName={activeProject.name}
@@ -272,6 +324,30 @@ export function HomeHeader({
           />
         )}
       </div>
+      {activeProject && (
+        <ProjectForkDialog
+          open={showFork}
+          onOpenChange={setShowFork}
+          projectId={activeProject.id}
+          projectName={activeProject.name}
+          onForked={(id) => onSelectProject(id)}
+        />
+      )}
+      {activeProjectId && (
+        <IterationTimeline
+          open={showTimeline}
+          onOpenChange={setShowTimeline}
+          projectId={activeProjectId}
+        />
+      )}
+      {activeProject && (
+        <ShareDialog
+          open={showShare}
+          onOpenChange={setShowShare}
+          projectId={activeProject.id}
+          projectName={activeProject.name}
+        />
+      )}
     </header>
   );
 }

@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/chat-panel";
-import { ErrorRecovery } from "@/components/error-recovery";
+import { SmartErrorRecovery } from "@/components/smart-error-recovery";
 import { AIThinkingPanel } from "@/components/ai-thinking-panel";
 import { DreamTeamThinkingTab } from "@/components/dream-team-thinking-tab";
 import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-panel";
@@ -112,11 +112,10 @@ export function DesktopChatPanel({
       
       {lastError && !isGenerating && (
         <div className="p-3 border-b shrink-0">
-          <ErrorRecovery
+          <SmartErrorRecovery
             error={lastError.message}
-            originalPrompt={lastError.prompt}
-            onRetry={handleRetryFromError}
-            onCheckConnection={checkConnection}
+            onRetry={() => handleRetryFromError(lastError.prompt)}
+            onReconnect={checkConnection}
             isRetrying={isGenerating}
           />
         </div>

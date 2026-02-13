@@ -2,3 +2,4 @@ export * from "./core";
 export * from "./projects";
 export * from "./agents";
 export * from "./generation";
+export * from "./features";

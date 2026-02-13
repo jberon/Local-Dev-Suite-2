@@ -1,9 +1,9 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan } from "@shared/schema";
-import { eq, desc, sql } from "drizzle-orm";
-import { randomUUID } from "crypto";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob } from "@shared/schema";
+import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
+import { randomUUID, randomBytes } from "crypto";
 
 export type ProjectSummary = Pick<Project, "id" | "name" | "description" | "createdAt" | "updatedAt"> & {
   messageCount: number;
@@ -23,6 +23,28 @@ export interface IStorage {
   createVersion(projectId: string, name: string, description?: string, isAutoSave?: boolean): Promise<ProjectVersion | undefined>;
   restoreVersion(projectId: string, versionId: string): Promise<Project | undefined>;
   deleteVersion(versionId: string): Promise<boolean>;
+
+  getPromptTemplates(category?: string): Promise<PromptTemplate[]>;
+  getPromptTemplate(id: string): Promise<PromptTemplate | undefined>;
+  incrementTemplateUsage(id: string): Promise<void>;
+
+  getDesignPresets(category?: string): Promise<DesignPreset[]>;
+  getDesignPreset(id: string): Promise<DesignPreset | undefined>;
+
+  getComponentEntries(category?: string): Promise<ComponentEntry[]>;
+  getComponentEntry(id: string): Promise<ComponentEntry | undefined>;
+  incrementComponentUsage(id: string): Promise<void>;
+
+  createShareToken(projectId: string, expiresInMs?: number): Promise<ShareToken>;
+  getShareTokenByToken(token: string): Promise<ShareToken | undefined>;
+  getShareTokensForProject(projectId: string): Promise<ShareToken[]>;
+  revokeShareToken(id: string): Promise<boolean>;
+
+  forkProject(sourceId: string, name: string): Promise<Project | undefined>;
+
+  createImportJob(sourceUrl: string): Promise<ImportJob>;
+  getImportJob(id: string): Promise<ImportJob | undefined>;
+  updateImportJob(id: string, updates: Partial<ImportJob>): Promise<ImportJob | undefined>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -158,6 +180,104 @@ export class MemoryStorage implements IStorage {
 
   async deleteVersion(versionId: string): Promise<boolean> {
     return this.versions.delete(versionId);
+  }
+
+  private memTemplates: Map<string, PromptTemplate> = new Map();
+  private memDesignPresets: Map<string, DesignPreset> = new Map();
+  private memComponents: Map<string, ComponentEntry> = new Map();
+  private memShareTokens: Map<string, ShareToken> = new Map();
+  private memImportJobs: Map<string, ImportJob> = new Map();
+
+  async getPromptTemplates(category?: string): Promise<PromptTemplate[]> {
+    const all = Array.from(this.memTemplates.values());
+    return category ? all.filter(t => t.category === category) : all;
+  }
+  async getPromptTemplate(id: string): Promise<PromptTemplate | undefined> {
+    return this.memTemplates.get(id);
+  }
+  async incrementTemplateUsage(id: string): Promise<void> {
+    const t = this.memTemplates.get(id);
+    if (t) this.memTemplates.set(id, { ...t, usageCount: t.usageCount + 1 });
+  }
+  async getDesignPresets(category?: string): Promise<DesignPreset[]> {
+    const all = Array.from(this.memDesignPresets.values());
+    return category ? all.filter(p => p.category === category) : all;
+  }
+  async getDesignPreset(id: string): Promise<DesignPreset | undefined> {
+    return this.memDesignPresets.get(id);
+  }
+  async getComponentEntries(category?: string): Promise<ComponentEntry[]> {
+    const all = Array.from(this.memComponents.values());
+    return category ? all.filter(c => c.category === category) : all;
+  }
+  async getComponentEntry(id: string): Promise<ComponentEntry | undefined> {
+    return this.memComponents.get(id);
+  }
+  async incrementComponentUsage(id: string): Promise<void> {
+    const c = this.memComponents.get(id);
+    if (c) this.memComponents.set(id, { ...c, usageCount: c.usageCount + 1 });
+  }
+  async createShareToken(projectId: string, expiresInMs?: number): Promise<ShareToken> {
+    const token: ShareToken = {
+      id: randomUUID(),
+      projectId,
+      token: randomBytes(32).toString("hex"),
+      accessLevel: "read",
+      expiresAt: expiresInMs ? Date.now() + expiresInMs : null,
+      createdAt: Date.now(),
+      revokedAt: null,
+    };
+    this.memShareTokens.set(token.id, token);
+    return token;
+  }
+  async getShareTokenByToken(token: string): Promise<ShareToken | undefined> {
+    return Array.from(this.memShareTokens.values()).find(t => t.token === token && !t.revokedAt);
+  }
+  async getShareTokensForProject(projectId: string): Promise<ShareToken[]> {
+    return Array.from(this.memShareTokens.values()).filter(t => t.projectId === projectId && !t.revokedAt);
+  }
+  async revokeShareToken(id: string): Promise<boolean> {
+    const t = this.memShareTokens.get(id);
+    if (!t) return false;
+    this.memShareTokens.set(id, { ...t, revokedAt: Date.now() });
+    return true;
+  }
+  async forkProject(sourceId: string, name: string): Promise<Project | undefined> {
+    const source = this.projects.get(sourceId);
+    if (!source) return undefined;
+    const forked: Project = {
+      ...source,
+      id: randomUUID(),
+      name,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    this.projects.set(forked.id, forked);
+    return forked;
+  }
+  async createImportJob(sourceUrl: string): Promise<ImportJob> {
+    const job: ImportJob = {
+      id: randomUUID(),
+      sourceUrl,
+      status: "pending",
+      extractedData: null,
+      generatedPrompt: null,
+      errorMessage: null,
+      createdAt: Date.now(),
+      completedAt: null,
+    };
+    this.memImportJobs.set(job.id, job);
+    return job;
+  }
+  async getImportJob(id: string): Promise<ImportJob | undefined> {
+    return this.memImportJobs.get(id);
+  }
+  async updateImportJob(id: string, updates: Partial<ImportJob>): Promise<ImportJob | undefined> {
+    const job = this.memImportJobs.get(id);
+    if (!job) return undefined;
+    const updated = { ...job, ...updates };
+    this.memImportJobs.set(id, updated);
+    return updated;
   }
 }
 
@@ -355,6 +475,274 @@ export class DatabaseStorage implements IStorage {
       .where(eq(projectVersions.id, versionId))
       .returning();
     return result.length > 0;
+  }
+
+  async getPromptTemplates(category?: string): Promise<PromptTemplate[]> {
+    const query = category
+      ? db!.select().from(promptTemplates).where(eq(promptTemplates.category, category))
+      : db!.select().from(promptTemplates);
+    const rows = await query;
+    return rows.map(r => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      category: r.category as PromptTemplate["category"],
+      prompt: r.prompt,
+      tags: (r.tags as string[]) ?? [],
+      difficulty: r.difficulty as PromptTemplate["difficulty"],
+      designHints: r.designHints as PromptTemplate["designHints"],
+      icon: r.icon,
+      usageCount: r.usageCount ?? 0,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async getPromptTemplate(id: string): Promise<PromptTemplate | undefined> {
+    const [row] = await db!.select().from(promptTemplates).where(eq(promptTemplates.id, id));
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category as PromptTemplate["category"],
+      prompt: row.prompt,
+      tags: (row.tags as string[]) ?? [],
+      difficulty: row.difficulty as PromptTemplate["difficulty"],
+      designHints: row.designHints as PromptTemplate["designHints"],
+      icon: row.icon,
+      usageCount: row.usageCount ?? 0,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async incrementTemplateUsage(id: string): Promise<void> {
+    await db!.update(promptTemplates)
+      .set({ usageCount: sql`coalesce(${promptTemplates.usageCount}, 0) + 1` })
+      .where(eq(promptTemplates.id, id));
+  }
+
+  async getDesignPresets(category?: string): Promise<DesignPreset[]> {
+    const query = category
+      ? db!.select().from(designPresets).where(eq(designPresets.category, category))
+      : db!.select().from(designPresets);
+    const rows = await query;
+    return rows.map(r => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      category: r.category as DesignPreset["category"],
+      palette: r.palette as DesignPreset["palette"],
+      fontPairing: r.fontPairing as DesignPreset["fontPairing"],
+      style: r.style,
+      borderRadius: r.borderRadius ?? "md",
+      preview: r.preview ?? undefined,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async getDesignPreset(id: string): Promise<DesignPreset | undefined> {
+    const [row] = await db!.select().from(designPresets).where(eq(designPresets.id, id));
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category as DesignPreset["category"],
+      palette: row.palette as DesignPreset["palette"],
+      fontPairing: row.fontPairing as DesignPreset["fontPairing"],
+      style: row.style,
+      borderRadius: row.borderRadius ?? "md",
+      preview: row.preview ?? undefined,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async getComponentEntries(category?: string): Promise<ComponentEntry[]> {
+    const query = category
+      ? db!.select().from(componentEntries).where(eq(componentEntries.category, category))
+      : db!.select().from(componentEntries);
+    const rows = await query;
+    return rows.map(r => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      category: r.category as ComponentEntry["category"],
+      tags: (r.tags as string[]) ?? [],
+      codeSnippet: r.codeSnippet,
+      promptFragment: r.promptFragment,
+      difficulty: r.difficulty as ComponentEntry["difficulty"],
+      preview: r.preview ?? undefined,
+      usageCount: r.usageCount ?? 0,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async getComponentEntry(id: string): Promise<ComponentEntry | undefined> {
+    const [row] = await db!.select().from(componentEntries).where(eq(componentEntries.id, id));
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category as ComponentEntry["category"],
+      tags: (row.tags as string[]) ?? [],
+      codeSnippet: row.codeSnippet,
+      promptFragment: row.promptFragment,
+      difficulty: row.difficulty as ComponentEntry["difficulty"],
+      preview: row.preview ?? undefined,
+      usageCount: row.usageCount ?? 0,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async incrementComponentUsage(id: string): Promise<void> {
+    await db!.update(componentEntries)
+      .set({ usageCount: sql`coalesce(${componentEntries.usageCount}, 0) + 1` })
+      .where(eq(componentEntries.id, id));
+  }
+
+  async createShareToken(projectId: string, expiresInMs?: number): Promise<ShareToken> {
+    const id = randomUUID();
+    const now = Date.now();
+    const tokenStr = randomBytes(32).toString("hex");
+    const [row] = await db!.insert(shareTokens).values({
+      id,
+      projectId,
+      token: tokenStr,
+      accessLevel: "read",
+      expiresAt: expiresInMs ? now + expiresInMs : null,
+      createdAt: now,
+    }).returning();
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      token: row.token,
+      accessLevel: row.accessLevel,
+      expiresAt: row.expiresAt ?? null,
+      createdAt: row.createdAt,
+      revokedAt: row.revokedAt ?? null,
+    };
+  }
+
+  async getShareTokenByToken(token: string): Promise<ShareToken | undefined> {
+    const [row] = await db!.select().from(shareTokens)
+      .where(and(eq(shareTokens.token, token), isNull(shareTokens.revokedAt)));
+    if (!row) return undefined;
+    if (row.expiresAt && row.expiresAt < Date.now()) return undefined;
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      token: row.token,
+      accessLevel: row.accessLevel,
+      expiresAt: row.expiresAt ?? null,
+      createdAt: row.createdAt,
+      revokedAt: row.revokedAt ?? null,
+    };
+  }
+
+  async getShareTokensForProject(projectId: string): Promise<ShareToken[]> {
+    const rows = await db!.select().from(shareTokens)
+      .where(and(eq(shareTokens.projectId, projectId), isNull(shareTokens.revokedAt)));
+    return rows.map(row => ({
+      id: row.id,
+      projectId: row.projectId,
+      token: row.token,
+      accessLevel: row.accessLevel,
+      expiresAt: row.expiresAt ?? null,
+      createdAt: row.createdAt,
+      revokedAt: row.revokedAt ?? null,
+    }));
+  }
+
+  async revokeShareToken(id: string): Promise<boolean> {
+    const result = await db!.update(shareTokens)
+      .set({ revokedAt: Date.now() })
+      .where(eq(shareTokens.id, id))
+      .returning();
+    return result.length > 0;
+  }
+
+  async forkProject(sourceId: string, name: string): Promise<Project | undefined> {
+    const source = await this.getProject(sourceId);
+    if (!source) return undefined;
+    const id = randomUUID();
+    const now = Date.now();
+    const [row] = await db!.insert(projects).values({
+      id,
+      name,
+      description: source.description ?? null,
+      messages: source.messages ?? [],
+      generatedCode: source.generatedCode ?? null,
+      generatedFiles: source.generatedFiles ?? [],
+      dataModel: source.dataModel ?? null,
+      lastPrompt: source.lastPrompt ?? null,
+      validation: source.validation ?? null,
+      plan: source.plan ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return dbToProject(row);
+  }
+
+  async createImportJob(sourceUrl: string): Promise<ImportJob> {
+    const id = randomUUID();
+    const now = Date.now();
+    const [row] = await db!.insert(importJobs).values({
+      id,
+      sourceUrl,
+      status: "pending",
+      createdAt: now,
+    }).returning();
+    return {
+      id: row.id,
+      sourceUrl: row.sourceUrl,
+      status: row.status as ImportJob["status"],
+      extractedData: row.extractedData ?? null,
+      generatedPrompt: row.generatedPrompt ?? null,
+      errorMessage: row.errorMessage ?? null,
+      createdAt: row.createdAt,
+      completedAt: row.completedAt ?? null,
+    };
+  }
+
+  async getImportJob(id: string): Promise<ImportJob | undefined> {
+    const [row] = await db!.select().from(importJobs).where(eq(importJobs.id, id));
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      sourceUrl: row.sourceUrl,
+      status: row.status as ImportJob["status"],
+      extractedData: row.extractedData ?? null,
+      generatedPrompt: row.generatedPrompt ?? null,
+      errorMessage: row.errorMessage ?? null,
+      createdAt: row.createdAt,
+      completedAt: row.completedAt ?? null,
+    };
+  }
+
+  async updateImportJob(id: string, updates: Partial<ImportJob>): Promise<ImportJob | undefined> {
+    const updateData: Record<string, unknown> = {};
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.extractedData !== undefined) updateData.extractedData = updates.extractedData;
+    if (updates.generatedPrompt !== undefined) updateData.generatedPrompt = updates.generatedPrompt;
+    if (updates.errorMessage !== undefined) updateData.errorMessage = updates.errorMessage;
+    if (updates.completedAt !== undefined) updateData.completedAt = updates.completedAt;
+
+    const [row] = await db!.update(importJobs)
+      .set(updateData)
+      .where(eq(importJobs.id, id))
+      .returning();
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      sourceUrl: row.sourceUrl,
+      status: row.status as ImportJob["status"],
+      extractedData: row.extractedData ?? null,
+      generatedPrompt: row.generatedPrompt ?? null,
+      errorMessage: row.errorMessage ?? null,
+      createdAt: row.createdAt,
+      completedAt: row.completedAt ?? null,
+    };
   }
 }
 

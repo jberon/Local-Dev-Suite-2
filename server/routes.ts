@@ -96,7 +96,7 @@ export async function registerRoutes(
   app.use("/api/runtime", apiRateLimiter, runtimeRoutes);
 
   // --- Integration ---
-  app.use("/api/templates", apiRateLimiter, templateRoutes);
+  app.use("/api", apiRateLimiter, templateRoutes);
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
 
   // --- Published Apps (served as standalone HTML) ---

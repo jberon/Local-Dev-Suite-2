@@ -24,6 +24,12 @@ const FEATURE_LEVELS: Record<string, ExperienceLevel> = {
   "smart-model": "intermediate",
   "agent-mode": "intermediate",
 
+  "component-library": "intermediate",
+  "design-system-picker": "intermediate",
+  "project-sharing": "intermediate",
+  "iteration-timeline": "intermediate",
+  "import-from-url": "advanced",
+
   "intelligence-dashboard": "advanced",
   "parallel-execution": "advanced",
   "build-progress": "advanced",

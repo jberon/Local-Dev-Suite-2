@@ -1,82 +1,210 @@
 import { Router } from "express";
+import { storage } from "../storage";
+import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
-import { templateGalleryService } from "../services/template-gallery.service";
-import { codeScaffoldLibraryService } from "../services/code-scaffold-library.service";
 import { getErrorMessage } from "../lib/errors";
 
 const router = Router();
 
-router.get("/", asyncHandler((_req, res) => {
+router.get("/templates", asyncHandler(async (req, res) => {
   try {
-    res.json(templateGalleryService.getTemplates());
+    const category = req.query.category as string | undefined;
+    const templates = await storage.getPromptTemplates(category);
+    res.json(templates);
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
-router.get("/categories", asyncHandler((_req, res) => {
+router.get("/templates/:id", asyncHandler(async (req, res) => {
   try {
-    res.json(templateGalleryService.getCategories());
-  } catch (error: unknown) {
-    res.status(500).json({ error: getErrorMessage(error) });
-  }
-}));
-
-router.get("/search", asyncHandler((req, res) => {
-  try {
-    const query = String(req.query.q || "");
-    res.json(templateGalleryService.searchTemplates(query));
-  } catch (error: unknown) {
-    res.status(500).json({ error: getErrorMessage(error) });
-  }
-}));
-
-router.get("/:id", asyncHandler((req, res) => {
-  try {
-    const template = templateGalleryService.getTemplate(req.params.id as string);
-    if (!template) return res.status(404).json({ error: "Template not found" });
+    const template = await storage.getPromptTemplate(req.params.id as string);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
     res.json(template);
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
-router.get("/scaffolds", asyncHandler((_req, res) => {
+router.post("/templates/:id/use", asyncHandler(async (req, res) => {
   try {
-    res.json(codeScaffoldLibraryService.getAll().map(s => ({
-      id: s.id,
-      name: s.name,
-      description: s.description,
-      category: s.category,
-      tags: s.tags,
-      successRate: s.successRate,
-      usageCount: s.usageCount,
-    })));
+    const template = await storage.getPromptTemplate(req.params.id as string);
+    if (!template) {
+      return res.status(404).json({ error: "Template not found" });
+    }
+    await storage.incrementTemplateUsage(req.params.id as string);
+    res.json({ ...template, usageCount: template.usageCount + 1 });
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
-router.get("/scaffolds/stats", asyncHandler((_req, res) => {
+router.get("/design-presets", asyncHandler(async (req, res) => {
   try {
-    res.json(codeScaffoldLibraryService.getStats());
+    const category = req.query.category as string | undefined;
+    const presets = await storage.getDesignPresets(category);
+    res.json(presets);
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }
 }));
 
-router.get("/scaffolds/match", asyncHandler((req, res) => {
+router.get("/design-presets/:id", asyncHandler(async (req, res) => {
   try {
-    const prompt = String(req.query.prompt || "");
-    if (!prompt) return res.status(400).json({ error: "prompt query param required" });
-    const matches = codeScaffoldLibraryService.findRelevantScaffolds(prompt);
-    res.json(matches.map(m => ({
-      id: m.scaffold.id,
-      name: m.scaffold.name,
-      category: m.scaffold.category,
-      relevance: m.relevance,
-      reason: m.reason,
-    })));
+    const preset = await storage.getDesignPreset(req.params.id as string);
+    if (!preset) {
+      return res.status(404).json({ error: "Design preset not found" });
+    }
+    res.json(preset);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/components", asyncHandler(async (req, res) => {
+  try {
+    const category = req.query.category as string | undefined;
+    const components = await storage.getComponentEntries(category);
+    res.json(components);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/components/:id", asyncHandler(async (req, res) => {
+  try {
+    const component = await storage.getComponentEntry(req.params.id as string);
+    if (!component) {
+      return res.status(404).json({ error: "Component not found" });
+    }
+    res.json(component);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.post("/components/:id/use", asyncHandler(async (req, res) => {
+  try {
+    const component = await storage.getComponentEntry(req.params.id as string);
+    if (!component) {
+      return res.status(404).json({ error: "Component not found" });
+    }
+    await storage.incrementComponentUsage(req.params.id as string);
+    res.json({ ...component, usageCount: component.usageCount + 1 });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+const forkProjectSchema = z.object({
+  name: z.string().min(1, "Name is required"),
+});
+
+router.post("/projects/:id/fork", asyncHandler(async (req, res) => {
+  try {
+    const parsed = forkProjectSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request body", details: parsed.error });
+    }
+
+    const forked = await storage.forkProject(req.params.id as string, parsed.data.name);
+    if (!forked) {
+      return res.status(404).json({ error: "Source project not found" });
+    }
+    res.status(201).json(forked);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+const shareTokenSchema = z.object({
+  expiresInMs: z.number().positive().optional(),
+});
+
+router.post("/projects/:id/share", asyncHandler(async (req, res) => {
+  try {
+    const parsed = shareTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request body", details: parsed.error });
+    }
+
+    const token = await storage.createShareToken(req.params.id as string, parsed.data.expiresInMs);
+    res.status(201).json(token);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/projects/:id/share", asyncHandler(async (req, res) => {
+  try {
+    const tokens = await storage.getShareTokensForProject(req.params.id as string);
+    res.json(tokens);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.delete("/share/:tokenId", asyncHandler(async (req, res) => {
+  try {
+    const revoked = await storage.revokeShareToken(req.params.tokenId as string);
+    if (!revoked) {
+      return res.status(404).json({ error: "Share token not found" });
+    }
+    res.status(200).json({ success: true });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/shared/:token", asyncHandler(async (req, res) => {
+  try {
+    const shareToken = await storage.getShareTokenByToken(req.params.token as string);
+    if (!shareToken) {
+      return res.status(404).json({ error: "Share token not found" });
+    }
+
+    if (shareToken.expiresAt && shareToken.expiresAt < Date.now()) {
+      return res.status(404).json({ error: "Share token expired" });
+    }
+
+    const project = await storage.getProject(shareToken.projectId);
+    if (!project) {
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    res.json(project);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+const importJobSchema = z.object({
+  sourceUrl: z.string().url("Invalid URL"),
+});
+
+router.post("/import", asyncHandler(async (req, res) => {
+  try {
+    const parsed = importJobSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request body", details: parsed.error });
+    }
+
+    const job = await storage.createImportJob(parsed.data.sourceUrl);
+    res.status(201).json(job);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/import/:id", asyncHandler(async (req, res) => {
+  try {
+    const job = await storage.getImportJob(req.params.id as string);
+    if (!job) {
+      return res.status(404).json({ error: "Import job not found" });
+    }
+    res.json(job);
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }

@@ -9,6 +9,7 @@ import { setupGracefulShutdown } from "./lib/graceful-shutdown";
 import { heapMonitorService } from "./services/heap-monitor.service";
 import { parallelAgentQueue } from "./services/parallel-agent-queue.service";
 import { webhookDeliveryService } from "./services/webhook-delivery.service";
+import { seedFeatureData } from "./seed-features";
 
 const app = express();
 const httpServer = createServer(app);
@@ -117,6 +118,10 @@ app.use((req, res, next) => {
   });
   heapMonitorService.start(30_000);
   webhookDeliveryService.startRetryLoop(30_000);
+
+  seedFeatureData().catch(err => {
+    logger.error(`Failed to seed feature data: ${getErrorMessage(err)}`);
+  });
 
   httpServer.listen(port, host, () => {
     log(`serving on ${host}:${port}`);

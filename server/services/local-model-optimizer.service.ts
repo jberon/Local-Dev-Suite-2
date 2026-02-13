@@ -30,6 +30,9 @@ export type ModelFamily =
   | "mistral"
   | "phi"
   | "gemma"
+  | "gpt"
+  | "codex"
+  | "claude"
   | "unknown";
 
 export type InstructionFormat = 
@@ -222,6 +225,56 @@ class LocalModelOptimizerService extends BaseService {
         maxOutputTokens: 4096,
         supportsFunctionCalling: false,
         supportsStreaming: true
+      },
+      {
+        id: "gpt-5.3-codex",
+        family: "codex",
+        contextWindow: 128000,
+        optimalTemperature: { planning: 0.4, coding: 0.15, review: 0.1, general: 0.5 },
+        instructionFormat: "plain",
+        strengths: [
+          "Exceptional multi-file code generation",
+          "Advanced reasoning for complex architectures",
+          "Strong at maintaining consistency across large codebases",
+          "Excellent TypeScript and React understanding"
+        ],
+        weaknesses: [
+          "Higher latency for very large outputs",
+          "May over-engineer simple tasks"
+        ],
+        promptTips: [
+          "Leverage large context window for full project context",
+          "Use for complex multi-file generation tasks",
+          "Provide architecture requirements upfront"
+        ],
+        maxOutputTokens: 16384,
+        supportsFunctionCalling: true,
+        supportsStreaming: true
+      },
+      {
+        id: "claude-4.6-opus",
+        family: "claude",
+        contextWindow: 200000,
+        optimalTemperature: { planning: 0.3, coding: 0.15, review: 0.1, general: 0.5 },
+        instructionFormat: "plain",
+        strengths: [
+          "Outstanding architectural reasoning",
+          "Thorough error handling and edge case coverage",
+          "Excellent at code review and refactoring",
+          "Strong understanding of design patterns"
+        ],
+        weaknesses: [
+          "May be verbose in explanations",
+          "Tends toward comprehensive solutions even for simple fixes"
+        ],
+        promptTips: [
+          "Ideal for planning, review, and complex refactoring",
+          "Use for security-sensitive code generation",
+          "Leverage for comprehensive code review"
+        ],
+        maxOutputTokens: 16384,
+        supportsFunctionCalling: true,
+        supportsStreaming: true
       }
     ];
 
@@ -242,6 +295,9 @@ class LocalModelOptimizerService extends BaseService {
     if (name.includes("mistral")) return "mistral";
     if (name.includes("phi")) return "phi";
     if (name.includes("gemma")) return "gemma";
+    if (name.includes("codex")) return "codex";
+    if (name.includes("gpt")) return "gpt";
+    if (name.includes("claude") || name.includes("opus") || name.includes("sonnet") || name.includes("haiku")) return "claude";
     
     return "unknown";
   }

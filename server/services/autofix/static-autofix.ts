@@ -780,10 +780,11 @@ export class StaticAutoFixEngine {
     if (lower.includes("qwen")) return "qwen";
     if (lower.includes("ministral") || lower.includes("mistral")) return "ministral";
     if (lower.includes("deepseek")) return "deepseek";
-    if (lower.includes("llama")) return "llama";
     if (lower.includes("codellama")) return "codellama";
+    if (lower.includes("llama")) return "llama";
+    if (lower.includes("codex")) return "codex";
     if (lower.includes("gpt")) return "gpt";
-    if (lower.includes("claude")) return "claude";
+    if (lower.includes("claude") || lower.includes("opus") || lower.includes("sonnet") || lower.includes("haiku")) return "claude";
     return undefined;
   }
 
@@ -794,6 +795,9 @@ export class StaticAutoFixEngine {
       deepseek: "DeepSeek models: Double-check import paths. Ensure all variables are declared before use.",
       llama: "Llama models: Avoid complex type inference chains. Use simple, direct type annotations.",
       codellama: "CodeLlama models: Prefer functional patterns. Watch for scope issues in closures.",
+      gpt: "GPT models: Leverage advanced reasoning for complex refactors. Ensure consistent naming conventions. Validate edge cases in conditional logic.",
+      codex: "GPT Codex models: Excellent at multi-file generation. Ensure imports are complete across files. Use explicit type annotations for function signatures and return types.",
+      claude: "Claude models: Strong at architectural patterns and thorough error handling. Ensure all error paths return meaningful responses. Use exhaustive switch/case patterns with never type for completeness checks.",
     };
     return guidance[modelFamily] || null;
   }

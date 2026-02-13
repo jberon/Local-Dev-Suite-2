@@ -1,23 +1,24 @@
 import { useState, useRef, useEffect } from "react";
 import { 
-  Box, 
-  Paintbrush, 
   Paperclip, 
-  Zap, 
-  Settings, 
   ArrowRight,
-  Globe,
+  Settings,
+  SlidersHorizontal,
+  Zap,
   Sparkles,
-  ChevronDown
+  Globe,
+  ChevronDown,
+  Box
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import type { Attachment } from "@/hooks/use-file-attachments";
 
@@ -49,7 +50,6 @@ export function MinimalPromptInput({
   onAutonomyChange,
 }: MinimalPromptInputProps) {
   const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState<"app" | "design">("app");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export function MinimalPromptInput({
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
-      onGenerate(prompt.trim(), mode);
+      onGenerate(prompt.trim(), "app");
       setPrompt("");
     }
   };
@@ -86,28 +86,7 @@ export function MinimalPromptInput({
         </p>
       </div>
 
-      <div className="w-full max-w-2xl space-y-4">
-        <Tabs value={mode} onValueChange={(v) => setMode(v as "app" | "design")} className="w-full">
-          <TabsList className="grid w-full grid-cols-2 h-12 p-1 bg-muted/50 rounded-xl">
-            <TabsTrigger 
-              value="app" 
-              className="flex items-center gap-2 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
-              data-testid="tab-app-mode"
-            >
-              <Box className="h-4 w-4" />
-              <span className="font-medium">App</span>
-            </TabsTrigger>
-            <TabsTrigger 
-              value="design" 
-              className="flex items-center gap-2 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all"
-              data-testid="tab-design-mode"
-            >
-              <Paintbrush className="h-4 w-4" />
-              <span className="font-medium">Design</span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-
+      <div className="w-full max-w-2xl space-y-3">
         <div className="relative bg-background border rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all">
           <textarea
             ref={textareaRef}
@@ -120,53 +99,14 @@ export function MinimalPromptInput({
             data-testid="textarea-minimal-prompt"
           />
 
-          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
-                    data-testid="dropdown-build-mode"
-                  >
-                    <Box className="h-4 w-4" />
-                    <span className="text-sm capitalize">{buildMode === "fast" ? "Build" : "Full Build"}</span>
-                    <ChevronDown className="h-3 w-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem 
-                    onClick={() => onBuildModeChange?.("fast")}
-                    className="gap-2"
-                    data-testid="menu-item-build-fast"
-                  >
-                    <Zap className="h-4 w-4" />
-                    <div>
-                      <div className="font-medium">Fast</div>
-                      <div className="text-xs text-muted-foreground">Quick edits (10-60s)</div>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem 
-                    onClick={() => onBuildModeChange?.("full")}
-                    className="gap-2"
-                    data-testid="menu-item-build-full"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <div>
-                      <div className="font-medium">Full Build</div>
-                      <div className="text-xs text-muted-foreground">Complete app (5-15min)</div>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button 
                     variant="ghost" 
                     size="icon" 
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    className="text-muted-foreground"
                     onClick={onAttach}
                     data-testid="button-attach"
                   >
@@ -175,29 +115,79 @@ export function MinimalPromptInput({
                 </TooltipTrigger>
                 <TooltipContent>Attach files</TooltipContent>
               </Tooltip>
-            </div>
 
-            <div className="flex items-center gap-1">
-              <Tooltip>
-                <TooltipTrigger asChild>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button 
                     variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                    data-testid="button-quick-actions"
+                    size="icon"
+                    className="text-muted-foreground"
+                    data-testid="dropdown-options"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-56">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Build Speed</DropdownMenuLabel>
+                  <DropdownMenuItem 
+                    onClick={() => onBuildModeChange?.("fast")}
+                    className="gap-2"
+                    data-testid="menu-item-build-fast"
                   >
                     <Zap className="h-4 w-4" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Quick actions</TooltipContent>
-              </Tooltip>
+                    <div className="flex-1">
+                      <div className="font-medium">Fast</div>
+                      <div className="text-xs text-muted-foreground">Quick edits (10-60s)</div>
+                    </div>
+                    {buildMode === "fast" && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => onBuildModeChange?.("full")}
+                    className="gap-2"
+                    data-testid="menu-item-build-full"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <div className="flex-1">
+                      <div className="font-medium">Full Build</div>
+                      <div className="text-xs text-muted-foreground">Complete app (5-15min)</div>
+                    </div>
+                    {buildMode === "full" && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">App Type</DropdownMenuLabel>
+                  <DropdownMenuItem data-testid="menu-item-app-web" className="gap-2">
+                    <Globe className="h-4 w-4" />
+                    <span>Web app</span>
+                    <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary" />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="menu-item-app-mobile" className="gap-2">
+                    <Box className="h-4 w-4" />
+                    <span>Mobile app</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Autonomy</DropdownMenuLabel>
+                  {(["low", "medium", "high", "max"] as const).map((level) => (
+                    <DropdownMenuItem 
+                      key={level}
+                      onClick={() => onAutonomyChange?.(level)}
+                      className="gap-2"
+                      data-testid={`menu-item-autonomy-${level}`}
+                    >
+                      <div className="flex-1">
+                        <span className="capitalize">{level}</span>
+                      </div>
+                      {autonomyLevel === level && <div className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button 
                     variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    size="icon"
+                    className="text-muted-foreground"
                     onClick={onOpenSettings}
                     data-testid="button-prompt-settings"
                   >
@@ -206,83 +196,19 @@ export function MinimalPromptInput({
                 </TooltipTrigger>
                 <TooltipContent>Settings</TooltipContent>
               </Tooltip>
-
-              <Button
-                onClick={handleSubmit}
-                disabled={!prompt.trim() || isGenerating || !isConnected}
-                className="h-8 px-4 gap-2 ml-2 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 border-0"
-                variant="ghost"
-                data-testid="button-start-generation"
-              >
-                <span className="text-sm font-medium">Start</span>
-                <ArrowRight className="h-4 w-4" />
-              </Button>
             </div>
+
+            <Button
+              onClick={handleSubmit}
+              disabled={!prompt.trim() || isGenerating || !isConnected}
+              variant="default"
+              className="gap-2 rounded-xl"
+              data-testid="button-start-generation"
+            >
+              <span className="font-medium">Build</span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
           </div>
-        </div>
-
-        <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
-                data-testid="dropdown-app-type"
-              >
-                <Globe className="h-4 w-4" />
-                <span>Web app</span>
-                <ChevronDown className="h-3 w-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem data-testid="menu-item-app-web">Web app</DropdownMenuItem>
-              <DropdownMenuItem data-testid="menu-item-app-mobile">Mobile app</DropdownMenuItem>
-              <DropdownMenuItem data-testid="menu-item-app-desktop">Desktop app</DropdownMenuItem>
-              <DropdownMenuItem data-testid="menu-item-app-cli">CLI tool</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
-                data-testid="dropdown-autonomy"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span className="capitalize">{autonomyLevel}</span>
-                <ChevronDown className="h-3 w-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem onClick={() => onAutonomyChange?.("low")} data-testid="menu-item-autonomy-low">
-                <div>
-                  <div className="font-medium">Low</div>
-                  <div className="text-xs text-muted-foreground">Confirm every action</div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onAutonomyChange?.("medium")} data-testid="menu-item-autonomy-medium">
-                <div>
-                  <div className="font-medium">Medium</div>
-                  <div className="text-xs text-muted-foreground">Confirm destructive only</div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onAutonomyChange?.("high")} data-testid="menu-item-autonomy-high">
-                <div>
-                  <div className="font-medium">High</div>
-                  <div className="text-xs text-muted-foreground">Auto-fix errors</div>
-                </div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onAutonomyChange?.("max")} data-testid="menu-item-autonomy-max">
-                <div>
-                  <div className="font-medium">Max</div>
-                  <div className="text-xs text-muted-foreground">Full autonomy</div>
-                </div>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
 
         {attachments.length > 0 && (

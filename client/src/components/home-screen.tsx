@@ -48,7 +48,6 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const [, navigate] = useLocation();
   const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState<"app" | "design">("app");
   const [activeNav, setActiveNav] = useState("Home");
   const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
   const [showDesignPicker, setShowDesignPicker] = useState(false);
@@ -67,7 +66,7 @@ export function HomeScreen({
       if (fragments.length > 0) {
         fullPrompt += "\n\nInclude these components:\n" + fragments.map(f => `- ${f}`).join("\n");
       }
-      onGenerate(fullPrompt, mode);
+      onGenerate(fullPrompt, "app");
       setPrompt("");
       setSelectedComponentIds([]);
       setComponentPromptFragments(new Map());
@@ -202,8 +201,8 @@ export function HomeScreen({
               <PromptComposer
                 prompt={prompt}
                 setPrompt={setPrompt}
-                mode={mode}
-                setMode={setMode}
+                mode="app"
+                setMode={() => {}}
                 onSubmit={handleSubmit}
                 onKeyDown={handleKeyDown}
                 isGenerating={isGenerating}

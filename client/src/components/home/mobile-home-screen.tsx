@@ -4,8 +4,6 @@ import {
   Settings,
   FlaskConical,
   ArrowRight,
-  Box,
-  Paintbrush,
   Paperclip,
   Plus,
   FileCode,
@@ -14,7 +12,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AgentControlCenter } from "@/components/agent-control-center";
@@ -46,13 +43,12 @@ export function MobileHomeScreen({
 }: MobileHomeScreenProps) {
   const [, navigate] = useLocation();
   const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState<"app" | "design">("app");
   const [mobileShowAllProjects, setMobileShowAllProjects] = useState(false);
   const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
-      onGenerate(prompt.trim(), mode);
+      onGenerate(prompt.trim(), "app");
       setPrompt("");
     }
   };
@@ -168,27 +164,6 @@ export function MobileHomeScreen({
           {projects.length > 0 && <div className="mb-4" />}
 
           <div className="w-full space-y-3">
-            <Tabs value={mode} onValueChange={(v) => setMode(v as "app" | "design")} className="w-full">
-              <TabsList className="grid w-full grid-cols-2 h-10 p-1 bg-muted/50 rounded-xl">
-                <TabsTrigger 
-                  value="app" 
-                  className="flex items-center gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all text-sm"
-                  data-testid="tab-app-mode-mobile"
-                >
-                  <Box className="h-3.5 w-3.5" />
-                  <span className="font-medium">App</span>
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="design" 
-                  className="flex items-center gap-1.5 rounded-lg data-[state=active]:bg-background data-[state=active]:shadow-sm transition-all text-sm"
-                  data-testid="tab-design-mode-mobile"
-                >
-                  <Paintbrush className="h-3.5 w-3.5" />
-                  <span className="font-medium">Design</span>
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-
             <div className="relative bg-background border rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all">
               <textarea
                 value={prompt}

@@ -24,6 +24,10 @@ import { twoPassContextService } from "./context-manager.service";
 import { hooksService } from "./hooks.service";
 import { unifiedAutoFixService } from "./unified-autofix.service";
 import { modelRouterService } from "./model-router.service";
+import { promptEnhancerService } from "./prompt-enhancer.service";
+import { reviewLearningService } from "./review-learning.service";
+import { smartSuggestionsService } from "./smart-suggestions.service";
+import { smartContextService } from "./smart-context.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
@@ -860,6 +864,31 @@ export class ChatGenerationService extends BaseService {
       ? `${SYSTEM_PROMPT}\n\n${webSearchContext}`
       : SYSTEM_PROMPT;
 
+    try {
+      sse.write({ type: "status", message: "Enhancing prompt with project intelligence..." });
+      const enhancement = await promptEnhancerService.enhance(projectId, content, baseSystemMessage);
+      baseSystemMessage = enhancement.enhancedSystemPrompt;
+
+      await reviewLearningService.loadFromHistory(projectId);
+      const reviewGuardrails = reviewLearningService.formatForPrompt(projectId);
+      if (reviewGuardrails) {
+        baseSystemMessage += `\n\n## REVIEW-BASED GUARDRAILS\n${reviewGuardrails}`;
+      }
+
+      if (enhancement.patterns.length > 0 || enhancement.guardrails.length > 0) {
+        sse.write({
+          type: "intelligence_applied",
+          techStack: enhancement.techStack,
+          patternsDetected: enhancement.patterns.length,
+          guardrailsApplied: enhancement.guardrails.length,
+          hasMemory: !!enhancement.memoryContext,
+          tokenEstimate: enhancement.tokenEstimate,
+        });
+      }
+    } catch (enhanceError: unknown) {
+      logger.error("[intelligence] Prompt enhancement failed", { message: getErrorMessage(enhanceError) });
+    }
+
     const { systemMessage, refinementClassification } = buildRefinementContext(
       projectId, content, project, baseSystemMessage, sse
     );
@@ -906,6 +935,37 @@ export class ChatGenerationService extends BaseService {
       );
     }
 
+    try {
+      const postGenProject = await storage.getProject(projectId);
+      if (postGenProject?.messages) {
+        const msgs = postGenProject.messages.map(m => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+          timestamp: m.timestamp,
+        }));
+        smartContextService.updateProjectMemory(projectId, msgs);
+      }
+
+      if (processingResult?.isValid && processingResult.cleanedCode) {
+        const suggestions = smartSuggestionsService.analyze(processingResult.cleanedCode, content);
+        if (suggestions.length > 0) {
+          sse.write({
+            type: "smart_suggestions",
+            suggestions: suggestions.map(s => ({
+              id: s.id,
+              type: s.type,
+              title: s.title,
+              description: s.description,
+              priority: s.priority,
+              prompt: s.prompt,
+            })),
+          });
+        }
+      }
+    } catch (intelligenceError: unknown) {
+      logger.error("[intelligence] Post-generation intelligence failed", { message: getErrorMessage(intelligenceError) });
+    }
+
     const finalProject = await storage.getProject(projectId);
     generationTracker.complete(projectId);
     sse.write({ type: "done", project: finalProject });
@@ -940,10 +1000,24 @@ export class ChatGenerationService extends BaseService {
 
     const refinementUserContent = buildRefineUserContent(projectId, refinement, project, sse);
 
+    let enhancedRefinementSystem = REFINEMENT_SYSTEM;
+    try {
+      const enhancement = await promptEnhancerService.enhance(projectId, refinement, REFINEMENT_SYSTEM);
+      enhancedRefinementSystem = enhancement.enhancedSystemPrompt;
+
+      await reviewLearningService.loadFromHistory(projectId);
+      const reviewGuardrails = reviewLearningService.formatForPrompt(projectId);
+      if (reviewGuardrails) {
+        enhancedRefinementSystem += `\n\n## REVIEW-BASED GUARDRAILS\n${reviewGuardrails}`;
+      }
+    } catch (enhanceError: unknown) {
+      logger.error("[intelligence] Refinement enhancement failed", { message: getErrorMessage(enhanceError) });
+    }
+
     const fullContent = await streamLLMResponse(
       openai, isCloud, builderConfig.model,
       [
-        { role: "system", content: REFINEMENT_SYSTEM },
+        { role: "system", content: enhancedRefinementSystem },
         { role: "user", content: refinementUserContent },
       ],
       builderConfig.temperature,
@@ -954,6 +1028,37 @@ export class ChatGenerationService extends BaseService {
       projectId, refinement, fullContent, fullContent,
       settings, builderConfig, sse
     );
+
+    try {
+      const postRefineProject = await storage.getProject(projectId);
+      if (postRefineProject?.messages) {
+        const msgs = postRefineProject.messages.map(m => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+          timestamp: m.timestamp,
+        }));
+        smartContextService.updateProjectMemory(projectId, msgs);
+      }
+
+      if (postRefineProject?.generatedCode) {
+        const suggestions = smartSuggestionsService.analyze(postRefineProject.generatedCode, refinement);
+        if (suggestions.length > 0) {
+          sse.write({
+            type: "smart_suggestions",
+            suggestions: suggestions.map(s => ({
+              id: s.id,
+              type: s.type,
+              title: s.title,
+              description: s.description,
+              priority: s.priority,
+              prompt: s.prompt,
+            })),
+          });
+        }
+      }
+    } catch (intelligenceError: unknown) {
+      logger.error("[intelligence] Post-refinement intelligence failed", { message: getErrorMessage(intelligenceError) });
+    }
 
     const finalProject = await storage.getProject(projectId);
     generationTracker.complete(projectId);

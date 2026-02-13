@@ -83,14 +83,8 @@ export async function registerRoutes(
   // --- Infrastructure ---
   app.use("/api/database", apiRateLimiter, databaseRoutes);
   
-  // --- Intelligence (v1 + v2 merged into single router) ---
-  app.use("/api/intelligence", apiRateLimiter, intelligenceRoutes);
-
-  // Backward-compatible path (deprecated, use /api/intelligence/* instead)
-  app.use("/api/intelligence-v2", (req, res, next) => {
-    res.setHeader("X-API-Deprecation", "Use /api/intelligence/* instead");
-    next();
-  }, apiRateLimiter, intelligenceRoutes);
+  // --- Intelligence (project-scoped routes) ---
+  app.use("/api/projects", apiRateLimiter, intelligenceRoutes);
 
   // --- Build ---
   app.use("/api/optimization", apiRateLimiter, optimizationRoutes);

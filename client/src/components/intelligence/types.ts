@@ -1,11 +1,81 @@
+export interface IntelligenceFeature {
+  active: boolean;
+  description: string;
+  totalReviews?: number;
+  patternsLearned?: number;
+  averageScore?: number | null;
+  hasMemory?: boolean;
+  keyDecisions?: number;
+  preferences?: number;
+  errorsTracked?: number;
+}
+
 export interface IntelligenceStatus {
-  services: {
+  projectId: string;
+  features: {
+    promptEnhancement: IntelligenceFeature;
+    reviewLearning: IntelligenceFeature;
+    conversationMemory: IntelligenceFeature;
+    smartSuggestions: IntelligenceFeature;
+    autoFix: IntelligenceFeature;
+  };
+  projectState: {
+    totalGenerations: number;
+    totalRefinements: number;
+    featuresBuilt: number;
+    healthStatus: string;
+  } | null;
+  feedbackPatterns: number;
+  services?: {
     enhancedAnalysis: { active: boolean };
     feedbackLearning: { active: boolean; patternsCount: number };
     extendedThinking: { active: boolean; mode: string };
     smartContext: { active: boolean };
   };
-  version: string;
+  version?: string;
+}
+
+export interface SmartSuggestion {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+  priority: "high" | "medium" | "low";
+  prompt: string;
+}
+
+export interface ConversationMemory {
+  keyDecisions: string[];
+  userPreferences: Record<string, string>;
+  errorsEncountered: string[];
+  techStack: string[];
+  patterns: string[];
+}
+
+export interface PatternData {
+  feedbackPatterns: Array<{
+    id: string;
+    category: string;
+    pattern: string;
+    replacement: string;
+    frequency: number;
+    confidence: number;
+  }>;
+  reviewPatterns: Array<{
+    category: string;
+    description: string;
+    frequency: number;
+    severity: string;
+    avoidInstruction: string;
+  }>;
+  stats: {
+    totalFeedback: number;
+    learnedPatterns: number;
+    applicationRate: number;
+    topCategories: Array<{ category: string; count: number }>;
+    totalReviews: number;
+    averageReviewScore: number | null;
+  };
 }
 
 export interface AnalysisResult {

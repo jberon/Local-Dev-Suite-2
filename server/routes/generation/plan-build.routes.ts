@@ -15,6 +15,10 @@ import {
 } from "./shared";
 import { generateRateLimit } from "../../middleware/rate-limiter";
 import { codeQualityPipelineService } from "../../services/code-quality-pipeline.service";
+import { promptEnhancerService } from "../../services/prompt-enhancer.service";
+import { reviewLearningService } from "../../services/review-learning.service";
+import { smartSuggestionsService } from "../../services/smart-suggestions.service";
+import { smartContextService } from "../../services/smart-context.service";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
 import { createSSEConnection } from "../../lib/sse";
@@ -105,10 +109,18 @@ export function registerPlanBuildRoutes(router: Router): void {
       });
 
       try {
+        let planSystemPrompt = PLANNING_SYSTEM_PROMPT;
+        try {
+          const enhancement = await promptEnhancerService.enhance(id, prompt, PLANNING_SYSTEM_PROMPT);
+          planSystemPrompt = enhancement.enhancedSystemPrompt;
+        } catch (enhanceErr: unknown) {
+          logger.error("[intelligence] Plan enhancement failed", { message: getErrorMessage(enhanceErr) });
+        }
+
         const stream = await openai.chat.completions.create({
           model: isCloud ? (plannerConfig.model || "gpt-4o-mini") : (plannerConfig.model || "local-model"),
           messages: [
-            { role: "system", content: PLANNING_SYSTEM_PROMPT },
+            { role: "system", content: planSystemPrompt },
             { role: "user", content: `Create an implementation plan for: ${prompt}` },
           ],
           temperature: plannerConfig.temperature,
@@ -254,10 +266,24 @@ ORIGINAL REQUEST: ${project.lastPrompt || project.plan.summary}
 Generate complete, working code that implements this plan. Follow the file structure suggested in the plan.`;
 
       try {
+        let buildSystemPrompt = SYSTEM_PROMPT;
+        try {
+          const enhancement = await promptEnhancerService.enhance(id, buildPrompt, SYSTEM_PROMPT);
+          buildSystemPrompt = enhancement.enhancedSystemPrompt;
+
+          await reviewLearningService.loadFromHistory(id);
+          const reviewGuardrails = reviewLearningService.formatForPrompt(id);
+          if (reviewGuardrails) {
+            buildSystemPrompt += `\n\n## REVIEW-BASED GUARDRAILS\n${reviewGuardrails}`;
+          }
+        } catch (enhanceErr: unknown) {
+          logger.error("[intelligence] Build enhancement failed", { message: getErrorMessage(enhanceErr) });
+        }
+
         const stream = await openai.chat.completions.create({
           model: isCloud ? (settings.model || "gpt-4o-mini") : (settings.model || "local-model"),
           messages: [
-            { role: "system", content: SYSTEM_PROMPT },
+            { role: "system", content: buildSystemPrompt },
             { role: "user", content: buildPrompt },
           ],
           temperature: settings.temperature || LLM_DEFAULTS.temperature.builder,
@@ -309,6 +335,26 @@ Generate complete, working code that implements this plan. Follow the file struc
 
         sse.sendData({ type: "code", code: cleanedCode });
         sse.sendData({ type: "validation", validation });
+
+        try {
+          const suggestions = smartSuggestionsService.analyze(cleanedCode, project.lastPrompt || project.plan.summary);
+          if (suggestions.length > 0) {
+            sse.sendData({
+              type: "smart_suggestions",
+              suggestions: suggestions.map(s => ({
+                id: s.id,
+                type: s.type,
+                title: s.title,
+                description: s.description,
+                priority: s.priority,
+                prompt: s.prompt,
+              })),
+            });
+          }
+        } catch (suggestErr: unknown) {
+          logger.error("[intelligence] Build suggestions failed", { message: getErrorMessage(suggestErr) });
+        }
+
         sse.sendData({ type: "done" });
         sse.close();
 

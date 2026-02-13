@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { asyncHandler } from "../lib/async-handler";
 import logger from "../lib/logger";
 import { getReviewClient } from "../lib/review-client";
+import { reviewLearningService } from "../services/review-learning.service";
 import type { ReviewFinding } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -146,6 +147,14 @@ router.post("/:id/review", asyncHandler(async (req, res) => {
     });
 
     sendSSE("review_complete", updatedReview);
+
+    if (updatedReview) {
+      try {
+        await reviewLearningService.learnFromReview(projectId, updatedReview);
+      } catch (learnError) {
+        logger.error("Review learning failed", { reviewId: review.id, error: String(learnError) });
+      }
+    }
 
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : "Unknown error during review";

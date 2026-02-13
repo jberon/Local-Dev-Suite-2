@@ -1,19 +1,20 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { 
   Brain, 
-  Shield, 
-  AlertTriangle, 
   Lightbulb,
   TrendingUp,
   Activity,
   Zap,
   RefreshCw,
-  ChevronDown,
-  ChevronUp,
-  Eye,
-  Code,
-  Target
+  MessageSquare,
+  Shield,
+  Sparkles,
+  Wrench,
+  BookOpen,
+  ArrowRight,
+  CheckCircle,
+  AlertTriangle,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,71 +22,69 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import type { IntelligenceStatus, AnalysisResult, LearningStats, IntelligenceDashboardProps } from "./intelligence/types";
-import { GRADE_COLORS } from "./intelligence/types";
-import {
-  ServiceStatusCard,
-  MetricsSection,
-  IssueCard,
-  ViolationCard,
-  SecurityFindingCard,
-  StatCard,
-} from "./intelligence/cards";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { IntelligenceStatus, SmartSuggestion, ConversationMemory, PatternData, IntelligenceDashboardProps } from "./intelligence/types";
+
+const featureIcons: Record<string, React.ReactNode> = {
+  promptEnhancement: <Sparkles className="h-4 w-4" />,
+  reviewLearning: <Shield className="h-4 w-4" />,
+  conversationMemory: <MessageSquare className="h-4 w-4" />,
+  smartSuggestions: <Lightbulb className="h-4 w-4" />,
+  autoFix: <Wrench className="h-4 w-4" />,
+};
+
+const featureLabels: Record<string, string> = {
+  promptEnhancement: "Prompt Enhancement",
+  reviewLearning: "Review Learning",
+  conversationMemory: "Conversation Memory",
+  smartSuggestions: "Smart Suggestions",
+  autoFix: "Auto-Fix Loop",
+};
+
+const priorityColors: Record<string, string> = {
+  high: "text-red-500 dark:text-red-400",
+  medium: "text-yellow-500 dark:text-yellow-400",
+  low: "text-blue-500 dark:text-blue-400",
+};
 
 export function IntelligenceDashboard({ projectId, code }: IntelligenceDashboardProps) {
   const [activeTab, setActiveTab] = useState("overview");
-  const [analysisExpanded, setAnalysisExpanded] = useState(true);
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
   const { data: status, isLoading: statusLoading } = useQuery<IntelligenceStatus>({
-    queryKey: ["/api/intelligence/status"]
+    queryKey: ["/api/projects", projectId, "intelligence", "status"],
+    enabled: !!projectId,
   });
 
-  const { data: learningStats } = useQuery<LearningStats>({
-    queryKey: ["/api/intelligence/patterns/stats"]
+  const { data: suggestionsData } = useQuery<{ suggestions: SmartSuggestion[] }>({
+    queryKey: ["/api/projects", projectId, "intelligence", "suggestions"],
+    enabled: !!projectId && !!code,
   });
 
-  const { data: thinkingMode } = useQuery<{ currentMode: string; config: { description: string }; available: string[] }>({
-    queryKey: ["/api/intelligence/thinking/mode"]
+  const { data: memoryData } = useQuery<{ memory: ConversationMemory | null }>({
+    queryKey: ["/api/projects", projectId, "intelligence", "memory"],
+    enabled: !!projectId,
   });
 
-  const analyzeMutation = useMutation({
-    mutationFn: async (codeToAnalyze: string) => {
-      const response = await apiRequest("POST", "/api/intelligence/analyze", {
-        code: codeToAnalyze,
-        filePath: "App.tsx"
-      });
+  const { data: patternsData } = useQuery<PatternData>({
+    queryKey: ["/api/projects", projectId, "intelligence", "patterns"],
+    enabled: !!projectId,
+  });
+
+  const learnMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/projects/${projectId}/intelligence/learn`);
       return response.json();
     },
-    onSuccess: () => {
-      toast({
-        title: "Analysis Complete",
-        description: "Code has been analyzed successfully"
-      });
-    }
+    onSuccess: (data) => {
+      toast({ title: "Learning Complete", description: `Learned ${data.summary.reviewPatternsLearned} review patterns, ${data.summary.keyDecisions} decisions tracked` });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "intelligence"] });
+    },
+    onError: () => {
+      toast({ title: "Learning Failed", description: "Could not complete learning cycle", variant: "destructive" });
+    },
   });
-
-  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
-
-  useEffect(() => {
-    if (code && code.length > 50) {
-      analyzeMutation.mutate(code, {
-        onSuccess: (data) => setAnalysisResult(data)
-      });
-    }
-  }, [code]);
-
-  const handleRefreshAnalysis = () => {
-    if (code) {
-      analyzeMutation.mutate(code, {
-        onSuccess: (data) => setAnalysisResult(data)
-      });
-    }
-  };
 
   if (statusLoading) {
     return (
@@ -97,6 +96,13 @@ export function IntelligenceDashboard({ projectId, code }: IntelligenceDashboard
     );
   }
 
+  const features = status?.features;
+  const suggestions = suggestionsData?.suggestions || [];
+  const memory = memoryData?.memory;
+  const patterns = patternsData;
+
+  const activeFeatureCount = features ? Object.values(features).filter(f => f.active).length : 0;
+
   return (
     <Card className="w-full">
       <CardHeader className="pb-3">
@@ -104,223 +110,301 @@ export function IntelligenceDashboard({ projectId, code }: IntelligenceDashboard
           <div className="flex items-center gap-2">
             <Brain className="h-5 w-5 text-blue-500" />
             <CardTitle className="text-lg">Intelligence Dashboard</CardTitle>
-            <Badge variant="outline" className="text-xs">v{status?.version}</Badge>
+            <Badge variant="outline" className="text-xs">{activeFeatureCount}/5 active</Badge>
           </div>
           <Button 
             size="icon"
             variant="ghost" 
-            onClick={handleRefreshAnalysis}
-            disabled={!code || analyzeMutation.isPending}
-            data-testid="button-refresh-analysis"
-            aria-label="Refresh code analysis"
+            onClick={() => learnMutation.mutate()}
+            disabled={learnMutation.isPending}
+            data-testid="button-trigger-learn"
+            aria-label="Trigger learning cycle"
           >
-            <RefreshCw className={`h-4 w-4 ${analyzeMutation.isPending ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${learnMutation.isPending ? "animate-spin" : ""}`} />
           </Button>
         </div>
-        <CardDescription>AI-powered code analysis and learning insights</CardDescription>
+        <CardDescription>AI learns from your project to generate better code over time</CardDescription>
       </CardHeader>
 
       <CardContent>
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
-            <TabsTrigger value="analysis" data-testid="tab-analysis">Analysis</TabsTrigger>
-            <TabsTrigger value="security" data-testid="tab-security">Security</TabsTrigger>
-            <TabsTrigger value="learning" data-testid="tab-learning">Learning</TabsTrigger>
+            <TabsTrigger value="overview" data-testid="tab-intelligence-overview">Overview</TabsTrigger>
+            <TabsTrigger value="suggestions" data-testid="tab-intelligence-suggestions">
+              Suggestions
+              {suggestions.length > 0 && (
+                <Badge variant="secondary" className="ml-1 text-xs">{suggestions.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="memory" data-testid="tab-intelligence-memory">Memory</TabsTrigger>
+            <TabsTrigger value="patterns" data-testid="tab-intelligence-patterns">Patterns</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4 mt-4">
-            <div className="grid grid-cols-2 gap-3">
-              <ServiceStatusCard
-                name="Enhanced Analysis"
-                active={status?.services.enhancedAnalysis.active ?? false}
-                icon={<Target className="h-4 w-4" />}
-              />
-              <ServiceStatusCard
-                name="Feedback Learning"
-                active={status?.services.feedbackLearning.active ?? false}
-                icon={<Lightbulb className="h-4 w-4" />}
-                detail={`${status?.services.feedbackLearning.patternsCount ?? 0} patterns`}
-              />
-              <ServiceStatusCard
-                name="Extended Thinking"
-                active={status?.services.extendedThinking.active ?? false}
-                icon={<Brain className="h-4 w-4" />}
-                detail={status?.services.extendedThinking.mode}
-              />
-              <ServiceStatusCard
-                name="Smart Context"
-                active={status?.services.smartContext.active ?? false}
-                icon={<Activity className="h-4 w-4" />}
-              />
-            </div>
-
-            {analysisResult && (
-              <div className="mt-4 p-4 rounded-lg border bg-muted/30">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm font-medium">Code Quality Score</span>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-2xl font-bold ${GRADE_COLORS[analysisResult.grade]}`}>
-                      {analysisResult.grade}
-                    </span>
-                    <span className="text-muted-foreground text-sm">
-                      ({analysisResult.score}/100)
-                    </span>
+            <div className="grid grid-cols-1 gap-3">
+              {features && Object.entries(features).map(([key, feature]) => (
+                <div key={key} className="flex items-center gap-3 p-3 rounded-lg border bg-card">
+                  <div className={`p-2 rounded-md ${feature.active ? "bg-green-500/10 text-green-500" : "bg-muted text-muted-foreground"}`}>
+                    {featureIcons[key]}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-medium">{featureLabels[key]}</div>
+                    <div className="text-xs text-muted-foreground">{feature.description}</div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {key === "reviewLearning" && feature.patternsLearned !== undefined && feature.patternsLearned > 0 && (
+                      <Badge variant="secondary" className="text-xs">{feature.patternsLearned} patterns</Badge>
+                    )}
+                    {key === "conversationMemory" && feature.keyDecisions !== undefined && feature.keyDecisions > 0 && (
+                      <Badge variant="secondary" className="text-xs">{feature.keyDecisions} decisions</Badge>
+                    )}
+                    {feature.active ? (
+                      <CheckCircle className="h-4 w-4 text-green-500" />
+                    ) : (
+                      <Activity className="h-4 w-4 text-muted-foreground" />
+                    )}
                   </div>
                 </div>
-                <Progress value={analysisResult.score} className="h-2" />
-              </div>
-            )}
-          </TabsContent>
+              ))}
+            </div>
 
-          <TabsContent value="analysis" className="mt-4">
-            {analysisResult ? (
-              <ScrollArea className="h-[400px]">
-                <div className="space-y-4">
-                  <MetricsSection metrics={analysisResult.metrics} />
-                  
-                  <Collapsible open={analysisExpanded} onOpenChange={setAnalysisExpanded}>
-                    <CollapsibleTrigger asChild>
-                      <Button variant="ghost" className="w-full justify-between">
-                        <span className="flex items-center gap-2">
-                          <AlertTriangle className="h-4 w-4" />
-                          Issues ({analysisResult.issues.length})
-                        </span>
-                        {analysisExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                      </Button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <div className="space-y-2 mt-2">
-                        {analysisResult.issues.slice(0, 10).map((issue) => (
-                          <IssueCard key={issue.id} issue={issue} />
-                        ))}
-                        {analysisResult.issues.length > 10 && (
-                          <p className="text-sm text-muted-foreground text-center py-2">
-                            +{analysisResult.issues.length - 10} more issues
-                          </p>
-                        )}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-
-                  {analysisResult.bestPracticeViolations.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium flex items-center gap-2">
-                        <Code className="h-4 w-4" />
-                        Best Practice Violations
-                      </h4>
-                      {analysisResult.bestPracticeViolations.slice(0, 5).map((violation, i) => (
-                        <ViolationCard key={i} violation={violation} />
-                      ))}
-                    </div>
-                  )}
-
-                  {analysisResult.suggestions.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="text-sm font-medium flex items-center gap-2">
-                        <Lightbulb className="h-4 w-4" />
-                        Suggestions
-                      </h4>
-                      <ul className="space-y-1">
-                        {analysisResult.suggestions.map((suggestion, i) => (
-                          <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                            <Zap className="h-3 w-3 mt-1 text-blue-500" />
-                            {suggestion}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+            {status?.projectState && (
+              <div className="grid grid-cols-3 gap-3 mt-4">
+                <div className="p-3 rounded-lg border bg-muted/30 text-center">
+                  <div className="text-2xl font-bold">{status.projectState.totalGenerations}</div>
+                  <div className="text-xs text-muted-foreground">Generations</div>
                 </div>
-              </ScrollArea>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-12 text-center">
-                <Eye className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-muted-foreground">
-                  No code analyzed yet. Generate some code to see analysis results.
-                </p>
+                <div className="p-3 rounded-lg border bg-muted/30 text-center">
+                  <div className="text-2xl font-bold">{status.projectState.totalRefinements}</div>
+                  <div className="text-xs text-muted-foreground">Refinements</div>
+                </div>
+                <div className="p-3 rounded-lg border bg-muted/30 text-center">
+                  <div className="text-2xl font-bold">{status.projectState.featuresBuilt}</div>
+                  <div className="text-xs text-muted-foreground">Features</div>
+                </div>
               </div>
             )}
           </TabsContent>
 
-          <TabsContent value="security" className="mt-4">
-            {analysisResult?.securityFindings && analysisResult.securityFindings.length > 0 ? (
+          <TabsContent value="suggestions" className="mt-4">
+            {suggestions.length > 0 ? (
               <ScrollArea className="h-[400px]">
                 <div className="space-y-3">
-                  {analysisResult.securityFindings.map((finding, i) => (
-                    <SecurityFindingCard key={i} finding={finding} />
+                  {suggestions.map((suggestion) => (
+                    <div key={suggestion.id} className="p-4 rounded-lg border bg-card">
+                      <div className="flex items-start gap-3">
+                        <div className="p-2 rounded-md bg-blue-500/10 text-blue-500 shrink-0 mt-0.5">
+                          <Lightbulb className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium">{suggestion.title}</span>
+                            <Badge variant="outline" className="text-xs capitalize">{suggestion.type}</Badge>
+                            <span className={`text-xs font-medium ${priorityColors[suggestion.priority]}`}>
+                              {suggestion.priority}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">{suggestion.description}</p>
+                          <div className="flex items-center gap-1 mt-2 text-xs text-blue-500 dark:text-blue-400">
+                            <ArrowRight className="h-3 w-3" />
+                            <span className="italic truncate">"{suggestion.prompt}"</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   ))}
                 </div>
               </ScrollArea>
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-center">
-                <Shield className="h-12 w-12 text-green-500/50 mb-4" />
+                <Lightbulb className="h-12 w-12 text-muted-foreground/50 mb-4" />
                 <p className="text-muted-foreground">
-                  {analysisResult ? "No security issues found" : "Analyze code to check for security issues"}
+                  {code ? "No suggestions for the current code" : "Generate code to see smart suggestions"}
                 </p>
               </div>
             )}
           </TabsContent>
 
-          <TabsContent value="learning" className="mt-4">
-            {learningStats ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <StatCard 
-                    label="Total Feedback" 
-                    value={learningStats.totalFeedback} 
-                    icon={<Activity className="h-4 w-4" />}
-                  />
-                  <StatCard 
-                    label="Learned Patterns" 
-                    value={learningStats.learnedPatterns} 
-                    icon={<Brain className="h-4 w-4" />}
-                  />
-                </div>
-
-                <div className="p-4 rounded-lg border bg-muted/30">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium">Application Rate</span>
-                    <span className="text-sm text-muted-foreground">
-                      {Math.round(learningStats.applicationRate * 100)}%
-                    </span>
-                  </div>
-                  <Progress value={learningStats.applicationRate * 100} className="h-2" />
-                </div>
-
-                {learningStats.topCategories.length > 0 && (
-                  <div>
-                    <h4 className="text-sm font-medium mb-2">Top Categories</h4>
-                    <div className="space-y-2">
-                      {learningStats.topCategories.map((cat) => (
-                        <div key={cat.category} className="flex items-center justify-between text-sm">
-                          <span className="capitalize">{cat.category.replace('_', ' ')}</span>
-                          <Badge variant="secondary">{cat.count}</Badge>
-                        </div>
-                      ))}
+          <TabsContent value="memory" className="mt-4">
+            {memory ? (
+              <ScrollArea className="h-[400px]">
+                <div className="space-y-4">
+                  {memory.techStack.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <Zap className="h-4 w-4" />
+                        Detected Tech Stack
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {memory.techStack.map((tech, i) => (
+                          <Badge key={i} variant="secondary" className="text-xs">{tech}</Badge>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {thinkingMode && (
-                  <div className="p-4 rounded-lg border">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">Thinking Mode</span>
-                      <Badge variant="outline" className="capitalize">
-                        {thinkingMode.currentMode}
-                      </Badge>
+                  {memory.keyDecisions.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <BookOpen className="h-4 w-4" />
+                        Key Decisions ({memory.keyDecisions.length})
+                      </h4>
+                      <div className="space-y-2">
+                        {memory.keyDecisions.map((decision, i) => (
+                          <div key={i} className="text-sm text-muted-foreground p-2 rounded border bg-muted/30">
+                            {decision}
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {thinkingMode.config?.description}
-                    </p>
-                  </div>
-                )}
+                  )}
+
+                  {Object.keys(memory.userPreferences).length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <Sparkles className="h-4 w-4" />
+                        User Preferences
+                      </h4>
+                      <div className="space-y-1">
+                        {Object.entries(memory.userPreferences).map(([key, value]) => (
+                          <div key={key} className="flex items-center justify-between text-sm p-2 rounded border bg-muted/30">
+                            <span className="text-muted-foreground capitalize">{key.replace(/_/g, ' ')}</span>
+                            <span className="font-medium">{value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {memory.patterns.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <Activity className="h-4 w-4" />
+                        Detected Patterns
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                        {memory.patterns.map((pattern, i) => (
+                          <Badge key={i} variant="outline" className="text-xs">{pattern}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {memory.errorsEncountered.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <AlertTriangle className="h-4 w-4 text-yellow-500" />
+                        Tracked Errors ({memory.errorsEncountered.length})
+                      </h4>
+                      <div className="space-y-2">
+                        {memory.errorsEncountered.map((error, i) => (
+                          <div key={i} className="text-sm text-muted-foreground p-2 rounded border bg-red-500/5">
+                            {error}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <MessageSquare className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                <p className="text-muted-foreground">
+                  Conversation memory will build up as you chat with the AI
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => learnMutation.mutate()}
+                  disabled={learnMutation.isPending}
+                  data-testid="button-build-memory"
+                >
+                  {learnMutation.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Brain className="h-4 w-4 mr-2" />}
+                  Build Memory Now
+                </Button>
               </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="patterns" className="mt-4">
+            {patterns && (patterns.reviewPatterns.length > 0 || patterns.feedbackPatterns.length > 0) ? (
+              <ScrollArea className="h-[400px]">
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 rounded-lg border bg-muted/30">
+                      <div className="text-xs text-muted-foreground">Review Patterns</div>
+                      <div className="text-lg font-bold">{patterns.reviewPatterns.length}</div>
+                    </div>
+                    <div className="p-3 rounded-lg border bg-muted/30">
+                      <div className="text-xs text-muted-foreground">Feedback Patterns</div>
+                      <div className="text-lg font-bold">{patterns.feedbackPatterns.length}</div>
+                    </div>
+                  </div>
+
+                  {patterns.stats.applicationRate > 0 && (
+                    <div className="p-3 rounded-lg border bg-muted/30">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium">Pattern Application Rate</span>
+                        <span className="text-sm text-muted-foreground">
+                          {Math.round(patterns.stats.applicationRate * 100)}%
+                        </span>
+                      </div>
+                      <Progress value={patterns.stats.applicationRate * 100} className="h-2" />
+                    </div>
+                  )}
+
+                  {patterns.reviewPatterns.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <Shield className="h-4 w-4" />
+                        Review-Based Patterns
+                      </h4>
+                      <div className="space-y-2">
+                        {patterns.reviewPatterns.map((p, i) => (
+                          <div key={i} className="p-3 rounded-lg border bg-card">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Badge variant="outline" className="text-xs capitalize">{p.category}</Badge>
+                              <Badge variant={p.severity === "critical" ? "destructive" : "secondary"} className="text-xs">
+                                {p.severity}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">seen {p.frequency}x</span>
+                            </div>
+                            <p className="text-sm mt-1">{p.description}</p>
+                            <p className="text-xs text-blue-500 dark:text-blue-400 mt-1 italic">{p.avoidInstruction}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {patterns.feedbackPatterns.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium flex items-center gap-2 mb-2">
+                        <TrendingUp className="h-4 w-4" />
+                        Feedback-Based Patterns
+                      </h4>
+                      <div className="space-y-2">
+                        {patterns.feedbackPatterns.map((p) => (
+                          <div key={p.id} className="p-3 rounded-lg border bg-card">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Badge variant="outline" className="text-xs capitalize">{p.category}</Badge>
+                              <span className="text-xs text-muted-foreground">{p.confidence}% confidence</span>
+                            </div>
+                            <p className="text-sm mt-1 font-mono text-xs">{p.pattern} → {p.replacement}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
             ) : (
               <div className="flex flex-col items-center justify-center py-12 text-center">
                 <TrendingUp className="h-12 w-12 text-muted-foreground/50 mb-4" />
                 <p className="text-muted-foreground">
-                  Learning stats will appear here as you use LocalForge
+                  Patterns will appear here as you use code reviews and provide feedback
                 </p>
               </div>
             )}

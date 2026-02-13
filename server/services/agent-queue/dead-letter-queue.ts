@@ -2,7 +2,7 @@ import { getErrorMessage } from "../../lib/errors";
 import { BaseService } from "../../lib/base-service";
 import { db } from "../../db";
 import { deadLetterEntries as dlqTable } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, lt } from "drizzle-orm";
 import type { AgentJob } from "@shared/agent-types";
 
 export interface DeadLetterEntry {
@@ -16,12 +16,18 @@ export class DeadLetterQueue extends BaseService {
   private entries: DeadLetterEntry[] = [];
   private readonly maxEntries = 100;
   private loaded = false;
+  private cleanupTimer: NodeJS.Timeout | null = null;
 
   constructor() {
     super("DeadLetterQueue");
+    this.startCleanupTimer();
   }
 
   destroy(): void {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
     this.entries = [];
   }
 
@@ -146,6 +152,53 @@ export class DeadLetterQueue extends BaseService {
 
   get length(): number {
     return this.entries.length;
+  }
+
+  private startCleanupTimer(): void {
+    this.cleanupTimer = setInterval(() => {
+      this.cleanupOldEntries().catch(err =>
+        this.logWarn("Failed to run periodic cleanup", { error: getErrorMessage(err) })
+      );
+    }, 3600000); // Run every hour (3600000ms)
+  }
+
+  async cleanupOldEntries(maxAgeDays: number = 7): Promise<number> {
+    await this.ensureLoaded();
+    const maxAgeMs = maxAgeDays * 86400000;
+    const cutoffTime = Date.now() - maxAgeMs;
+    
+    const entriesToRemove = this.entries.filter(
+      entry => entry.exhaustedAt < cutoffTime
+    );
+    
+    const countRemoved = entriesToRemove.length;
+    
+    if (countRemoved > 0) {
+      // Remove from in-memory store
+      this.entries = this.entries.filter(
+        entry => entry.exhaustedAt >= cutoffTime
+      );
+      
+      if (db) {
+        db.delete(dlqTable)
+          .where(lt(dlqTable.exhaustedAt, cutoffTime))
+          .then(() => this.log("Cleaned old entries from database", { count: countRemoved }))
+          .catch(err =>
+            this.logWarn("Failed to delete old entries from database", { 
+              error: getErrorMessage(err),
+              count: countRemoved 
+            })
+          );
+      }
+      
+      this.log("Dead letter queue cleanup completed", {
+        removedCount: countRemoved,
+        maxAgeDays,
+        remainingCount: this.entries.length
+      });
+    }
+    
+    return countRemoved;
   }
 }
 

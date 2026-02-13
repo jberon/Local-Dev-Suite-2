@@ -35,7 +35,7 @@ class ParallelAgentQueueService extends BaseService {
   private lastCpuUsage: { idle: number; total: number } | null = null;
   private activeAbortControllers!: ManagedMap<string, AbortController>;
   private draining = false;
-  private noSlotAttempts = new Map<string, { count: number; firstAttemptAt: number }>();
+  private noSlotAttempts!: ManagedMap<string, { count: number; firstAttemptAt: number }>;
 
   private static readonly NO_SLOT_MAX_ATTEMPTS = 120;
   private static readonly NO_SLOT_MAX_WAIT_MS = 7200000; // 2 hours
@@ -45,6 +45,7 @@ class ParallelAgentQueueService extends BaseService {
     super("ParallelAgentQueueService");
     this.jobs = this.createManagedMap<string, AgentJob>({ maxSize: 500, strategy: "fifo" });
     this.activeAbortControllers = this.createManagedMap<string, AbortController>({ maxSize: 500, strategy: "fifo" });
+    this.noSlotAttempts = this.createManagedMap<string, { count: number; firstAttemptAt: number }>({ maxSize: 500, strategy: "lru" });
     const delegate: ExecutionDelegate = {
       updateJobProgress: (jobId, phase, progress, chunk) => this.updateJobProgress(jobId, phase, progress, chunk),
       completeJob: (jobId, tokensUsed) => this.completeJob(jobId, tokensUsed),
@@ -819,6 +820,7 @@ class ParallelAgentQueueService extends BaseService {
     this.jobs.clear();
     this.activeAbortControllers.forEach(c => c.abort());
     this.activeAbortControllers.clear();
+    this.noSlotAttempts.clear();
   }
 }
 

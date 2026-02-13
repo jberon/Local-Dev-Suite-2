@@ -145,4 +145,69 @@ describe("DeadLetterQueue", () => {
     dlq.destroy();
     expect(dlq.length).toBe(0);
   });
+
+  it("should cleanup old entries older than maxAgeDays", async () => {
+    const now = Date.now();
+    const eightDaysAgo = now - (8 * 86400000);
+    const fiveDaysAgo = now - (5 * 86400000);
+
+    // Add entries with different timestamps
+    await dlq.add(makeJob({ id: "j1" }), "fail");
+    await dlq.add(makeJob({ id: "j2" }), "fail");
+    await dlq.add(makeJob({ id: "j3" }), "fail");
+
+    // Manually set some entries to be older
+    const allEntries = await dlq.getAll();
+    allEntries[0].exhaustedAt = eightDaysAgo;
+    allEntries[2].exhaustedAt = fiveDaysAgo;
+
+    const removed = await dlq.cleanupOldEntries(7);
+    expect(removed).toBe(1); // Only the 8-days-old entry should be removed
+    
+    const remaining = await dlq.getAll();
+    expect(remaining).toHaveLength(2);
+    expect(remaining.every(e => e.exhaustedAt >= fiveDaysAgo)).toBe(true);
+  });
+
+  it("should not remove entries within maxAgeDays", async () => {
+    const now = Date.now();
+    const threeDaysAgo = now - (3 * 86400000);
+
+    await dlq.add(makeJob({ id: "j1" }), "fail");
+    
+    const allEntries = await dlq.getAll();
+    allEntries[0].exhaustedAt = threeDaysAgo;
+
+    const removed = await dlq.cleanupOldEntries(7);
+    expect(removed).toBe(0);
+    
+    const remaining = await dlq.getAll();
+    expect(remaining).toHaveLength(1);
+  });
+
+  it("should return 0 when no entries need cleanup", async () => {
+    const removed = await dlq.cleanupOldEntries(7);
+    expect(removed).toBe(0);
+  });
+
+  it("should accept custom maxAgeDays parameter", async () => {
+    const now = Date.now();
+    const fiveDaysAgo = now - (5 * 86400000);
+    const oneDayAgo = now - (1 * 86400000);
+
+    await dlq.add(makeJob({ id: "j1" }), "fail");
+    await dlq.add(makeJob({ id: "j2" }), "fail");
+
+    const allEntries = await dlq.getAll();
+    allEntries[0].exhaustedAt = fiveDaysAgo;
+    allEntries[1].exhaustedAt = oneDayAgo;
+
+    // Cleanup with 3 days max age
+    const removed = await dlq.cleanupOldEntries(3);
+    expect(removed).toBe(1); // Only the 5-days-old entry should be removed
+
+    const remaining = await dlq.getAll();
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].job.id).toBe("j2");
+  });
 });

@@ -233,7 +233,17 @@ Provide a clear, helpful answer based on the data. Be specific with numbers when
 }));
 
 router.get("/code-inventory", asyncHandler(async (req, res) => {
-  const allProjects = await storage.getProjects();
+  // Parse query parameters
+  let limit = parseInt(req.query.limit as string) || 20;
+  limit = Math.min(Math.max(limit, 1), 50); // Clamp between 1 and 50
+  
+  // Get summaries first to identify projects with code
+  const allSummaries = await storage.getProjectSummaries();
+  
+  const recentProjectsWithCode = allSummaries
+    .filter(s => s.hasCode)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, limit);
   
   const detectLanguage = (filename: string): string => {
     const ext = filename.split('.').pop()?.toLowerCase() || '';
@@ -248,49 +258,56 @@ router.get("/code-inventory", asyncHandler(async (req, res) => {
 
   const countLines = (content: string): number => content.split('\n').length;
 
-  const projectInventory = allProjects.map(project => {
-    const files: Array<{ path: string; language: string; lines: number; size: number }> = [];
-    let totalLines = 0;
-    let totalSize = 0;
-    const languageCounts: Record<string, number> = {};
+  // Load only the full projects that have code
+  const projectsToAnalyze = await Promise.all(
+    recentProjectsWithCode.map(summary => storage.getProject(summary.id))
+  );
 
-    if (project.generatedFiles && Array.isArray(project.generatedFiles)) {
-      for (const file of project.generatedFiles as Array<{ path: string; content: string }>) {
-        const language = detectLanguage(file.path);
-        const lines = countLines(file.content);
-        const size = file.content.length;
-        
-        files.push({ path: file.path, language, lines, size });
+  const projectInventory = projectsToAnalyze
+    .filter((project) => project !== undefined)
+    .map(project => {
+      const files: Array<{ path: string; language: string; lines: number; size: number }> = [];
+      let totalLines = 0;
+      let totalSize = 0;
+      const languageCounts: Record<string, number> = {};
+
+      if (project!.generatedFiles && Array.isArray(project!.generatedFiles)) {
+        for (const file of project!.generatedFiles as Array<{ path: string; content: string }>) {
+          const language = detectLanguage(file.path);
+          const lines = countLines(file.content);
+          const size = file.content.length;
+          
+          files.push({ path: file.path, language, lines, size });
+          totalLines += lines;
+          totalSize += size;
+          languageCounts[language] = (languageCounts[language] || 0) + lines;
+        }
+      }
+
+      if (project!.generatedCode && project!.generatedCode.length > 0) {
+        const lines = countLines(project!.generatedCode);
+        const size = project!.generatedCode.length;
+        files.push({ path: 'app.jsx', language: 'React JSX', lines, size });
         totalLines += lines;
         totalSize += size;
-        languageCounts[language] = (languageCounts[language] || 0) + lines;
+        languageCounts['React JSX'] = (languageCounts['React JSX'] || 0) + lines;
       }
-    }
 
-    if (project.generatedCode && project.generatedCode.length > 0) {
-      const lines = countLines(project.generatedCode);
-      const size = project.generatedCode.length;
-      files.push({ path: 'app.jsx', language: 'React JSX', lines, size });
-      totalLines += lines;
-      totalSize += size;
-      languageCounts['React JSX'] = (languageCounts['React JSX'] || 0) + lines;
-    }
-
-    return {
-      id: project.id,
-      name: project.name,
-      description: project.description,
-      files,
-      totalFiles: files.length,
-      totalLines,
-      totalSize,
-      languageCounts,
-      createdAt: project.createdAt,
-      updatedAt: project.updatedAt,
-      hasCode: totalLines > 0,
-      prompt: project.lastPrompt || project.messages?.[0]?.content?.substring(0, 200),
-    };
-  });
+      return {
+        id: project!.id,
+        name: project!.name,
+        description: project!.description,
+        files,
+        totalFiles: files.length,
+        totalLines,
+        totalSize,
+        languageCounts,
+        createdAt: project!.createdAt,
+        updatedAt: project!.updatedAt,
+        hasCode: totalLines > 0,
+        prompt: project!.lastPrompt || project!.messages?.[0]?.content?.substring(0, 200),
+      };
+    });
 
   const totalProjects = projectInventory.length;
   const projectsWithCode = projectInventory.filter(p => p.hasCode).length;
@@ -325,23 +342,25 @@ router.get("/code-inventory", asyncHandler(async (req, res) => {
 }));
 
 router.get("/export-manifest", asyncHandler(async (req, res) => {
-  const allProjects = await storage.getProjects();
+  const summaries = await storage.getProjectSummaries();
   
+  const projects = summaries.map(summary => ({
+    id: summary.id,
+    name: summary.name,
+    description: summary.description,
+    prompt: undefined as string | undefined,
+    hasFullStack: summary.fileCount > 0,
+    hasSingleFile: summary.hasCode && summary.fileCount === 0,
+    createdAt: summary.createdAt,
+    updatedAt: summary.updatedAt,
+  }));
+
   const manifest = {
     exportedAt: new Date().toISOString(),
     version: process.env.APP_VERSION || process.env.npm_package_version || "1.0.0",
     generator: "LocalForge",
-    totalProjects: allProjects.length,
-    projects: allProjects.map(p => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      prompt: p.lastPrompt || p.messages?.[0]?.content,
-      hasFullStack: p.generatedFiles && (Array.isArray(p.generatedFiles) ? p.generatedFiles.length : 0) > 0,
-      hasSingleFile: !!p.generatedCode,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-    })),
+    totalProjects: summaries.length,
+    projects,
   };
 
   res.json(manifest);

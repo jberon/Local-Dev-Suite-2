@@ -13,6 +13,8 @@ const mockAnalyticsStorage = {
 
 const mockStorage = {
   getProjects: vi.fn(),
+  getProjectSummaries: vi.fn(),
+  getProject: vi.fn(),
 };
 
 const mockCreate = vi.fn();
@@ -338,7 +340,7 @@ describe("POST /query", () => {
 
 describe("GET /code-inventory", () => {
   it("returns code inventory with no projects", async () => {
-    mockStorage.getProjects.mockResolvedValue([]);
+    mockStorage.getProjectSummaries.mockResolvedValue([]);
     const req = createMockReq();
     const res = createMockRes();
     await getHandler("get", "/code-inventory")(req, res);
@@ -348,7 +350,17 @@ describe("GET /code-inventory", () => {
   });
 
   it("returns inventory for projects with generatedFiles", async () => {
-    const projects = [{
+    const summary = {
+      id: "p1",
+      name: "Test App",
+      description: "desc",
+      createdAt: 1000,
+      updatedAt: 2000,
+      messageCount: 0,
+      fileCount: 2,
+      hasCode: true,
+    };
+    const fullProject = {
       id: "p1",
       name: "Test App",
       description: "desc",
@@ -361,8 +373,9 @@ describe("GET /code-inventory", () => {
       updatedAt: 2000,
       lastPrompt: "make an app",
       messages: [],
-    }];
-    mockStorage.getProjects.mockResolvedValue(projects);
+    };
+    mockStorage.getProjectSummaries.mockResolvedValue([summary]);
+    mockStorage.getProject.mockResolvedValue(fullProject);
     const req = createMockReq();
     const res = createMockRes();
     await getHandler("get", "/code-inventory")(req, res);
@@ -374,7 +387,17 @@ describe("GET /code-inventory", () => {
   });
 
   it("returns inventory for projects with generatedCode", async () => {
-    const projects = [{
+    const summary = {
+      id: "p1",
+      name: "Single File",
+      description: "",
+      createdAt: 1000,
+      updatedAt: 2000,
+      messageCount: 0,
+      fileCount: 0,
+      hasCode: true,
+    };
+    const fullProject = {
       id: "p1",
       name: "Single File",
       description: "",
@@ -384,8 +407,9 @@ describe("GET /code-inventory", () => {
       updatedAt: 2000,
       lastPrompt: null,
       messages: [{ content: "prompt text" }],
-    }];
-    mockStorage.getProjects.mockResolvedValue(projects);
+    };
+    mockStorage.getProjectSummaries.mockResolvedValue([summary]);
+    mockStorage.getProject.mockResolvedValue(fullProject);
     const req = createMockReq();
     const res = createMockRes();
     await getHandler("get", "/code-inventory")(req, res);
@@ -396,10 +420,29 @@ describe("GET /code-inventory", () => {
 
 describe("GET /export-manifest", () => {
   it("returns export manifest", async () => {
-    const projects = [
-      { id: "p1", name: "App", description: "desc", generatedFiles: [{ path: "a.js", content: "" }], generatedCode: "", createdAt: 1000, updatedAt: 2000, lastPrompt: "build", messages: [] },
-    ];
-    mockStorage.getProjects.mockResolvedValue(projects);
+    const summary = {
+      id: "p1",
+      name: "App",
+      description: "desc",
+      createdAt: 1000,
+      updatedAt: 2000,
+      messageCount: 0,
+      fileCount: 1,
+      hasCode: false,
+    };
+    const fullProject = {
+      id: "p1",
+      name: "App",
+      description: "desc",
+      generatedFiles: [{ path: "a.js", content: "" }],
+      generatedCode: "",
+      createdAt: 1000,
+      updatedAt: 2000,
+      lastPrompt: "build",
+      messages: [],
+    };
+    mockStorage.getProjectSummaries.mockResolvedValue([summary]);
+    mockStorage.getProject.mockResolvedValue(fullProject);
     const req = createMockReq();
     const res = createMockRes();
     await getHandler("get", "/export-manifest")(req, res);
@@ -410,7 +453,7 @@ describe("GET /export-manifest", () => {
   });
 
   it("returns empty manifest when no projects", async () => {
-    mockStorage.getProjects.mockResolvedValue([]);
+    mockStorage.getProjectSummaries.mockResolvedValue([]);
     const req = createMockReq();
     const res = createMockRes();
     await getHandler("get", "/export-manifest")(req, res);

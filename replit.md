@@ -36,8 +36,28 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Component-Level Decomposition:** Breaks complex prompts into sequential sub-tasks (layout, navigation, pages, components, data, styling) to build focused prompts for each step.
 - **Privacy & Ownership:** Includes a `PrivacyBadge`, `DataLocalityDashboard`, and an Air-Gap Mode to ensure data control and local operation.
 - **Infrastructure & Operations:** Features budget controls, operational resilience (circuit breakers, enhanced health checks), hardware optimization (Apple Silicon config, memory pressure monitoring), AI Code Review, One-Click Publishing, and Export/Download functionality.
-- **Architecture Patterns:** Employs consolidated services (`BaseOrchestrator`, `unified-autofix`), component modularity for frontend, and progressive disclosure for UI complexity based on user experience levels. All services follow a `BaseService` singleton pattern.
+- **Architecture Patterns:** Employs consolidated services (`BaseOrchestrator`, `unified-autofix`), component modularity for frontend, and progressive disclosure for UI complexity based on user experience levels. All services follow a `BaseService` singleton pattern with `ManagedMap` for LRU-evicted in-memory caches.
 - **13 Competitive Features (Feb 2026):** Best-of-N generation, Smart Model Routing, Execution Validation, Progressive App Types, Model Benchmarking, Guided Generation Wizard, Export Pipeline (Vite/Static/Docker), Documentation RAG (26 entries), WebContainer Sandbox, Community Templates, Project Context Panel, Visual Diff Viewer. All exposed via `/api/features/*` endpoints and integrated into chat-generation pipeline (smart routing, doc RAG, app type detection, project context).
+
+### Smart Routing Pipeline (Feb 2026)
+The generation pipeline in `chat-generation.service.ts` uses `SmartModelRoutingService` to actively drive strategy selection per request:
+
+1. **Routing Decision** (`smartModelRoutingService.route(prompt, settings)`) is computed before decomposition. It produces a `RoutingDecision` with: `strategy`, `complexity`, `suggestedTemperature`, `suggestedMaxTokens`, `useMultiPass`, `useBestOfN`, `useDecomposition`.
+2. **Temperature Override:** If routing suggests a different temperature, `builderConfig.temperature` is overridden.
+3. **Max Tokens Adjustment:** If routing suggests higher `maxTokens` than `LLM_DEFAULTS.maxTokens.fullStack`, it is applied.
+4. **Decomposition Gating:** `analyzeAndDecompose` receives `routingDecision.useDecomposition` — when `false`, complexity analysis is skipped entirely (early return). When `true` or `undefined` (routing failed), falls back to `complexityScore >= 8` threshold.
+5. **Best-of-N Branch:** For complex prompts, `bestOfNGenerationService.generate()` produces multiple candidates at varied temperatures, scores them, and selects the best. Uses `effectiveUserPrompt` (decomposedPrompt if available) for consistency.
+6. **Multi-Pass Branch:** For medium-complexity prompts, `multiPassGenerationService.generate()` runs plan→code→review→fix pipeline. Also uses `effectiveUserPrompt`.
+7. **Standard Streaming:** For simple/quick prompts or when best-of-N and multi-pass are not indicated.
+8. **Outcome Recording:** After generation, `smartModelRoutingService.recordOutcome()` feeds routing history for adaptive learning. History capped at 200 entries.
+9. **Refinement Bypass:** Surgical edits (`suggestedApproach === 'surgical'`) skip both multi-pass and best-of-N.
+10. **SSE Events:** `routing_decision` event sent to client with strategy, complexity, and feature flags. Completion status events sent after best-of-N and multi-pass branches.
+11. **Fallback:** Both best-of-N and multi-pass fall back to standard streaming on failure.
+
+### Logging Architecture
+- `CorrelationLogger` (in `server/lib/correlation-logger.ts`) provides request-scoped logging with correlation IDs. Used by `GenerationService` for per-request tracing — this intentionally shadows the `BaseService` logger pattern.
+- `BaseService` provides `this.log()`, `this.logError()`, `this.logWarn()` for service-level logging.
+- Module-level `logger` (from `server/lib/logger.ts`) used in routes and the chat-generation service for general logging.
 
 ## External Dependencies
 

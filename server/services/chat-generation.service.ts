@@ -40,6 +40,7 @@ import { smartModelRoutingService } from "./smart-model-routing.service";
 import { documentationRAGService } from "./documentation-rag.service";
 import { progressiveAppTypesService } from "./progressive-app-types.service";
 import { projectContextPanelService } from "./project-context-panel.service";
+import { bestOfNGenerationService } from "./best-of-n-generation.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
@@ -130,14 +131,19 @@ function analyzeAndDecompose(
   projectId: string,
   content: string,
   existingCode: string | undefined,
-  sse: SSEWriter
+  sse: SSEWriter,
+  routingDecompose?: boolean
 ): DecompositionResult {
   let decomposedPrompt: string | null = null;
   let buildPipelineId: string | null = null;
 
   const complexityAnalysis = promptDecomposerService.analyzeComplexity(content);
 
-  if (complexityAnalysis.score >= 8) {
+  const shouldDecompose = routingDecompose !== undefined
+    ? routingDecompose
+    : complexityAnalysis.score >= 8;
+
+  if (shouldDecompose) {
     sse.write({
       type: "complexity_analysis",
       score: complexityAnalysis.score,
@@ -249,13 +255,14 @@ async function streamLLMResponse(
   model: string,
   messages: Array<{ role: string; content: string }>,
   temperature: number,
-  sse: SSEWriter
+  sse: SSEWriter,
+  maxTokensOverride?: number
 ): Promise<string> {
   const stream = await openai.chat.completions.create({
     model: isCloud ? (model || "gpt-4o-mini") : (model || "local-model"),
     messages,
     temperature,
-    max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
+    max_tokens: maxTokensOverride || LLM_DEFAULTS.maxTokens.quickApp,
     stream: true,
   }, ...(sse.signal ? [{ signal: sse.signal }] : []));
 
@@ -902,8 +909,45 @@ export class ChatGenerationService extends BaseService {
 
     projectStateService.initializeState(projectId);
 
+    let routingDecision: {
+      complexity: string;
+      complexityScore: number;
+      strategy: string;
+      suggestedTemperature: number;
+      suggestedMaxTokens: number;
+      useMultiPass: boolean;
+      useBestOfN: boolean;
+      bestOfN_count: number;
+      useDecomposition: boolean;
+      useTemplates: boolean;
+    } | null = null;
+
+    try {
+      routingDecision = smartModelRoutingService.routeTask(content, project.generatedCode, builderConfig.model);
+      sse.write({
+        type: "routing_decision",
+        complexity: routingDecision.complexity,
+        strategy: routingDecision.strategy,
+        complexityScore: routingDecision.complexityScore,
+        useMultiPass: routingDecision.useMultiPass,
+        useBestOfN: routingDecision.useBestOfN,
+        useDecomposition: routingDecision.useDecomposition,
+      });
+      logger.info("[smart-routing] Decision", {
+        strategy: routingDecision.strategy,
+        complexity: routingDecision.complexity,
+        temp: routingDecision.suggestedTemperature,
+        maxTokens: routingDecision.suggestedMaxTokens,
+        multiPass: routingDecision.useMultiPass,
+        bestOfN: routingDecision.useBestOfN,
+        decompose: routingDecision.useDecomposition,
+      });
+    } catch (routingErr: unknown) {
+      logger.error("[smart-routing] Failed", { message: getErrorMessage(routingErr) });
+    }
+
     const { decomposedPrompt, buildPipelineId } = analyzeAndDecompose(
-      projectId, content, project.generatedCode, sse
+      projectId, content, project.generatedCode, sse, routingDecision?.useDecomposition
     );
 
     const generationStartTime = Date.now();
@@ -916,18 +960,6 @@ export class ChatGenerationService extends BaseService {
       baseSystemMessage = codeSnippetRAGService.augmentSystemPrompt(baseSystemMessage, content);
       baseSystemMessage = antiPatternLibraryService.augmentSystemPrompt(baseSystemMessage, content);
       baseSystemMessage = errorPatternLearningService.augmentSystemPrompt(baseSystemMessage, builderConfig.model);
-
-      try {
-        const routingDecision = smartModelRoutingService.routeTask(content, project.generatedCode, builderConfig.model);
-        sse.write({
-          type: "routing_decision",
-          complexity: routingDecision.complexity,
-          strategy: routingDecision.strategy,
-          confidence: routingDecision.confidence,
-        });
-      } catch (routingErr: unknown) {
-        logger.error("[smart-routing] Failed", { message: getErrorMessage(routingErr) });
-      }
 
       try {
         const docRAG = documentationRAGService.retrieve(content, 3);
@@ -978,7 +1010,15 @@ export class ChatGenerationService extends BaseService {
       projectId, content, project, baseSystemMessage, sse
     );
 
-    const effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : builderConfig.temperature;
+    let effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : builderConfig.temperature;
+    let effectiveMaxTokens: number | undefined;
+
+    if (routingDecision) {
+      if (refinementClassification?.type !== 'style') {
+        effectiveTemp = routingDecision.suggestedTemperature;
+      }
+      effectiveMaxTokens = routingDecision.suggestedMaxTokens;
+    }
 
     const messages = refinementClassification?.suggestedApproach !== 'full-rewrite' && refinementClassification?.confidence && refinementClassification.confidence > 0.3
       ? [
@@ -995,9 +1035,125 @@ export class ChatGenerationService extends BaseService {
           ...conversationHistory,
         ];
 
-    const fullContent = await streamLLMResponse(
-      openai, isCloud, builderConfig.model, messages, effectiveTemp, sse
-    );
+    let fullContent: string;
+
+    const isRefinement = refinementClassification?.suggestedApproach !== 'full-rewrite'
+      && refinementClassification?.confidence
+      && refinementClassification.confidence > 0.3;
+
+    const effectiveUserPrompt = decomposedPrompt || content;
+
+    if (!isRefinement && routingDecision?.useBestOfN && routingDecision.bestOfN_count > 1) {
+      sse.write({ type: "status", message: `Using best-of-${routingDecision.bestOfN_count} generation for higher quality...` });
+
+      const generator = async (_prompt: string, sysMsg: string, temperature: number): Promise<string> => {
+        const genMessages = [
+          { role: "system", content: sysMsg },
+          { role: "user", content: effectiveUserPrompt },
+        ];
+        const result = await openai.chat.completions.create({
+          model: isCloud ? (builderConfig.model || "gpt-4o-mini") : (builderConfig.model || "local-model"),
+          messages: genMessages,
+          temperature,
+          max_tokens: effectiveMaxTokens || LLM_DEFAULTS.maxTokens.quickApp,
+        });
+        return result.choices[0]?.message?.content || "";
+      };
+
+      const analyzer = async (code: string) => {
+        const validation = validateCodeSyntax(code);
+        return {
+          overallScore: validation.isValid ? 75 : 30,
+          syntaxValid: validation.isValid,
+          issues: validation.errors,
+        };
+      };
+
+      try {
+        const bestOfNResult = await bestOfNGenerationService.generateBestOfN(
+          effectiveUserPrompt,
+          systemMessage,
+          generator,
+          analyzer,
+          { n: routingDecision.bestOfN_count }
+        );
+
+        fullContent = bestOfNResult.selectedCandidate.code;
+
+        sse.write({
+          type: "best_of_n_result",
+          candidatesGenerated: bestOfNResult.allCandidates.length,
+          bestScore: bestOfNResult.selectedCandidate.qualityScore,
+          bestTemperature: bestOfNResult.selectedCandidate.temperature,
+          improvement: bestOfNResult.improvementOverFirst,
+          strategy: bestOfNResult.strategy,
+        });
+
+        for (const chunk of fullContent.match(/.{1,100}/gs) || [fullContent]) {
+          sse.write({ type: "chunk", content: chunk });
+        }
+
+        sse.write({ type: "status", message: `Selected best candidate (score: ${bestOfNResult.selectedCandidate.qualityScore.toFixed(1)})` });
+      } catch (bestOfNErr: unknown) {
+        logger.error("[best-of-n] Failed, falling back to standard streaming", { message: getErrorMessage(bestOfNErr) });
+        sse.write({ type: "status", message: "Best-of-N failed, using standard generation..." });
+        fullContent = await streamLLMResponse(
+          openai, isCloud, builderConfig.model, messages, effectiveTemp, sse, effectiveMaxTokens
+        );
+      }
+    } else if (!isRefinement && routingDecision?.useMultiPass) {
+      sse.write({ type: "status", message: "Using multi-pass generation (plan > code > review > fix)..." });
+
+      const generateFn = async (sysPrompt: string, userPrompt: string): Promise<string> => {
+        const genMessages = [
+          { role: "system", content: sysPrompt },
+          { role: "user", content: userPrompt },
+        ];
+        const result = await openai.chat.completions.create({
+          model: isCloud ? (builderConfig.model || "gpt-4o-mini") : (builderConfig.model || "local-model"),
+          messages: genMessages,
+          temperature: effectiveTemp,
+          max_tokens: effectiveMaxTokens || LLM_DEFAULTS.maxTokens.fullStack,
+        });
+        return result.choices[0]?.message?.content || "";
+      };
+
+      try {
+        const multiPassResult = await multiPassGenerationService.executeMultiPass(effectiveUserPrompt, generateFn);
+        fullContent = multiPassResult.finalCode;
+
+        sse.write({
+          type: "multi_pass_result",
+          passesUsed: multiPassResult.passesUsed,
+          hadPlan: !!multiPassResult.plan,
+          reviewScore: multiPassResult.review?.overallScore ?? null,
+          improvements: multiPassResult.improvements,
+        });
+
+        for (const chunk of fullContent.match(/.{1,100}/gs) || [fullContent]) {
+          sse.write({ type: "chunk", content: chunk });
+        }
+
+        sse.write({ type: "status", message: `Multi-pass complete (${multiPassResult.passesUsed} passes, score: ${multiPassResult.review?.overallScore ?? 'N/A'})` });
+      } catch (multiPassErr: unknown) {
+        logger.error("[multi-pass] Failed, falling back to standard streaming", { message: getErrorMessage(multiPassErr) });
+        sse.write({ type: "status", message: "Multi-pass failed, using standard generation..." });
+        fullContent = await streamLLMResponse(
+          openai, isCloud, builderConfig.model, messages, effectiveTemp, sse, effectiveMaxTokens
+        );
+      }
+    } else {
+      fullContent = await streamLLMResponse(
+        openai, isCloud, builderConfig.model, messages, effectiveTemp, sse, effectiveMaxTokens
+      );
+    }
+
+    if (routingDecision) {
+      try {
+        const validation = validateCodeSyntax(fullContent);
+        smartModelRoutingService.recordOutcome(content, validation.isValid, validation.isValid ? 80 : 30);
+      } catch (_) {}
+    }
 
     const processingResult = await processAndValidateCode(fullContent, settings, sse);
 

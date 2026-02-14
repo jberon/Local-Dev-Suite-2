@@ -4,7 +4,7 @@
 LocalForge is a privacy-first AI-powered web application builder that generates working React code from natural language descriptions using local Large Language Models (LLMs) via LM Studio. It accelerates web development through rapid prototyping and full-stack application generation with an intuitive chat-based interface. The platform differentiates from cloud-based builders (like Replit Agent) by emphasizing complete data ownership, offline capability, model flexibility, and local-first operation.
 
 ## Recent Changes
-- **2026-02-14:** Updated documentation to reflect current project state, architecture, and all feature specifications.
+- **2026-02-14:** Added RAG-powered code generation system. Created `code-snippet-rag.service.ts` with 50 curated React snippets across 10 categories, TF-IDF retrieval (338-term vocabulary), and pipeline integration into `chat-generation.service.ts` and `plan-build.routes.ts`. Added `GET /api/code-snippets` endpoint. Updated documentation.
 - **2026-02-13:** Implemented 5 strategic features: template-first generation, auto-test-and-fix loop, onboarding wizard, component-level prompt decomposition, and privacy/ownership positioning. Added `use-air-gap.ts` hook for air-gap mode enforcement. All features verified via end-to-end testing.
 
 ## User Preferences
@@ -46,10 +46,11 @@ LocalForge is a privacy-first AI-powered web application builder that generates 
   - `routes/health.ts` - Health checks and system status
   - Plus: `analytics.ts`, `budget.ts`, `files.ts`, `package.ts`, `versions.ts`, `runtime.ts`, `optimization.ts`
 - **Services (~90+):** All follow `BaseService` singleton pattern. Key services:
+  - `code-snippet-rag.service.ts` - 50 curated React snippets with TF-IDF retrieval for few-shot prompt augmentation
   - `component-template-registry.service.ts` - 12 pre-verified React component templates
   - `generate-and-verify.service.ts` - Validate→fix→revalidate pipeline (max 3 iterations)
   - `prompt-decomposition-pipeline.service.ts` - Complexity analysis and sub-task generation
-  - `chat-generation.service.ts` - Core chat-based code generation
+  - `chat-generation.service.ts` - Core chat-based code generation (RAG-augmented)
   - `model-provider.service.ts` - Multi-model management with role-based routing
   - `budget-control.service.ts` - Per-project token/cost limits
   - `resilience.service.ts` - Circuit breakers and fault tolerance
@@ -69,6 +70,7 @@ LocalForge is a privacy-first AI-powered web application builder that generates 
 
 | Method | Path | Purpose |
 |--------|------|---------|
+| GET | `/api/code-snippets` | Query RAG snippet library (optional `?q=` for search) |
 | GET | `/api/component-templates` | List all 12 React component templates |
 | POST | `/api/projects` | Create a new project |
 | POST | `/api/projects/:id/template-compose` | Assemble templates into a working app |
@@ -92,6 +94,14 @@ LocalForge is a privacy-first AI-powered web application builder that generates 
 - **Intelligent Model Management:** Smart model auto-selection, performance-based routing, parallel execution, feedback-based weight adjustments.
 - **Multi-Agent Architecture:** Agents for task decomposition, project memory, code execution, auto-fixing, and refactoring.
 - **Code Quality:** Self-testing loop, quality scorecard, multi-pass pipeline, worker thread offloading.
+
+#### RAG-Powered Code Generation
+- `CodeSnippetRAGService` provides 50 curated React code snippets across 10 categories: state management, data fetching, forms, layout, CRUD, UI components, charts, auth, animation, search/filtering.
+- TF-IDF retrieval with 338-term vocabulary, cosine similarity scoring, and normalized 0-1 relevance scores.
+- `getRelevantSnippets(prompt)` retrieves top-matching snippets; `augmentSystemPrompt()` injects them as few-shot examples before LLM calls.
+- Integrated into `chat-generation.service.ts` and `plan-build.routes.ts` so every generation request benefits from curated examples.
+- `GET /api/code-snippets` endpoint for browsing all snippets or searching with `?q=` query parameter.
+- Design rationale: Compensates for weaker local models (60-75% benchmark) by providing concrete, high-quality code examples via few-shot prompting, which consistently outperforms zero-shot generation.
 
 #### Template-First Generation
 - `ComponentTemplateRegistry` service with 12 pre-verified React component templates: sidebar-layout, top-nav, crud-list, search-filter, form, card-grid, modal, data-table, hero, auth-form, notifications, stats-dashboard.

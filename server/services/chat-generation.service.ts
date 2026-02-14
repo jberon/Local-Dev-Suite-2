@@ -137,11 +137,13 @@ function analyzeAndDecompose(
   let decomposedPrompt: string | null = null;
   let buildPipelineId: string | null = null;
 
+  if (routingDecompose === false) {
+    return { decomposedPrompt, buildPipelineId };
+  }
+
   const complexityAnalysis = promptDecomposerService.analyzeComplexity(content);
 
-  const shouldDecompose = routingDecompose !== undefined
-    ? routingDecompose
-    : complexityAnalysis.score >= 8;
+  const shouldDecompose = routingDecompose === true || complexityAnalysis.score >= 8;
 
   if (shouldDecompose) {
     sse.write({

@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 interface UseLLMConnectionOptions {
   endpoint: string;
@@ -27,6 +28,13 @@ interface Telemetry {
   warnings: string[];
 }
 
+interface TestModeData {
+  available: boolean;
+  active: boolean;
+  connected: boolean;
+  model?: string;
+}
+
 interface UseLLMConnectionReturn {
   isConnected: boolean | null;
   loadedModel: string | null;
@@ -51,31 +59,35 @@ export function useLLMConnection({
   const [queueStatus, setQueueStatus] = useState<QueueStatus | null>(null);
   const [health, setHealth] = useState<ConnectionHealth | null>(null);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
-  const [testModeActive, setTestModeActive] = useState(false);
-  const [testModeConnected, setTestModeConnected] = useState(false);
+  const [isCheckingLlm, setIsCheckingLlm] = useState(false);
+  const prevTestModeRef = useRef<boolean | undefined>(undefined);
 
-  const checkConnection = useCallback(async () => {
-    setIsChecking(true);
+  const safeInterval = pollInterval > 0 ? pollInterval : false;
+
+  const { data: testModeData, isFetching: isFetchingTestMode, refetch: refetchTestMode } = useQuery<TestModeData>({
+    queryKey: ["/api/llm/test-mode/status"],
+    refetchInterval: safeInterval,
+    staleTime: 5000,
+  });
+
+  const testModeActive = testModeData?.active ?? false;
+  const testModeConnected = testModeData?.connected ?? false;
+  const isTestModeHandling = testModeActive && testModeConnected;
+
+  useEffect(() => {
+    if (testModeData?.active && testModeData?.connected) {
+      setIsConnected(true);
+      setLoadedModel(testModeData.model || "gpt-4o-mini");
+      setAvailableModels([testModeData.model || "gpt-4o-mini"]);
+      setQueueStatus(null);
+      setHealth({ isHealthy: true, consecutiveFailures: 0 });
+      setTelemetry(null);
+    }
+  }, [testModeData]);
+
+  const fetchLlmStatus = useCallback(async () => {
+    setIsCheckingLlm(true);
     try {
-      const testModeResponse = await fetch("/api/llm/test-mode/status", {
-        credentials: "include",
-      });
-      const testModeData = await testModeResponse.json();
-
-      setTestModeActive(testModeData.active ?? false);
-      setTestModeConnected(testModeData.connected ?? false);
-      
-      if (testModeData.active && testModeData.connected) {
-        setIsConnected(true);
-        setLoadedModel(testModeData.model || "gpt-4o-mini");
-        setAvailableModels([testModeData.model || "gpt-4o-mini"]);
-        setQueueStatus(null);
-        setHealth({ isHealthy: true, consecutiveFailures: 0 });
-        setTelemetry(null);
-        return;
-      }
-      
       const response = await fetch("/api/llm/status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -83,7 +95,7 @@ export function useLLMConnection({
       });
       const data = await response.json();
       setIsConnected(data.connected);
-      
+
       if (data.connected && data.models?.length > 0) {
         setAvailableModels(data.models);
         const activeModel = model || data.models[0];
@@ -92,7 +104,7 @@ export function useLLMConnection({
         setAvailableModels([]);
         setLoadedModel(null);
       }
-      
+
       if (data.queueStatus) {
         setQueueStatus(data.queueStatus);
       }
@@ -113,18 +125,39 @@ export function useLLMConnection({
       setQueueStatus(null);
       setHealth(null);
       setTelemetry(null);
-      setTestModeActive(false);
-      setTestModeConnected(false);
     } finally {
-      setIsChecking(false);
+      setIsCheckingLlm(false);
     }
   }, [endpoint, model]);
 
   useEffect(() => {
-    checkConnection();
-    const interval = setInterval(checkConnection, pollInterval);
+    if (isTestModeHandling) return;
+
+    const wasTestMode = prevTestModeRef.current;
+    prevTestModeRef.current = isTestModeHandling;
+
+    if (wasTestMode === true) {
+      fetchLlmStatus();
+    }
+
+    if (wasTestMode === undefined) {
+      fetchLlmStatus();
+    }
+
+    if (!safeInterval) return;
+    const interval = setInterval(fetchLlmStatus, safeInterval as number);
     return () => clearInterval(interval);
-  }, [checkConnection, pollInterval]);
+  }, [fetchLlmStatus, safeInterval, isTestModeHandling]);
+
+  useEffect(() => {
+    prevTestModeRef.current = isTestModeHandling;
+  }, [isTestModeHandling]);
+
+  const checkConnection = useCallback(async () => {
+    const { data } = await refetchTestMode();
+    if (data?.active && data?.connected) return;
+    await fetchLlmStatus();
+  }, [refetchTestMode, fetchLlmStatus]);
 
   return {
     isConnected,
@@ -133,7 +166,7 @@ export function useLLMConnection({
     queueStatus,
     health,
     telemetry,
-    isChecking,
+    isChecking: isFetchingTestMode || isCheckingLlm,
     testModeActive,
     testModeConnected,
     checkConnection,

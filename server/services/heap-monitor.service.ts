@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { serviceRegistry } from "../lib/service-registry";
+import { getHeapStatistics } from "v8";
 
 interface HeapSnapshot {
   timestamp: number;
@@ -95,18 +96,22 @@ class HeapMonitorService extends BaseService {
       this.peak = snapshot;
     }
 
-    if (snapshot.heapUsedPercent >= CRITICAL_HEAP_PERCENT) {
-      this.logError(`CRITICAL: Heap usage exceeds ${CRITICAL_HEAP_PERCENT}%`, {
+    const v8Stats = getHeapStatistics();
+    const heapLimitMB = Math.round(v8Stats.heap_size_limit / MB);
+    const limitPercent = Math.round((mem.heapUsed / v8Stats.heap_size_limit) * 1000) / 10;
+
+    if (limitPercent >= CRITICAL_HEAP_PERCENT) {
+      this.logError(`CRITICAL: Heap usage exceeds ${CRITICAL_HEAP_PERCENT}% of V8 limit`, {
         heapUsedMB: snapshot.heapUsedMB,
-        heapTotalMB: snapshot.heapTotalMB,
-        percent: snapshot.heapUsedPercent,
+        heapLimitMB,
+        limitPercent,
       });
       this.triggerPressureRelief("critical");
-    } else if (snapshot.heapUsedPercent >= WARN_HEAP_PERCENT) {
-      this.logWarn(`High heap usage (>${WARN_HEAP_PERCENT}%)`, {
+    } else if (limitPercent >= WARN_HEAP_PERCENT) {
+      this.logWarn(`High heap usage (>${WARN_HEAP_PERCENT}% of V8 limit)`, {
         heapUsedMB: snapshot.heapUsedMB,
-        heapTotalMB: snapshot.heapTotalMB,
-        percent: snapshot.heapUsedPercent,
+        heapLimitMB,
+        limitPercent,
       });
       this.triggerPressureRelief("warn");
     }
@@ -159,10 +164,14 @@ class HeapMonitorService extends BaseService {
     const current = this.getCurrentSnapshot();
     const warnings: string[] = [];
 
-    if (current.heapUsedPercent >= CRITICAL_HEAP_PERCENT) {
-      warnings.push(`Critical: Heap at ${current.heapUsedPercent}% (${current.heapUsedMB}MB / ${current.heapTotalMB}MB)`);
-    } else if (current.heapUsedPercent >= WARN_HEAP_PERCENT) {
-      warnings.push(`Warning: Heap at ${current.heapUsedPercent}% (${current.heapUsedMB}MB / ${current.heapTotalMB}MB)`);
+    const v8Stats = getHeapStatistics();
+    const heapLimitMB = Math.round(v8Stats.heap_size_limit / MB);
+    const limitPercent = Math.round((current.heapUsedMB / heapLimitMB) * 1000) / 10;
+
+    if (limitPercent >= CRITICAL_HEAP_PERCENT) {
+      warnings.push(`Critical: Heap at ${limitPercent}% of limit (${current.heapUsedMB}MB / ${heapLimitMB}MB)`);
+    } else if (limitPercent >= WARN_HEAP_PERCENT) {
+      warnings.push(`Warning: Heap at ${limitPercent}% of limit (${current.heapUsedMB}MB / ${heapLimitMB}MB)`);
     }
 
     const trend = this.computeTrend();

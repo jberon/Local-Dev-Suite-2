@@ -490,7 +490,15 @@ router.get("/active-provider", asyncHandler(async (_req, res) => {
   }
 }));
 
+let testModeStatusCache: { data: unknown; expiresAt: number } | null = null;
+const TEST_MODE_CACHE_TTL_MS = 2000;
+
 router.get("/test-mode/status", asyncHandler(async (_req, res) => {
+  const now = Date.now();
+  if (testModeStatusCache && now < testModeStatusCache.expiresAt) {
+    return res.json(testModeStatusCache.data);
+  }
+
   const available = isReplitIntegrationAvailable();
   const settings = getCloudSettings();
   const isActive = settings.provider === "replit";
@@ -504,13 +512,16 @@ router.get("/test-mode/status", asyncHandler(async (_req, res) => {
     error = cloudStatus.error;
   }
   
-  res.json({
+  const responseData = {
     available,
     active: isActive,
     connected,
     error,
     model: isActive ? (settings.model || "gpt-4o-mini") : null,
-  });
+  };
+
+  testModeStatusCache = { data: responseData, expiresAt: now + TEST_MODE_CACHE_TTL_MS };
+  res.json(responseData);
 }));
 
 router.post("/test-mode/enable", asyncHandler(async (req, res) => {
@@ -528,6 +539,7 @@ router.post("/test-mode/enable", asyncHandler(async (req, res) => {
     model,
     temperature: 0.7,
   });
+  testModeStatusCache = null;
   
   logger.info("Test mode enabled", { model });
   
@@ -547,6 +559,7 @@ router.post("/test-mode/enable", asyncHandler(async (req, res) => {
 
 router.post("/test-mode/disable", (_req, res) => {
   setCloudSettings({ provider: "none" });
+  testModeStatusCache = null;
   logger.info("Test mode disabled, reverting to local LLM");
   res.json({ 
     success: true, 

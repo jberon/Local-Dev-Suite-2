@@ -10,6 +10,12 @@ import analyticsRoutes from "./routes/analytics";
 import generationRoutes from "./routes/generation";
 import { componentTemplateRegistryService } from "./services/component-template-registry.service";
 import { codeSnippetRAGService } from "./services/code-snippet-rag.service";
+import { antiPatternLibraryService } from "./services/anti-pattern-library.service";
+import { errorPatternLearningService } from "./services/error-pattern-learning.service";
+import { smartFallbackService } from "./services/smart-fallback.service";
+import { runtimeValidationService } from "./services/runtime-validation.service";
+import { multiPassGenerationService } from "./services/multi-pass-generation.service";
+import { diffGenerationService } from "./services/diff-generation.service";
 import dreamTeamRoutes from "./routes/dream-team";
 import healthRoutes from "./routes/health";
 import databaseRoutes from "./routes/database";
@@ -79,6 +85,57 @@ export async function registerRoutes(
       const all = codeSnippetRAGService.getAllSnippets();
       res.json(all.map(s => ({ id: s.id, title: s.title, category: s.category, description: s.description, complexity: s.complexity, tags: s.tags })));
     }
+  });
+
+  // --- Quality Intelligence ---
+  app.get("/api/anti-patterns", apiRateLimiter, (req, res) => {
+    const category = req.query.category as string | undefined;
+    if (category) {
+      res.json(antiPatternLibraryService.getAntiPatternsByCategory(category));
+    } else {
+      res.json(antiPatternLibraryService.getAllAntiPatterns());
+    }
+  });
+
+  app.get("/api/error-profiles", apiRateLimiter, (_req, res) => {
+    res.json(errorPatternLearningService.getAllProfiles());
+  });
+
+  app.get("/api/error-profiles/:modelId", apiRateLimiter, (req, res) => {
+    const profile = errorPatternLearningService.getModelProfile(req.params.modelId);
+    if (!profile) {
+      res.status(404).json({ error: "No profile found for this model" });
+      return;
+    }
+    res.json(profile);
+  });
+
+  app.get("/api/fallback/config", apiRateLimiter, (_req, res) => {
+    res.json(smartFallbackService.getConfig());
+  });
+
+  app.put("/api/fallback/config", apiRateLimiter, (req, res) => {
+    const { qualityThreshold, maxConsecutiveFailures, autoFallback, preferredProvider } = req.body;
+    const updates: Record<string, unknown> = {};
+    if (typeof qualityThreshold === "number" && qualityThreshold >= 0 && qualityThreshold <= 100) updates.qualityThreshold = qualityThreshold;
+    if (typeof maxConsecutiveFailures === "number" && maxConsecutiveFailures >= 1 && maxConsecutiveFailures <= 10) updates.maxConsecutiveFailures = maxConsecutiveFailures;
+    if (typeof autoFallback === "boolean") updates.autoFallback = autoFallback;
+    if (preferredProvider === null || ["openai", "groq", "together"].includes(preferredProvider)) updates.preferredProvider = preferredProvider;
+    smartFallbackService.updateConfig(updates);
+    res.json(smartFallbackService.getConfig());
+  });
+
+  app.get("/api/fallback/metrics", apiRateLimiter, (_req, res) => {
+    res.json(smartFallbackService.getMetrics());
+  });
+
+  app.post("/api/validate-runtime", apiRateLimiter, (req, res) => {
+    const { code } = req.body;
+    if (!code) {
+      res.status(400).json({ error: "Code is required" });
+      return;
+    }
+    res.json(runtimeValidationService.validateRuntime(code));
   });
 
   // --- Project Domain ---

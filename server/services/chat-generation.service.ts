@@ -4,6 +4,13 @@ import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../routes/llm";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { shouldUseWebSearch, decideWebSearchAction } from "./web-search-classifier.service";
 import { codeSnippetRAGService } from "./code-snippet-rag.service";
+import { antiPatternLibraryService } from "./anti-pattern-library.service";
+import { runtimeValidationService } from "./runtime-validation.service";
+import { errorPatternLearningService } from "./error-pattern-learning.service";
+import { smartFallbackService } from "./smart-fallback.service";
+import { structuredCodeGenerationService } from "./structured-code-generation.service";
+import { multiPassGenerationService } from "./multi-pass-generation.service";
+import { diffGenerationService } from "./diff-generation.service";
 import {
   getModelForPhase,
   validateCodeSyntax,
@@ -336,6 +343,27 @@ async function processAndValidateCode(
   const finalValidation = validateCodeSyntax(cleanedCode);
   const isValid = finalValidation.valid || wasAutoFixed;
 
+  if (isValid) {
+    try {
+      const runtimeResult = runtimeValidationService.validateRuntime(cleanedCode);
+      if (runtimeResult.issues.length > 0) {
+        sse.write({
+          type: "runtime_validation",
+          score: runtimeResult.score,
+          issues: runtimeResult.issues.filter(i => i.type !== "info").map(i => ({
+            type: i.type,
+            category: i.category,
+            message: i.message,
+            suggestion: i.suggestion,
+          })),
+          summary: runtimeResult.summary,
+        });
+      }
+    } catch (runtimeErr: unknown) {
+      logger.error("[runtime-validation] Failed", { message: getErrorMessage(runtimeErr) });
+    }
+  }
+
   return {
     cleanedCode,
     limitations,
@@ -372,6 +400,9 @@ async function handleSuccessfulGeneration(
     sse.write({ type: "refinement_result", changes: { linesModified: refinementResult.linesModified, linesAdded: refinementResult.linesAdded, linesRemoved: refinementResult.linesRemoved, changeCount: refinementResult.changesApplied.length } });
   }
 
+  errorPatternLearningService.recordSuccess(builderConfig.model);
+  smartFallbackService.recordLocalResult(projectId, qualityReport.overallScore, true);
+
   let responseMessage = "I've generated the app for you. Check the preview panel to see it in action!";
   if (wasAutoFixed) {
     responseMessage = "I generated the app and automatically fixed some issues. Check the preview!";
@@ -383,6 +414,18 @@ async function handleSuccessfulGeneration(
   const finalValidation = validateCodeSyntax(cleanedCode);
   if (!finalValidation.valid && !wasAutoFixed) {
     responseMessage += "\n\n**Warning:** The code may have some issues. " + finalValidation.suggestions.join(" ");
+  }
+
+  const fallbackDecision = smartFallbackService.evaluateQuality(
+    projectId, qualityReport.overallScore, wasAutoFixed, retryCount
+  );
+  if (fallbackDecision.shouldFallback && !isCloud) {
+    sse.write({
+      type: "fallback_suggestion",
+      message: smartFallbackService.formatFallbackSuggestion(fallbackDecision),
+      qualityScore: fallbackDecision.qualityScore,
+      reason: fallbackDecision.reason,
+    });
   }
 
   await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
@@ -867,6 +910,8 @@ export class ChatGenerationService extends BaseService {
 
     try {
       baseSystemMessage = codeSnippetRAGService.augmentSystemPrompt(baseSystemMessage, content);
+      baseSystemMessage = antiPatternLibraryService.augmentSystemPrompt(baseSystemMessage, content);
+      baseSystemMessage = errorPatternLearningService.augmentSystemPrompt(baseSystemMessage, builderConfig.model);
       sse.write({ type: "status", message: "Enhancing prompt with project intelligence..." });
       const enhancement = await promptEnhancerService.enhance(projectId, content, baseSystemMessage);
       baseSystemMessage = enhancement.enhancedSystemPrompt;

@@ -8,6 +8,7 @@ import { registerTeamRoutes } from "./team.routes.js";
 import { registerTemplateComposeRoutes } from "./template-compose.routes.js";
 import { registerVerifyRoutes } from "./verify.routes.js";
 import { registerDecomposeRoutes } from "./decompose.routes.js";
+import { registerQualityRoutes } from "./quality.routes.js";
 
 export {
   MAX_AUTO_RETRY,
@@ -33,8 +34,9 @@ registerTeamRoutes(router);
 registerTemplateComposeRoutes(router);
 registerVerifyRoutes(router);
 registerDecomposeRoutes(router);
+registerQualityRoutes(router);
 
-const generationSubpaths = ["chat", "refine", "generate-fullstack", "plan", "build", "dream-team", "production", "template-compose", "template-suggest", "templates", "verify", "verify-status", "decompose", "decomposition"];
+const generationSubpaths = ["chat", "refine", "generate-fullstack", "plan", "build", "dream-team", "production", "template-compose", "template-suggest", "templates", "verify", "verify-status", "decompose", "decomposition", "anti-patterns", "error-profiles", "fallback", "validate-runtime", "analyze-diff", "check-multipass"];
 
 router.use("/:id/:subpath", asyncHandler(async (req, res, next) => {
   if (res.headersSent) {

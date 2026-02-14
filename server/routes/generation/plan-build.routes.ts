@@ -18,6 +18,7 @@ import { codeQualityPipelineService } from "../../services/code-quality-pipeline
 import { promptEnhancerService } from "../../services/prompt-enhancer.service";
 import { reviewLearningService } from "../../services/review-learning.service";
 import { smartSuggestionsService } from "../../services/smart-suggestions.service";
+import { codeSnippetRAGService } from "../../services/code-snippet-rag.service";
 import { smartContextService } from "../../services/smart-context.service";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
@@ -266,9 +267,9 @@ ORIGINAL REQUEST: ${project.lastPrompt || project.plan.summary}
 Generate complete, working code that implements this plan. Follow the file structure suggested in the plan.`;
 
       try {
-        let buildSystemPrompt = SYSTEM_PROMPT;
+        let buildSystemPrompt = codeSnippetRAGService.augmentSystemPrompt(SYSTEM_PROMPT, buildPrompt);
         try {
-          const enhancement = await promptEnhancerService.enhance(id, buildPrompt, SYSTEM_PROMPT);
+          const enhancement = await promptEnhancerService.enhance(id, buildPrompt, buildSystemPrompt);
           buildSystemPrompt = enhancement.enhancedSystemPrompt;
 
           await reviewLearningService.loadFromHistory(id);

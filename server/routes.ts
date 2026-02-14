@@ -9,6 +9,7 @@ import llmRoutes from "./routes/llm";
 import analyticsRoutes from "./routes/analytics";
 import generationRoutes from "./routes/generation";
 import { componentTemplateRegistryService } from "./services/component-template-registry.service";
+import { codeSnippetRAGService } from "./services/code-snippet-rag.service";
 import dreamTeamRoutes from "./routes/dream-team";
 import healthRoutes from "./routes/health";
 import databaseRoutes from "./routes/database";
@@ -66,6 +67,18 @@ export async function registerRoutes(
       id: t.id, name: t.name, category: t.category, description: t.description,
       tags: t.tags, complexity: t.complexity, successRate: t.successRate,
     })));
+  });
+
+  // --- Code Snippets RAG (before /api/projects to avoid /:id conflicts) ---
+  app.get("/api/code-snippets", apiRateLimiter, (req, res) => {
+    const query = req.query.q as string | undefined;
+    if (query) {
+      const snippets = codeSnippetRAGService.getRelevantSnippets(query, 5);
+      res.json(snippets.map(s => ({ id: s.id, title: s.title, category: s.category, description: s.description, complexity: s.complexity, tags: s.tags })));
+    } else {
+      const all = codeSnippetRAGService.getAllSnippets();
+      res.json(all.map(s => ({ id: s.id, title: s.title, category: s.category, description: s.description, complexity: s.complexity, tags: s.tags })));
+    }
   });
 
   // --- Project Domain ---

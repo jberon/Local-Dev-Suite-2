@@ -3,6 +3,7 @@ import { LLM_DEFAULTS, getActiveLLMClient } from "../llm-client";
 import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../routes/llm";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { shouldUseWebSearch, decideWebSearchAction } from "./web-search-classifier.service";
+import { codeSnippetRAGService } from "./code-snippet-rag.service";
 import {
   getModelForPhase,
   validateCodeSyntax,
@@ -865,6 +866,7 @@ export class ChatGenerationService extends BaseService {
       : SYSTEM_PROMPT;
 
     try {
+      baseSystemMessage = codeSnippetRAGService.augmentSystemPrompt(baseSystemMessage, content);
       sse.write({ type: "status", message: "Enhancing prompt with project intelligence..." });
       const enhancement = await promptEnhancerService.enhance(projectId, content, baseSystemMessage);
       baseSystemMessage = enhancement.enhancedSystemPrompt;

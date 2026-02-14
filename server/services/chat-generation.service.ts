@@ -36,6 +36,10 @@ import { promptEnhancerService } from "./prompt-enhancer.service";
 import { reviewLearningService } from "./review-learning.service";
 import { smartSuggestionsService } from "./smart-suggestions.service";
 import { smartContextService } from "./smart-context.service";
+import { smartModelRoutingService } from "./smart-model-routing.service";
+import { documentationRAGService } from "./documentation-rag.service";
+import { progressiveAppTypesService } from "./progressive-app-types.service";
+import { projectContextPanelService } from "./project-context-panel.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
@@ -912,6 +916,40 @@ export class ChatGenerationService extends BaseService {
       baseSystemMessage = codeSnippetRAGService.augmentSystemPrompt(baseSystemMessage, content);
       baseSystemMessage = antiPatternLibraryService.augmentSystemPrompt(baseSystemMessage, content);
       baseSystemMessage = errorPatternLearningService.augmentSystemPrompt(baseSystemMessage, builderConfig.model);
+
+      try {
+        const routingDecision = smartModelRoutingService.routeTask(content, project.generatedCode, builderConfig.model);
+        sse.write({
+          type: "routing_decision",
+          complexity: routingDecision.complexity,
+          strategy: routingDecision.strategy,
+          confidence: routingDecision.confidence,
+        });
+      } catch (routingErr: unknown) {
+        logger.error("[smart-routing] Failed", { message: getErrorMessage(routingErr) });
+      }
+
+      try {
+        const docRAG = documentationRAGService.retrieve(content, 3);
+        if (docRAG.entries.length > 0 && docRAG.promptAddition) {
+          baseSystemMessage += `\n\n${docRAG.promptAddition}`;
+          sse.write({ type: "status", message: `Loaded ${docRAG.entries.length} documentation reference(s)` });
+        }
+      } catch (docErr: unknown) {
+        logger.error("[documentation-rag] Failed", { message: getErrorMessage(docErr) });
+      }
+
+      try {
+        const appTypeDecision = progressiveAppTypesService.detectAppType(content, project.generatedCode);
+        if (appTypeDecision.type !== "component") {
+          const typePrompt = progressiveAppTypesService.getSystemPromptForType(appTypeDecision.type);
+          baseSystemMessage += `\n\n${typePrompt}`;
+          sse.write({ type: "app_type_detected", appType: appTypeDecision.type, confidence: appTypeDecision.confidence });
+        }
+      } catch (appTypeErr: unknown) {
+        logger.error("[app-type-detection] Failed", { message: getErrorMessage(appTypeErr) });
+      }
+
       sse.write({ type: "status", message: "Enhancing prompt with project intelligence..." });
       const enhancement = await promptEnhancerService.enhance(projectId, content, baseSystemMessage);
       baseSystemMessage = enhancement.enhancedSystemPrompt;
@@ -1007,6 +1045,18 @@ export class ChatGenerationService extends BaseService {
               prompt: s.prompt,
             })),
           });
+        }
+
+        try {
+          const postGenMsgs = (await storage.getProject(projectId))?.messages || [];
+          const ctxMessages = postGenMsgs.map(m => ({ role: m.role, content: m.content }));
+          projectContextPanelService.analyzeProject(projectId, processingResult.cleanedCode, ctxMessages);
+          const contextSummary = projectContextPanelService.generateContextSummary(projectId);
+          if (contextSummary) {
+            sse.write({ type: "project_context", summary: contextSummary });
+          }
+        } catch (ctxErr: unknown) {
+          logger.error("[project-context] Failed", { message: getErrorMessage(ctxErr) });
         }
       }
     } catch (intelligenceError: unknown) {

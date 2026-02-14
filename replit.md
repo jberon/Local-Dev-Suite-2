@@ -37,6 +37,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Privacy & Ownership:** Includes a `PrivacyBadge`, `DataLocalityDashboard`, and an Air-Gap Mode to ensure data control and local operation.
 - **Infrastructure & Operations:** Features budget controls, operational resilience (circuit breakers, enhanced health checks), hardware optimization (Apple Silicon config, memory pressure monitoring), AI Code Review, One-Click Publishing, and Export/Download functionality.
 - **Architecture Patterns:** Employs consolidated services (`BaseOrchestrator`, `unified-autofix`), component modularity for frontend, and progressive disclosure for UI complexity based on user experience levels. All services follow a `BaseService` singleton pattern.
+- **13 Competitive Features (Feb 2026):** Best-of-N generation, Smart Model Routing, Execution Validation, Progressive App Types, Model Benchmarking, Guided Generation Wizard, Export Pipeline (Vite/Static/Docker), Documentation RAG (26 entries), WebContainer Sandbox, Community Templates, Project Context Panel, Visual Diff Viewer. All exposed via `/api/features/*` endpoints and integrated into chat-generation pipeline (smart routing, doc RAG, app type detection, project context).
 
 ## External Dependencies
 

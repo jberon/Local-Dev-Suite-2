@@ -30,6 +30,7 @@ import gitPublishingRoutes from "./routes/git-publishing";
 import agentQueueRoutes from "./routes/agent-queue";
 import budgetRoutes from "./routes/budget";
 import reviewRoutes from "./routes/review";
+import competitiveFeaturesRoutes from "./routes/competitive-features";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -181,6 +182,9 @@ export async function registerRoutes(
   // --- Integration ---
   app.use("/api", apiRateLimiter, templateRoutes);
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
+
+  // --- Competitive Features (13 new services) ---
+  app.use("/api/features", apiRateLimiter, competitiveFeaturesRoutes);
 
   // --- Published Apps (served as standalone HTML) ---
   app.get("/api/published/:id", async (req, res) => {

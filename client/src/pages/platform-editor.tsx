@@ -25,7 +25,14 @@ import {
   File,
   ChevronDown,
   ChevronRight,
+  Copy,
+  Search,
+  Trash2,
+  Clock,
 } from "lucide-react";
+import Editor from "@monaco-editor/react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { LLMSettings } from "@shared/schema";
@@ -67,7 +74,60 @@ interface FileTreeNode {
   children: FileTreeNode[];
 }
 
+interface ChangeHistoryEntry {
+  id: string;
+  timestamp: number;
+  description: string;
+  filesChanged: string[];
+  linesAdded: number;
+  linesRemoved: number;
+  snapshotId: string;
+  proposal?: Proposal;
+}
+
 const SETTINGS_KEY = "localforge-llm-settings";
+const CHAT_HISTORY_KEY = "localforge-platform-editor-chat";
+const CHANGE_HISTORY_KEY = "localforge-platform-editor-history";
+
+function loadChangeHistory(): ChangeHistoryEntry[] {
+  try {
+    const stored = localStorage.getItem(CHANGE_HISTORY_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch { /* ignore */ }
+  return [];
+}
+
+function getFileLanguage(filePath: string): string {
+  const ext = filePath.split('.').pop()?.toLowerCase();
+  switch (ext) {
+    case 'ts': case 'tsx': return 'typescript';
+    case 'js': case 'jsx': return 'javascript';
+    case 'json': return 'json';
+    case 'md': return 'markdown';
+    case 'css': return 'css';
+    case 'html': return 'html';
+    case 'sql': return 'sql';
+    case 'sh': return 'shell';
+    case 'yml': case 'yaml': return 'yaml';
+    default: return 'plaintext';
+  }
+}
+
+function loadSavedMessages(): Message[] {
+  try {
+    const stored = localStorage.getItem(CHAT_HISTORY_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch { /* ignore */ }
+  return [{
+    id: "welcome",
+    role: "system" as MessageRole,
+    content: "Welcome to the Platform Editor. Describe what you want to change about LocalForge, and I'll propose the code modifications. You'll review a diff before anything is applied, and a snapshot is saved automatically so you can always roll back.",
+    timestamp: Date.now(),
+  }];
+}
 
 function getStoredSettings(): LLMSettings {
   try {
@@ -130,91 +190,219 @@ function buildFileTree(files: string[]): FileTreeNode[] {
   return root;
 }
 
+function filterFiles(files: string[], query: string): string[] {
+  if (!query.trim()) return files;
+  const lower = query.toLowerCase();
+  return files.filter(f => f.toLowerCase().includes(lower));
+}
+
+function collectAllFiles(node: FileTreeNode): string[] {
+  if (!node.isDir) return [node.path];
+  return node.children.flatMap(collectAllFiles);
+}
+
 function FileTreeItem({
   node,
   depth,
   index,
-  onFileClick,
-  selectedFile,
+  selectedFiles,
+  onFileToggle,
+  onFilePreview,
 }: {
   node: FileTreeNode;
   depth: number;
   index: number;
-  onFileClick: (path: string) => void;
-  selectedFile: string | null;
+  selectedFiles: Set<string>;
+  onFileToggle: (path: string) => void;
+  onFilePreview: (path: string) => void;
 }) {
   const [expanded, setExpanded] = useState(depth < 1);
 
   if (node.isDir) {
+    const allFilesInFolder = collectAllFiles(node);
+    const allSelected = allFilesInFolder.length > 0 && allFilesInFolder.every(f => selectedFiles.has(f));
+    const someSelected = allFilesInFolder.some(f => selectedFiles.has(f));
+
     return (
       <div>
-        <button
-          className={`w-full flex items-center gap-1.5 px-2 py-1 text-left text-sm hover-elevate rounded-md`}
+        <div
+          className="w-full flex items-center gap-1.5 px-2 py-1 text-left text-sm hover-elevate rounded-md"
           style={{ paddingLeft: `${depth * 12 + 8}px` }}
-          onClick={() => setExpanded(!expanded)}
-          data-testid={`folder-toggle-${node.path.replace(/[\/\.]/g, "-")}`}
         >
-          {expanded ? (
-            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-          )}
-          <FolderOpen className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-          <span className="truncate text-muted-foreground font-medium">{node.name}</span>
-        </button>
+          <Checkbox
+            checked={allSelected ? true : someSelected ? "indeterminate" : false}
+            onCheckedChange={() => {
+              for (const f of allFilesInFolder) {
+                if (allSelected) {
+                  onFileToggle(f);
+                } else if (!selectedFiles.has(f)) {
+                  onFileToggle(f);
+                }
+              }
+            }}
+            className="w-3.5 h-3.5 shrink-0"
+            data-testid={`checkbox-file-${node.path.replace(/[\/\.]/g, "-")}`}
+          />
+          <button
+            className="flex items-center gap-1.5 flex-1 min-w-0"
+            onClick={() => setExpanded(!expanded)}
+            data-testid={`folder-toggle-${node.path.replace(/[\/\.]/g, "-")}`}
+          >
+            {expanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            )}
+            <FolderOpen className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+            <span className="truncate text-muted-foreground font-medium">{node.name}</span>
+          </button>
+        </div>
         {expanded && node.children.map((child, i) => (
           <FileTreeItem
             key={child.path}
             node={child}
             depth={depth + 1}
             index={index + i}
-            onFileClick={onFileClick}
-            selectedFile={selectedFile}
+            selectedFiles={selectedFiles}
+            onFileToggle={onFileToggle}
+            onFilePreview={onFilePreview}
           />
         ))}
       </div>
     );
   }
 
-  const isSelected = selectedFile === node.path;
+  const isSelected = selectedFiles.has(node.path);
 
   return (
-    <button
+    <div
       className={`w-full flex items-center gap-1.5 px-2 py-1 text-left text-sm rounded-md ${
         isSelected ? "bg-primary/10 text-primary" : "hover-elevate"
       }`}
       style={{ paddingLeft: `${depth * 12 + 8}px` }}
-      onClick={() => onFileClick(node.path)}
       data-testid={`file-item-${node.path.replace(/[\/\.]/g, "-")}`}
     >
-      <File className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate">{node.name}</span>
-    </button>
+      <Checkbox
+        checked={isSelected}
+        onCheckedChange={() => onFileToggle(node.path)}
+        className="w-3.5 h-3.5 shrink-0"
+        data-testid={`checkbox-file-${node.path.replace(/[\/\.]/g, "-")}`}
+      />
+      <button
+        className="flex items-center gap-1.5 flex-1 min-w-0"
+        onClick={() => onFilePreview(node.path)}
+      >
+        <File className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">{node.name}</span>
+      </button>
+    </div>
   );
 }
 
-function DiffViewer({ diff, filePath }: { diff: string; filePath: string }) {
+function DiffViewer({ diff, filePath, linesAdded, linesRemoved, defaultExpanded = true }: { diff: string; filePath: string; linesAdded?: number; linesRemoved?: number; defaultExpanded?: boolean }) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [copied, setCopied] = useState(false);
   const lines = diff.split("\n");
+
+  const parsedLines = useMemo(() => {
+    let oldLine = 1;
+    let newLine = 1;
+    return lines.map((line) => {
+      if (line.startsWith("+ ")) {
+        const result = { type: "add" as const, oldNum: null as number | null, newNum: newLine, content: line.slice(2) };
+        newLine++;
+        return result;
+      } else if (line.startsWith("- ")) {
+        const result = { type: "remove" as const, oldNum: oldLine, newNum: null as number | null, content: line.slice(2) };
+        oldLine++;
+        return result;
+      } else {
+        const result = { type: "context" as const, oldNum: oldLine, newNum: newLine, content: line };
+        oldLine++;
+        newLine++;
+        return result;
+      }
+    });
+  }, [lines]);
+
+  const handleCopy = useCallback(() => {
+    navigator.clipboard.writeText(diff).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  }, [diff]);
+
   return (
     <div className="rounded-md border overflow-hidden" data-testid={`diff-viewer-${filePath}`}>
       <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
-        <FileCode className="w-4 h-4 text-muted-foreground" />
-        <span className="text-sm font-mono">{filePath}</span>
+        <button
+          className="flex items-center gap-2 flex-1 min-w-0 text-left"
+          onClick={() => setExpanded(!expanded)}
+          data-testid={`button-toggle-diff-${filePath}`}
+        >
+          {expanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          )}
+          <FileCode className="w-4 h-4 text-muted-foreground shrink-0" />
+          <span className="text-sm font-mono truncate">{filePath}</span>
+          {(linesAdded !== undefined || linesRemoved !== undefined) && (
+            <span className="flex items-center gap-1.5 ml-auto shrink-0">
+              {linesAdded !== undefined && linesAdded > 0 && (
+                <span className="text-xs text-green-600 dark:text-green-400 font-mono">+{linesAdded}</span>
+              )}
+              {linesRemoved !== undefined && linesRemoved > 0 && (
+                <span className="text-xs text-red-600 dark:text-red-400 font-mono">-{linesRemoved}</span>
+              )}
+            </span>
+          )}
+        </button>
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={handleCopy}
+          data-testid={`button-copy-diff-${filePath}`}
+        >
+          {copied ? <Check className="w-3.5 h-3.5 text-green-600 dark:text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
+        </Button>
       </div>
-      <ScrollArea className="max-h-64">
-        <pre className="text-xs font-mono p-3 leading-5">
-          {lines.map((line, i) => {
-            let className = "text-muted-foreground";
-            if (line.startsWith("+ ")) className = "text-green-600 dark:text-green-400";
-            else if (line.startsWith("- ")) className = "text-red-600 dark:text-red-400";
-            return (
-              <div key={i} className={className}>
-                {line || "\u00A0"}
-              </div>
-            );
-          })}
-        </pre>
-      </ScrollArea>
+      {expanded && (
+        <ScrollArea className="max-h-80">
+          <div className="text-xs font-mono leading-5">
+            {parsedLines.map((parsed, i) => {
+              let rowBg = "";
+              let textClass = "text-muted-foreground";
+              let indicator = " ";
+              if (parsed.type === "add") {
+                rowBg = "bg-green-500/10";
+                textClass = "text-green-600 dark:text-green-400";
+                indicator = "+";
+              } else if (parsed.type === "remove") {
+                rowBg = "bg-red-500/10";
+                textClass = "text-red-600 dark:text-red-400";
+                indicator = "-";
+              }
+              return (
+                <div key={i} className={`flex ${rowBg}`} data-testid={`diff-line-${i}`}>
+                  <span className="w-10 shrink-0 text-right pr-1 text-muted-foreground/60 select-none">
+                    {parsed.oldNum ?? ""}
+                  </span>
+                  <span className="w-10 shrink-0 text-right pr-1 text-muted-foreground/60 select-none">
+                    {parsed.newNum ?? ""}
+                  </span>
+                  <span className={`w-5 shrink-0 text-center select-none ${textClass}`}>
+                    {indicator}
+                  </span>
+                  <span className={`flex-1 pr-3 whitespace-pre ${textClass}`}>
+                    {parsed.content || "\u00A0"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </ScrollArea>
+      )}
     </div>
   );
 }
@@ -253,7 +441,7 @@ function ProposalCard({
 
       <div className="space-y-2">
         {proposal.changes.map((change) => (
-          <DiffViewer key={change.filePath} diff={change.diff} filePath={change.filePath} />
+          <DiffViewer key={change.filePath} diff={change.diff} filePath={change.filePath} linesAdded={change.linesAdded} linesRemoved={change.linesRemoved} />
         ))}
       </div>
 
@@ -320,32 +508,145 @@ function SnapshotList({
   );
 }
 
+function ChangeHistoryPanel({
+  entries,
+  onUndo,
+  onClear,
+  isRestoring,
+}: {
+  entries: ChangeHistoryEntry[];
+  onUndo: (snapshotId: string) => void;
+  onClear: () => void;
+  isRestoring: boolean;
+}) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const reversed = entries.slice().reverse();
+
+  return (
+    <div data-testid="panel-change-history" className="flex flex-col h-full">
+      <div className="px-4 py-3 border-b flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">Change History</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Track and undo changes</p>
+        </div>
+        {entries.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onClear}
+            data-testid="button-clear-history"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        )}
+      </div>
+      <ScrollArea className="flex-1 p-3">
+        {reversed.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-4 text-center">
+            No changes recorded yet. Changes are tracked when proposals are applied.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {reversed.map((entry) => {
+              const isExpanded = expandedId === entry.id;
+              return (
+                <Card
+                  key={entry.id}
+                  className="p-3"
+                  data-testid={`history-entry-${entry.id}`}
+                >
+                  <button
+                    className="w-full text-left"
+                    onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                  >
+                    <p className="text-sm line-clamp-2">{entry.description}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {new Date(entry.timestamp).toLocaleString()}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
+                      <Badge variant="secondary">
+                        {entry.filesChanged.length} {entry.filesChanged.length === 1 ? "file" : "files"}
+                      </Badge>
+                      {entry.linesAdded > 0 && (
+                        <Badge variant="secondary" className="text-green-600 dark:text-green-400">
+                          <Plus className="w-3 h-3 mr-0.5" />
+                          {entry.linesAdded}
+                        </Badge>
+                      )}
+                      {entry.linesRemoved > 0 && (
+                        <Badge variant="secondary" className="text-red-600 dark:text-red-400">
+                          <Minus className="w-3 h-3 mr-0.5" />
+                          {entry.linesRemoved}
+                        </Badge>
+                      )}
+                    </div>
+                  </button>
+                  {isExpanded && (
+                    <div className="mt-2 pt-2 border-t space-y-1">
+                      {entry.filesChanged.map((f) => (
+                        <div key={f} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <File className="w-3 h-3 shrink-0" />
+                          <span className="truncate font-mono">{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onUndo(entry.snapshotId)}
+                      disabled={isRestoring}
+                      data-testid={`button-undo-${entry.id}`}
+                    >
+                      <RotateCcw className="w-3 h-3 mr-1" />
+                      Undo to here
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </ScrollArea>
+    </div>
+  );
+}
+
 export default function PlatformEditorPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "system",
-      content:
-        "Welcome to the Platform Editor. Describe what you want to change about LocalForge, and I'll propose the code modifications. You'll review a diff before anything is applied, and a snapshot is saved automatically so you can always roll back.",
-      timestamp: Date.now(),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>(loadSavedMessages);
   const [input, setInput] = useState("");
   const [showSnapshots, setShowSnapshots] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [changeHistory, setChangeHistory] = useState<ChangeHistoryEntry[]>(loadChangeHistory);
   const [showFileBrowser, setShowFileBrowser] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
+  const [previewFile, setPreviewFile] = useState<string | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const [filePreviewError, setFilePreviewError] = useState<string | null>(null);
   const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [expandPreview, setExpandPreview] = useState(false);
+  const [fileSearchQuery, setFileSearchQuery] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(messages));
+    } catch { /* ignore full storage */ }
+  }, [messages]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHANGE_HISTORY_KEY, JSON.stringify(changeHistory));
+    } catch { /* ignore */ }
+  }, [changeHistory]);
 
   const { data: protectedData } = useQuery<{ protected: string[] }>({
     queryKey: ["/api/self-edit/protected"],
@@ -360,15 +661,31 @@ export default function PlatformEditorPage() {
     enabled: showFileBrowser,
   });
 
-  const fileTree = useMemo(() => {
+  const filteredFiles = useMemo(() => {
     if (!filesData?.files) return [];
-    return buildFileTree(filesData.files);
-  }, [filesData?.files]);
+    return filterFiles(filesData.files, fileSearchQuery);
+  }, [filesData?.files, fileSearchQuery]);
+
+  const fileTree = useMemo(() => {
+    return buildFileTree(filteredFiles);
+  }, [filteredFiles]);
 
   const fileCount = filesData?.files?.length || 0;
 
-  const handleFileClick = useCallback(async (filePath: string) => {
-    setSelectedFile(filePath);
+  const handleFileToggle = useCallback((filePath: string) => {
+    setSelectedFiles(prev => {
+      const next = new Set(prev);
+      if (next.has(filePath)) {
+        next.delete(filePath);
+      } else {
+        next.add(filePath);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleFilePreview = useCallback(async (filePath: string) => {
+    setPreviewFile(filePath);
     setFilePreview(null);
     setFilePreviewError(null);
     setIsLoadingFile(true);
@@ -385,11 +702,26 @@ export default function PlatformEditorPage() {
     }
   }, []);
 
-  const handleClearFile = useCallback(() => {
-    setSelectedFile(null);
+  const handleClearFiles = useCallback(() => {
+    setSelectedFiles(new Set());
+  }, []);
+
+  const handleClearPreview = useCallback(() => {
+    setPreviewFile(null);
     setFilePreview(null);
     setFilePreviewError(null);
     setExpandPreview(false);
+  }, []);
+
+  const handleClearChat = useCallback(() => {
+    const welcomeMsg: Message = {
+      id: "welcome",
+      role: "system",
+      content: "Welcome to the Platform Editor. Describe what you want to change about LocalForge, and I'll propose the code modifications. You'll review a diff before anything is applied, and a snapshot is saved automatically so you can always roll back.",
+      timestamp: Date.now(),
+    };
+    setMessages([welcomeMsg]);
+    localStorage.removeItem(CHAT_HISTORY_KEY);
   }, []);
 
   const proposeMutation = useMutation({
@@ -422,6 +754,8 @@ export default function PlatformEditorPage() {
       ]);
     },
   });
+
+  const appliedProposalRef = useRef<Proposal | null>(null);
 
   const applyMutation = useMutation({
     mutationFn: async (proposalId: string) => {
@@ -470,9 +804,26 @@ export default function PlatformEditorPage() {
           },
         ]);
       }
+
+      const appliedProposal = appliedProposalRef.current;
+      if (appliedProposal) {
+        const entry: ChangeHistoryEntry = {
+          id: `change-${Date.now()}`,
+          timestamp: Date.now(),
+          description: appliedProposal.explanation,
+          filesChanged: appliedProposal.changes.map(c => c.filePath),
+          linesAdded: appliedProposal.changes.reduce((s, c) => s + c.linesAdded, 0),
+          linesRemoved: appliedProposal.changes.reduce((s, c) => s + c.linesRemoved, 0),
+          snapshotId: result.snapshotId,
+          proposal: appliedProposal,
+        };
+        setChangeHistory(prev => [...prev, entry]);
+        appliedProposalRef.current = null;
+      }
     },
     onError: (error) => {
       toast({ title: "Failed to apply", description: error.message, variant: "destructive" });
+      appliedProposalRef.current = null;
     },
   });
 
@@ -527,9 +878,19 @@ export default function PlatformEditorPage() {
     ]);
     setInput("");
 
-    const targetFiles = selectedFile ? [selectedFile] : undefined;
-    proposeMutation.mutate({ prompt: trimmed, targetFiles });
-  }, [input, proposeMutation, selectedFile]);
+    const previousContext = messages
+      .filter(m => m.role === "user" || (m.role === "assistant" && m.proposal))
+      .slice(-3)
+      .map(m => m.role === "user" ? `User: ${m.content}` : `Assistant: proposed changes to ${m.proposal?.changes.map(c => c.filePath).join(", ")}`)
+      .join("\n");
+
+    const contextualPrompt = previousContext
+      ? `Previous context:\n${previousContext}\n\nCurrent request: ${trimmed}`
+      : trimmed;
+
+    const targetFiles = selectedFiles.size > 0 ? Array.from(selectedFiles) : undefined;
+    proposeMutation.mutate({ prompt: contextualPrompt, targetFiles });
+  }, [input, proposeMutation, selectedFiles, messages]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -573,12 +934,35 @@ export default function PlatformEditorPage() {
           </Button>
           <Button
             size="sm"
+            variant={showHistory ? "default" : "outline"}
+            onClick={() => { setShowHistory(!showHistory); if (!showHistory) setShowSnapshots(false); }}
+            data-testid="button-toggle-history"
+          >
+            <Clock className="w-4 h-4 mr-1" />
+            Changes
+            {changeHistory.length > 0 && (
+              <Badge variant="secondary" className="ml-1.5 text-xs px-1.5 py-0 no-default-hover-elevate no-default-active-elevate">
+                {changeHistory.length}
+              </Badge>
+            )}
+          </Button>
+          <Button
+            size="sm"
             variant={showSnapshots ? "default" : "outline"}
-            onClick={() => setShowSnapshots(!showSnapshots)}
+            onClick={() => { setShowSnapshots(!showSnapshots); if (!showSnapshots) setShowHistory(false); }}
             data-testid="button-toggle-snapshots"
           >
             <History className="w-4 h-4 mr-1" />
             Snapshots
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={handleClearChat}
+            data-testid="button-clear-chat"
+            title="Clear conversation"
+          >
+            <Trash2 className="w-4 h-4" />
           </Button>
           <Button
             size="sm"
@@ -596,7 +980,28 @@ export default function PlatformEditorPage() {
           <div className="w-72 border-r shrink-0 flex flex-col bg-muted/20" data-testid="panel-file-browser">
             <div className="px-4 py-3 border-b">
               <h2 className="text-sm font-semibold">File Browser</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Click a file to select it for editing</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Select files for editing, click name to preview</p>
+            </div>
+            <div className="px-3 py-2 border-b">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                <Input
+                  value={fileSearchQuery}
+                  onChange={(e) => setFileSearchQuery(e.target.value)}
+                  placeholder="Search files..."
+                  className="pl-8 pr-8"
+                  data-testid="input-file-search"
+                />
+                {fileSearchQuery && (
+                  <button
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover-elevate rounded-full p-0.5"
+                    onClick={() => setFileSearchQuery("")}
+                    data-testid="button-clear-search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
             <ScrollArea className="flex-1">
               <div className="p-2">
@@ -606,7 +1011,9 @@ export default function PlatformEditorPage() {
                     <span className="text-sm text-muted-foreground">Loading files...</span>
                   </div>
                 ) : fileTree.length === 0 ? (
-                  <p className="text-sm text-muted-foreground py-4 text-center">No editable files found.</p>
+                  <p className="text-sm text-muted-foreground py-4 text-center">
+                    {fileSearchQuery ? "No files match your search." : "No editable files found."}
+                  </p>
                 ) : (
                   fileTree.map((node, i) => (
                     <FileTreeItem
@@ -614,8 +1021,9 @@ export default function PlatformEditorPage() {
                       node={node}
                       depth={0}
                       index={i}
-                      onFileClick={handleFileClick}
-                      selectedFile={selectedFile}
+                      selectedFiles={selectedFiles}
+                      onFileToggle={handleFileToggle}
+                      onFilePreview={handleFilePreview}
                     />
                   ))
                 )}
@@ -626,12 +1034,12 @@ export default function PlatformEditorPage() {
               <div className="border-t">
                 <div className="px-3 py-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-muted-foreground truncate">
-                    {selectedFile?.split("/").pop() || "Preview"}
+                    {previewFile?.split("/").pop() || "Preview"}
                   </span>
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={handleClearFile}
+                    onClick={handleClearPreview}
                     className="h-6 px-2 text-xs"
                   >
                     <X className="w-3 h-3" />
@@ -649,12 +1057,28 @@ export default function PlatformEditorPage() {
                   </div>
                 )}
                 {filePreview !== null && !isLoadingFile && (
-                  <div data-testid="text-file-preview">
-                    <ScrollArea className={expandPreview ? "max-h-[400px]" : "max-h-[200px]"}>
-                      <pre className="text-xs font-mono p-3 leading-5 text-muted-foreground whitespace-pre-wrap break-all">
-                        {filePreview}
-                      </pre>
-                    </ScrollArea>
+                  <div>
+                    <div data-testid="text-file-preview" style={{ height: expandPreview ? 400 : 200 }}>
+                      <Editor
+                        height="100%"
+                        language={getFileLanguage(previewFile || "")}
+                        value={filePreview}
+                        theme="vs-dark"
+                        options={{
+                          readOnly: true,
+                          minimap: { enabled: false },
+                          scrollBeyondLastLine: false,
+                          fontSize: 12,
+                          lineNumbers: "on",
+                          wordWrap: "on",
+                          folding: false,
+                          renderLineHighlight: "none",
+                          overviewRulerLanes: 0,
+                          hideCursorInOverviewRuler: true,
+                          scrollbar: { vertical: "auto", horizontal: "auto" },
+                        }}
+                      />
+                    </div>
                     <div className="px-3 pb-2">
                       <Button
                         size="sm"
@@ -704,7 +1128,7 @@ export default function PlatformEditorPage() {
                       <div className="mt-3">
                         <ProposalCard
                           proposal={msg.proposal}
-                          onApprove={() => applyMutation.mutate(msg.proposal!.id)}
+                          onApprove={() => { appliedProposalRef.current = msg.proposal!; applyMutation.mutate(msg.proposal!.id); }}
                           onReject={() => discardMutation.mutate()}
                           isApplying={applyMutation.isPending}
                         />
@@ -730,19 +1154,34 @@ export default function PlatformEditorPage() {
           </ScrollArea>
 
           <div className="border-t p-4 shrink-0">
-            {selectedFile && (
-              <div className="max-w-3xl mx-auto mb-2">
-                <Badge variant="secondary" className="gap-1" data-testid="text-selected-file">
-                  <File className="w-3 h-3" />
-                  {selectedFile.split("/").pop()}
-                  <button
-                    onClick={handleClearFile}
-                    className="ml-1 rounded-full hover-elevate"
-                    data-testid="button-clear-file"
+            {selectedFiles.size > 0 && (
+              <div className="max-w-3xl mx-auto mb-2 flex items-center gap-1.5 flex-wrap">
+                {Array.from(selectedFiles).slice(0, 3).map((f) => (
+                  <Badge key={f} variant="secondary" className="gap-1" data-testid={`text-selected-file-${f.replace(/[\/\.]/g, "-")}`}>
+                    <File className="w-3 h-3" />
+                    {f.split("/").pop()}
+                    <button
+                      onClick={() => handleFileToggle(f)}
+                      className="ml-1 rounded-full hover-elevate"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </Badge>
+                ))}
+                {selectedFiles.size > 3 && (
+                  <Badge variant="secondary">+{selectedFiles.size - 3} more</Badge>
+                )}
+                {selectedFiles.size > 1 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={handleClearFiles}
+                    className="text-xs"
+                    data-testid="button-clear-all-files"
                   >
-                    <X className="w-3 h-3" />
-                  </button>
-                </Badge>
+                    Clear all
+                  </Button>
+                )}
               </div>
             )}
             <div className="max-w-3xl mx-auto flex gap-2">
@@ -751,7 +1190,13 @@ export default function PlatformEditorPage() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={selectedFile ? `Edit ${selectedFile.split("/").pop()}: describe what to change...` : "Describe what you want to change..."}
+                placeholder={
+                  selectedFiles.size === 1
+                    ? `Edit ${Array.from(selectedFiles)[0].split("/").pop()}: describe what to change...`
+                    : selectedFiles.size > 1
+                      ? `Edit ${selectedFiles.size} files: describe what to change...`
+                      : "Describe what you want to change..."
+                }
                 className="min-h-[44px] max-h-32 resize-none flex-1"
                 rows={1}
                 disabled={proposeMutation.isPending}
@@ -775,6 +1220,16 @@ export default function PlatformEditorPage() {
           </div>
         </div>
 
+        {showHistory && (
+          <div className="w-80 border-l shrink-0 flex flex-col bg-muted/20">
+            <ChangeHistoryPanel
+              entries={changeHistory}
+              onUndo={(snapshotId) => restoreMutation.mutate(snapshotId)}
+              onClear={() => setChangeHistory([])}
+              isRestoring={restoreMutation.isPending}
+            />
+          </div>
+        )}
         {showSnapshots && (
           <div className="w-80 border-l shrink-0 flex flex-col bg-muted/20">
             <div className="px-4 py-3 border-b">

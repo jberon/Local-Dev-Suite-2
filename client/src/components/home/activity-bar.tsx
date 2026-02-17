@@ -32,23 +32,46 @@ interface ActivityBarProps {
   isPlanning: boolean;
 }
 
+interface BarItem {
+  key: string;
+  icon: typeof Hammer;
+  label: string;
+  panelKey: string;
+  stateKey: string;
+  feature?: string;
+  iconClass?: string;
+  badge?: number;
+  action?: "toggle" | "set";
+}
+
+const CORE_ITEMS: BarItem[] = [
+  { key: "files", icon: FolderTree, label: "Files", panelKey: "showFileExplorer", stateKey: "showFileExplorer", feature: "file-explorer" },
+  { key: "database", icon: Database, label: "Database", panelKey: "showDatabasePanel", stateKey: "showDatabasePanel", feature: "database-panel" },
+  { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
+  { key: "components", icon: Library, label: "Components", panelKey: "showComponentLibrary", stateKey: "showComponentLibrary" },
+];
+
+const TOOLS_ITEMS: BarItem[] = [
+  { key: "errors", icon: AlertCircle, label: "Errors", panelKey: "showErrorRecovery", stateKey: "showErrorRecovery" },
+  { key: "prompt", icon: Sparkles, label: "Enhance Prompt", panelKey: "showPromptEnhancer", stateKey: "", action: "toggle" },
+  { key: "share", icon: Share2, label: "Share / Export", panelKey: "showShareDialog", stateKey: "", action: "set" },
+];
+
+const ADVANCED_ITEMS: BarItem[] = [
+  { key: "pipeline", icon: Workflow, label: "Build Progress", panelKey: "showBuildProgress", stateKey: "showBuildProgress", feature: "build-progress" },
+  { key: "testing", icon: TestTube, label: "Testing", panelKey: "showSelfTesting", stateKey: "showSelfTesting", feature: "self-testing" },
+  { key: "features", icon: ListChecks, label: "Features", panelKey: "showFeatureManifest", stateKey: "showFeatureManifest", feature: "feature-manifest" },
+  { key: "dashboard", icon: Activity, label: "Dashboard", panelKey: "showProjectDashboard", stateKey: "showProjectDashboard", feature: "project-dashboard" },
+  { key: "ai-insights", icon: Brain, label: "AI Insights", panelKey: "showAIInsights", stateKey: "showAIInsights", feature: "ai-insights" },
+  { key: "intelligence", icon: BarChart3, label: "Intelligence", panelKey: "showIntelligenceDashboard", stateKey: "showIntelligenceDashboard", feature: "intelligence-dashboard" },
+  { key: "parallel", icon: GitBranch, label: "Parallel", panelKey: "showParallelExecution", stateKey: "showParallelExecution", feature: "parallel-execution" },
+  { key: "smart-model", icon: Zap, label: "Smart Model", panelKey: "showSmartModel", stateKey: "showSmartModel", feature: "smart-model" },
+  { key: "image-import", icon: ImageIcon, label: "Import Design", panelKey: "showImageImport", stateKey: "", feature: "image-import", action: "set" },
+  { key: "hooks", icon: Zap, label: "Hooks", panelKey: "showHooksConfig", stateKey: "showHooksConfig", feature: "hooks-config" },
+];
+
 export function ActivityBar({
   isFeatureVisible,
-  showFileExplorer,
-  showDatabasePanel,
-  showBuildProgress,
-  showSelfTesting,
-  showFeatureManifest,
-  showProjectDashboard,
-  showAIInsights,
-  showIntelligenceDashboard,
-  showParallelExecution,
-  showSmartModel,
-  showImageImport,
-  showHooksConfig,
-  showComponentLibrary,
-  showVersionHistory,
-  showErrorRecovery,
   errorCount = 0,
   togglePanel,
   setPanel,
@@ -59,7 +82,70 @@ export function ActivityBar({
   checkConnection,
   isGenerating,
   isPlanning,
+  ...panelStates
 }: ActivityBarProps) {
+  const getActive = (stateKey: string): boolean => {
+    if (!stateKey) return false;
+    return (panelStates as Record<string, boolean>)[stateKey] ?? false;
+  };
+
+  const handleClick = (item: BarItem) => {
+    if (item.action === "set") {
+      setPanel(item.panelKey, true);
+    } else {
+      togglePanel(item.panelKey);
+    }
+  };
+
+  const renderItem = (item: BarItem) => {
+    if (item.feature && !isFeatureVisible(item.feature)) return null;
+    const active = getActive(item.stateKey);
+    const isError = item.key === "errors";
+    const isAI = item.key === "ai-insights";
+
+    return (
+      <Tooltip key={item.key}>
+        <TooltipTrigger asChild>
+          <Button
+            variant={active ? "secondary" : "ghost"}
+            size="icon"
+            onClick={() => handleClick(item)}
+            data-testid={`button-strip-${item.key}`}
+            className={`${active ? "toggle-elevate toggle-elevated" : ""} relative`}
+          >
+            <item.icon className={`h-4 w-4 ${
+              isError && errorCount > 0 ? "text-red-500" :
+              isAI && (isGenerating || isPlanning) ? "text-purple-500 animate-pulse" :
+              ""
+            }`} />
+            {isError && errorCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-red-500 text-[9px] text-white flex items-center justify-center font-medium">
+                {errorCount > 9 ? "9+" : errorCount}
+              </span>
+            )}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right">{item.label}</TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  const renderSection = (items: BarItem[], label: string) => {
+    const visible = items.filter(i => !i.feature || isFeatureVisible(i.feature));
+    if (visible.length === 0) return null;
+    return (
+      <>
+        <div className="mx-2 border-t border-border/40" />
+        <div className="flex flex-col items-center py-2 gap-1">
+          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 mb-0.5 select-none" data-testid={`text-section-${label.toLowerCase()}`}>
+            {label}
+          </span>
+          {visible.map(renderItem)}
+        </div>
+      </>
+    );
+  };
+
   return (
     <div className="flex flex-col w-12 min-w-[48px] border-r bg-muted/30 shrink-0">
       <div className="flex flex-col items-center py-2 gap-1">
@@ -74,294 +160,10 @@ export function ActivityBar({
         </Button>
       </div>
 
-      <div className="flex flex-col items-center gap-1 py-2 border-t">
-        {isFeatureVisible("file-explorer") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showFileExplorer ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showFileExplorer')}
-                data-testid="button-strip-files"
-                className={showFileExplorer ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <FolderTree className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right" data-testid="tooltip-file-explorer">
-              Files
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("database-panel") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showDatabasePanel ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showDatabasePanel')}
-                data-testid="button-strip-database"
-                className={showDatabasePanel ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Database className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Database</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+      {renderSection(CORE_ITEMS, "Core")}
+      {renderSection(TOOLS_ITEMS, "Tools")}
+      {renderSection(ADVANCED_ITEMS, "More")}
 
-      <div className="mx-2 border-t border-border/40" />
-
-      <div className="flex flex-col items-center gap-1 py-2">
-        {isFeatureVisible("build-progress") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showBuildProgress ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showBuildProgress')}
-                data-testid="button-strip-pipeline"
-                className={showBuildProgress ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Workflow className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right" data-testid="tooltip-build-progress">
-              Build progress
-            </TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("self-testing") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showSelfTesting ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showSelfTesting')}
-                data-testid="button-strip-testing"
-                className={showSelfTesting ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <TestTube className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Testing</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("feature-manifest") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showFeatureManifest ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showFeatureManifest')}
-                data-testid="button-strip-features"
-                className={showFeatureManifest ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <ListChecks className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Features</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("project-dashboard") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showProjectDashboard ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showProjectDashboard')}
-                data-testid="button-strip-dashboard"
-                className={showProjectDashboard ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Activity className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Dashboard</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-
-      <div className="mx-2 border-t border-border/40" />
-
-      <div className="flex flex-col items-center gap-1 py-2">
-        {isFeatureVisible("ai-insights") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showAIInsights ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showAIInsights')}
-                data-testid="button-strip-ai-insights"
-                className={showAIInsights ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Brain className={`h-4 w-4 ${isGenerating || isPlanning ? "text-purple-500 animate-pulse" : ""}`} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">AI Insights</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("intelligence-dashboard") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showIntelligenceDashboard ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showIntelligenceDashboard')}
-                data-testid="button-strip-intelligence"
-                className={showIntelligenceDashboard ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <BarChart3 className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Intelligence</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("parallel-execution") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showParallelExecution ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showParallelExecution')}
-                data-testid="button-strip-parallel"
-                className={showParallelExecution ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <GitBranch className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Parallel</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("smart-model") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showSmartModel ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showSmartModel')}
-                data-testid="button-strip-smart-model"
-                className={showSmartModel ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Zap className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Smart Model</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
-
-      <div className="mx-2 border-t border-border/40" />
-
-      <div className="flex flex-col items-center gap-1 py-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={showComponentLibrary ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showComponentLibrary')}
-              data-testid="button-strip-component-library"
-              className={showComponentLibrary ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <Library className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Components</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={showVersionHistory ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showVersionHistory')}
-              data-testid="button-strip-version-history"
-              className={showVersionHistory ? "toggle-elevate toggle-elevated" : ""}
-            >
-              <GitCompare className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Versions</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant={showErrorRecovery ? "secondary" : "ghost"}
-              size="icon"
-              onClick={() => togglePanel('showErrorRecovery')}
-              data-testid="button-strip-error-recovery"
-              className={`${showErrorRecovery ? "toggle-elevate toggle-elevated" : ""} relative`}
-            >
-              <AlertCircle className={`h-4 w-4 ${errorCount > 0 ? "text-red-500" : ""}`} />
-              {errorCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-red-500 text-[9px] text-white flex items-center justify-center font-medium">{errorCount > 9 ? "9+" : errorCount}</span>
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Errors</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => togglePanel('showPromptEnhancer')}
-              data-testid="button-strip-prompt-enhancer"
-            >
-              <Sparkles className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Prompt Enhancer</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setPanel('showShareDialog', true)}
-              data-testid="button-strip-share-export"
-            >
-              <Share2 className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="right">Share / Export</TooltipContent>
-        </Tooltip>
-      </div>
-
-      <div className="mx-2 border-t border-border/40" />
-
-      <div className="flex flex-col items-center gap-1 py-2">
-        {isFeatureVisible("image-import") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setPanel('showImageImport', true)}
-                data-testid="button-strip-image-import"
-              >
-                <ImageIcon className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Import Design</TooltipContent>
-          </Tooltip>
-        )}
-        {isFeatureVisible("hooks-config") && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant={showHooksConfig ? "secondary" : "ghost"}
-                size="icon"
-                onClick={() => togglePanel('showHooksConfig')}
-                data-testid="button-strip-hooks"
-                className={showHooksConfig ? "toggle-elevate toggle-elevated" : ""}
-              >
-                <Zap className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="right">Hooks</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
       <div className="mt-auto flex flex-col items-center gap-1 py-2 border-t">
         {(llmConnected || testModeConnected) ? (
           <div

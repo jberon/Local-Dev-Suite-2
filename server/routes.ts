@@ -36,6 +36,7 @@ import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
 import { registerEventSubscribers } from "./services/event-subscribers";
+import { generationMetricsService } from "./services/generation-metrics.service";
 
 // =============================================================================
 // API Route Registry — grouped by domain
@@ -189,6 +190,16 @@ export async function registerRoutes(
 
   // --- Platform Self-Edit ---
   app.use("/api/self-edit", apiRateLimiter, selfEditRoutes);
+
+  // --- Generation Metrics ---
+  app.get("/api/generation-metrics", apiRateLimiter, async (_req, res) => {
+    const metrics = await generationMetricsService.getRecent(100);
+    res.json(metrics);
+  });
+  app.get("/api/generation-metrics/:projectId", apiRateLimiter, async (req, res) => {
+    const metrics = await generationMetricsService.getByProject(req.params.projectId, 50);
+    res.json(metrics);
+  });
 
   // --- Published Apps (served as standalone HTML) ---
   app.get("/api/published/:id", async (req, res) => {

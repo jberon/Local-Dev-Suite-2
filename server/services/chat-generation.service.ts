@@ -44,6 +44,7 @@ import { bestOfNGenerationService } from "./best-of-n-generation.service";
 import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
+import { generationMetricsService } from "./generation-metrics.service";
 
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
@@ -458,6 +459,17 @@ async function handleSuccessfulGeneration(
 
   modelRouterService.recordOutcome(projectId, builderConfig.model || "unknown", true, Date.now() - generationStartTime);
 
+  generationMetricsService.record({
+    projectId,
+    promptLength: content.length,
+    model: builderConfig.model || undefined,
+    strategy: routingDecision?.strategy,
+    durationMs: Date.now() - startTime,
+    codeLines: cleanedCode.split("\n").length,
+    fileCount: parsedFiles.length || 1,
+    success: true,
+  });
+
   try {
     const detectedFeatures = projectStateService.detectFeaturesFromCode(cleanedCode);
     projectStateService.recordGeneration(projectId, content, cleanedCode, detectedFeatures, true);
@@ -570,6 +582,15 @@ async function handleFailedGeneration(
       retryCount,
     },
   });
+
+  generationMetricsService.record({
+    projectId,
+    promptLength: content.length,
+    durationMs: Date.now() - startTime,
+    codeLines: fullContent.split("\n").length,
+    success: false,
+    errorMessage: errors.join(", "),
+  });
 }
 
 async function handleEmptyResponse(
@@ -595,6 +616,14 @@ async function handleEmptyResponse(
       errorMessage: "Empty or incomplete response",
       retryCount: 0,
     },
+  });
+
+  generationMetricsService.record({
+    projectId,
+    promptLength: content.length,
+    durationMs: endTime - startTime,
+    success: false,
+    errorMessage: "Empty or incomplete response",
   });
 }
 

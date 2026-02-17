@@ -45,7 +45,13 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
   5. **Error Recovery** (`error-recovery-panel.tsx`): Auto-tracks generation errors from `lastError`, pattern-matching fix suggestions without LLM, one-click fix-via-chat integration, dismiss/clear controls. Deduplicates errors with same message within 30-second window.
   6. **Guided Prompt Enhancer** (`guided-prompt-enhancer.tsx`): Floating overlay analyzing prompts for 5 categories (layout, styling, data, interactivity, responsiveness), 6 template starters, prompt improvement suggestions. Enhanced prompt flows directly to chat input via `externalPrompt` prop chain.
 - **Accessibility:** All Sheet panels and Dialog components include `SheetDescription`/`DialogDescription` (visually hidden via `sr-only`) for screen reader support. Custom overlays (e.g., Guided Prompt Enhancer) use `role="dialog"` with `aria-label` and `aria-describedby`.
-- **Onboarding:** Onboarding wizard (`setup-wizard.tsx`) exists but is disabled by default (not rendered). Users go directly to the home page.
+- **Onboarding:** Onboarding wizard (`setup-wizard.tsx`) exists but is disabled by default (not rendered). Users go directly to the home page. A lightweight first-run banner (`first-run-banner.tsx`) shows 3-step guidance (Connect → Describe → Build) when no projects exist, dismissible via `StorageService`.
+
+### Architecture Improvements (Feb 2026)
+- **home.tsx refactor:** All state management extracted into `useProjectWorkspace` hook (512 lines). `home.tsx` is now a pure layout component (353 lines, 54% reduction).
+- **StorageService** (`client/src/lib/storage-service.ts`): Typed localStorage abstraction with `get/set/remove/has/clear` methods, availability checking, and key registry via `StorageSchema` type.
+- **ActivityBar simplification:** Data-driven sections (Core/Tools/More) with section labels, experience-level gating. Replaces 18 individually-listed buttons with declarative item arrays.
+- **Generation Metrics:** `generation_metrics` DB table tracking prompt length, model, strategy, duration, code lines, file count, success/failure, and error messages. Recorded on both success and failure paths in `chat-generation.service.ts`. API: `GET /api/generation-metrics`, `GET /api/generation-metrics/:projectId`.
 
 ### Smart Routing Pipeline (Feb 2026)
 The generation pipeline in `chat-generation.service.ts` uses `SmartModelRoutingService` to actively drive strategy selection per request:

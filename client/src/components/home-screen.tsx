@@ -22,6 +22,7 @@ import { MobileHomeScreen } from "@/components/home/mobile-home-screen";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { PromptComposer } from "@/components/home/prompt-composer";
 import { RecentProjectsGrid } from "@/components/home/recent-projects-grid";
+import { FirstRunBanner } from "@/components/home/first-run-banner";
 import type { Project } from "@shared/schema";
 
 type ProjectListItem = Pick<Project, "id" | "name" | "updatedAt"> & { messageCount?: number } & Record<string, any>;
@@ -225,6 +226,10 @@ export function HomeScreen({
                   </p>
                 )}
               </div>
+
+              {projects.length === 0 && (
+                <FirstRunBanner onOpenSettings={onOpenSettings} />
+              )}
 
               <PromptComposer
                 prompt={prompt}

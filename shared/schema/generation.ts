@@ -366,6 +366,27 @@ export type ContextBudget = z.infer<typeof contextBudgetSchema>;
 export type ProjectBudget = z.infer<typeof projectBudgetSchema>;
 export type BudgetStatus = z.infer<typeof budgetStatusSchema>;
 
+export const generationMetrics = pgTable("generation_metrics", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  promptLength: bigint("prompt_length", { mode: "number" }).notNull(),
+  model: varchar("model", { length: 200 }),
+  strategy: varchar("strategy", { length: 50 }),
+  durationMs: bigint("duration_ms", { mode: "number" }).notNull(),
+  codeLines: bigint("code_lines", { mode: "number" }).notNull().default(0),
+  fileCount: bigint("file_count", { mode: "number" }).notNull().default(0),
+  success: bigint("success", { mode: "number" }).notNull().default(1),
+  errorMessage: text("error_message"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("idx_generation_metrics_project_id").on(table.projectId),
+  index("idx_generation_metrics_created_at").on(table.createdAt),
+]);
+
+export const insertGenerationMetricSchema = createInsertSchema(generationMetrics).omit({ id: true });
+export type InsertGenerationMetric = z.infer<typeof insertGenerationMetricSchema>;
+export type GenerationMetric = typeof generationMetrics.$inferSelect;
+
 export type ProjectFileDb = typeof projectFiles.$inferSelect;
 export type GenerationChunkDb = typeof generationChunks.$inferSelect;
 export type GenerationPipelineDb = typeof generationPipelines.$inferSelect;

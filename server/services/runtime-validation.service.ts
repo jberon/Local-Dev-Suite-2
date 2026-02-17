@@ -151,7 +151,7 @@ class RuntimeValidationService extends BaseService {
           "m"
         );
         const insideHandler = new RegExp(
-          `(?:const|function|let|var)\\s+\\w+\\s*=?\\s*(?:\\([^)]*\\)\\s*=>|function\\s*\\()` +
+          `(?:const|function|let|var)\\s+\\w+\\s*=?\\s*(?:useCallback\\s*\\(\\s*)?(?:\\([^)]*\\)\\s*=>|function\\s*\\()` +
           `[\\s\\S]*?${setter}\\s*\\(`,
           "g"
         );
@@ -159,8 +159,16 @@ class RuntimeValidationService extends BaseService {
           `useEffect\\s*\\([\\s\\S]*?${setter}\\s*\\(`,
           "g"
         );
+        const insideCallback = new RegExp(
+          `useCallback\\s*\\([\\s\\S]*?${setter}\\s*\\(`,
+          "g"
+        );
+        const insideMemo = new RegExp(
+          `useMemo\\s*\\([\\s\\S]*?${setter}\\s*\\(`,
+          "g"
+        );
 
-        if (directSetState.test(fnBody) && !insideHandler.test(fnBody) && !insideEffect.test(fnBody)) {
+        if (directSetState.test(fnBody) && !insideHandler.test(fnBody) && !insideEffect.test(fnBody) && !insideCallback.test(fnBody) && !insideMemo.test(fnBody)) {
           issues.push({
             type: "error",
             category: "state-bug",

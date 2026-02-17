@@ -140,10 +140,12 @@ class CodeQualityPipelineService extends BaseService implements PressureReliefCa
       this.issueCounter.set(issue.type, count + 1);
     }
 
+    const unfixedIssues = allIssues.filter(i => !i.fixed);
     this.log("Code quality analysis completed", {
       totalFound,
       totalFixed,
       score: overallScore,
+      ...(unfixedIssues.length > 0 ? { unfixed: unfixedIssues.map(i => `[${i.severity}] ${i.type}: ${i.message}`) } : {}),
     });
 
     return report;
@@ -201,12 +203,13 @@ class CodeQualityPipelineService extends BaseService implements PressureReliefCa
   ): number {
     let score = 100;
     for (const issue of issues) {
+      if (issue.fixed) continue;
       if (issue.severity === "error") {
-        score -= issue.fixed ? 1 : 5;
+        score -= 5;
       } else if (issue.severity === "warning") {
-        score -= issue.fixed ? 0.5 : 2;
+        score -= 2;
       } else {
-        score -= issue.fixed ? 0 : 0.5;
+        score -= 0.5;
       }
     }
     return Math.max(0, Math.min(100, Math.round(score)));

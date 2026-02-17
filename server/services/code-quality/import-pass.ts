@@ -101,37 +101,62 @@ function detectUsedButNotImported(code: string): {
   issues: Issue[];
 } {
   const issues: Issue[] = [];
+  let result = code;
 
-  const knownModules: Array<{ name: string; from: string }> = [
+  const knownDefaultImports: Array<{ name: string; from: string }> = [
     { name: "React", from: "react" },
     { name: "ReactDOM", from: "react-dom" },
+  ];
+
+  const knownNamedImports: Array<{ name: string; from: string }> = [
     { name: "createRoot", from: "react-dom/client" },
   ];
 
-  for (const mod of knownModules) {
+  for (const mod of knownDefaultImports) {
     const usagePattern = new RegExp(`\\b${mod.name}\\b`);
     const importPattern = new RegExp(
       `import\\s+.*\\b${mod.name}\\b.*from\\s+['"]`
     );
 
-    if (usagePattern.test(code) && !importPattern.test(code)) {
+    if (usagePattern.test(result) && !importPattern.test(result)) {
+      const importLine = `import ${mod.name} from '${mod.from}';\n`;
+      result = importLine + result;
+      issues.push({
+        type: "used-not-imported",
+        severity: "warning",
+        message: `'${mod.name}' is used but not imported from '${mod.from}'`,
+        fixed: true,
+        fixDescription: `Added import for '${mod.name}' from '${mod.from}'`,
+      });
+    }
+  }
+
+  for (const mod of knownNamedImports) {
+    const usagePattern = new RegExp(`\\b${mod.name}\\b`);
+    const importPattern = new RegExp(
+      `import\\s+.*\\b${mod.name}\\b.*from\\s+['"]`
+    );
+
+    if (usagePattern.test(result) && !importPattern.test(result)) {
       const alreadyDestructured = new RegExp(
         `import\\s*\\{[^}]*\\b${mod.name}\\b[^}]*\\}\\s*from`
-      ).test(code);
+      ).test(result);
 
       if (!alreadyDestructured) {
+        const importLine = `import { ${mod.name} } from '${mod.from}';\n`;
+        result = importLine + result;
         issues.push({
           type: "used-not-imported",
           severity: "warning",
           message: `'${mod.name}' is used but not imported from '${mod.from}'`,
-          fixed: false,
-          fixDescription: `Add import for '${mod.name}' from '${mod.from}'`,
+          fixed: true,
+          fixDescription: `Added import for '${mod.name}' from '${mod.from}'`,
         });
       }
     }
   }
 
-  return { code, issues };
+  return { code: result, issues };
 }
 
 function addTailwindCdnIfNeeded(code: string): {
@@ -167,8 +192,9 @@ function addTailwindCdnIfNeeded(code: string): {
           type: "missing-tailwind",
           severity: "info",
           message:
-            "Tailwind CSS classes detected but no Tailwind CSS import found. Add Tailwind CSS to your project.",
-          fixed: false,
+            "Tailwind CSS classes detected. Tailwind CSS is provided by the preview sandbox.",
+          fixed: true,
+          fixDescription: "Tailwind CSS is available in the preview environment",
         });
       }
     }

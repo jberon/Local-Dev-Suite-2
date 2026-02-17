@@ -2,6 +2,7 @@ import { memo, useState, useCallback } from "react";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -118,6 +119,7 @@ export function SidePanels({
               <FolderTree className="h-4 w-4 text-muted-foreground" />
               Files
             </SheetTitle>
+            <SheetDescription className="sr-only">Browse and select generated project files</SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto h-[calc(100vh-57px)]">
             {settings.useDualModels && (
@@ -163,6 +165,7 @@ export function SidePanels({
               <Database className="h-5 w-5" />
               Database Explorer
             </SheetTitle>
+            <SheetDescription className="sr-only">Explore and manage your project database</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)]">
             <DatabasePanel />
@@ -171,7 +174,8 @@ export function SidePanels({
       </Sheet>
       
       <Sheet open={showAIInsights} onOpenChange={(v) => setPanel('showAIInsights', v)}>
-        <SheetContent side="right" className="w-[450px] sm:max-w-[450px] p-0">
+        <SheetContent side="right" className="w-[450px] sm:max-w-[450px] p-0" aria-describedby="ai-insights-desc">
+          <span id="ai-insights-desc" className="sr-only">AI-powered insights and suggestions for your project</span>
           <div className="h-full">
             <AIInsightsPanel 
               projectId={activeProjectId || undefined} 
@@ -189,6 +193,7 @@ export function SidePanels({
               <TestTube className="h-5 w-5" />
               Self-Testing
             </SheetTitle>
+            <SheetDescription className="sr-only">Run automated tests on your generated code</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <SelfTestingPanel
@@ -206,6 +211,7 @@ export function SidePanels({
               <Router className="h-5 w-5" />
               Smart Model Routing
             </SheetTitle>
+            <SheetDescription className="sr-only">Configure how prompts are routed to different AI models</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <SmartModelSettings />
@@ -220,6 +226,7 @@ export function SidePanels({
               <Layers className="h-5 w-5" />
               Parallel Execution
             </SheetTitle>
+            <SheetDescription className="sr-only">Manage parallel task execution settings</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <ParallelExecutionPanel />
@@ -234,6 +241,7 @@ export function SidePanels({
               <Brain className="h-5 w-5" />
               Intelligence Dashboard
             </SheetTitle>
+            <SheetDescription className="sr-only">View AI model performance metrics and analytics</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <IntelligenceDashboardPanel />
@@ -264,6 +272,7 @@ export function SidePanels({
               <Library className="h-5 w-5" />
               Component Library
             </SheetTitle>
+            <SheetDescription className="sr-only">Browse reusable components extracted from your projects</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <ComponentLibraryPanel
@@ -286,6 +295,7 @@ export function SidePanels({
               <GitCompare className="h-5 w-5" />
               Version History
             </SheetTitle>
+            <SheetDescription className="sr-only">View and restore previous versions of your project</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             {activeProjectId && (
@@ -309,6 +319,7 @@ export function SidePanels({
               <AlertCircle className="h-5 w-5" />
               Error Recovery
             </SheetTitle>
+            <SheetDescription className="sr-only">Review and fix generation errors with suggested solutions</SheetDescription>
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <ErrorRecoveryPanel

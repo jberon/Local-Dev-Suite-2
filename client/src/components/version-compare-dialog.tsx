@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -220,6 +220,7 @@ export function VersionCompareDialog({
             <GitCompare className="w-5 h-5" />
             Compare Versions
           </DialogTitle>
+          <DialogDescription className="sr-only">Side-by-side comparison of two project versions showing code differences</DialogDescription>
         </DialogHeader>
 
         <div className="flex items-center gap-3 flex-wrap">

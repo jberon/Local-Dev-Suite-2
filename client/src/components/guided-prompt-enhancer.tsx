@@ -205,6 +205,9 @@ export function GuidedPromptEnhancer({
 
   return (
     <div
+      role="dialog"
+      aria-label="Prompt Enhancement"
+      aria-describedby="prompt-enhancer-desc"
       className="fixed bottom-0 left-0 right-0 max-w-3xl mx-auto z-50 animate-in slide-in-from-bottom-2"
       data-testid="guided-prompt-enhancer"
     >
@@ -214,6 +217,7 @@ export function GuidedPromptEnhancer({
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-yellow-500" />
               <h3 className="font-semibold text-sm">Prompt Enhancement</h3>
+              <p id="prompt-enhancer-desc" className="sr-only">Analyze and enhance your prompt with suggestions for layout, styling, data, interactivity, and responsiveness</p>
             </div>
             <Button
               size="icon"

@@ -4,78 +4,48 @@ import { GenerationWizard } from "@/components/generation-wizard";
 import { PlanReviewPanel } from "@/components/plan-review-panel";
 import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
 import { LivePreviewIndicator } from "@/components/live-preview-indicator";
-import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
+import { PlanModeInfo, DiscussModeInfo } from "@/components/plan-build-mode-toggle";
 import { Terminal, Loader2, Users } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
-import type { Project, LLMSettings, DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion, DataModel, GeneratedFile } from "@shared/schema";
+import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedPreviewPanel = memo(PreviewPanel);
 
-interface DesktopContentPanelProps {
-  centerTab: "preview" | "console" | "team";
-  setCenterTab: (tab: "preview" | "console" | "team") => void;
-  displayCode: string;
-  isGenerating: boolean;
-  isPlanning: boolean;
-  isBuilding: boolean;
-  isApproving: boolean;
-  generationPhase: string | null;
-  activeProject: Project | undefined;
-  activeProjectId: string | null;
-  agentMode: AgentMode;
-  isFeatureVisible: (feature: string) => boolean;
-  activeDiscussion: DreamTeamDiscussion | null;
-  llmConnected: boolean | null;
-  checkConnection: () => void;
-  settings: LLMSettings;
-  dreamTeamSettings: DreamTeamSettingsType;
-  discussionHistory: DreamTeamDiscussion[];
-  isDiscussionGenerating: boolean;
-  handleIntelligentGenerate: (content: string, dataModel?: DataModel) => Promise<void>;
-  handleApprovePlan: () => void;
-  handleRejectPlan: () => void;
-  handleStartBuild: () => void;
-  handleDownload: () => void;
-  handleSendMessage: (content: string, dataModel?: DataModel) => Promise<void>;
-  handleDreamTeamResponse: (response: string) => void;
-  setStreamingCode: (code: string) => void;
-  streamingCode: string;
-  livePreviewEnabled?: boolean;
-  onToggleLivePreview?: (enabled: boolean) => void;
-}
+export function DesktopContentPanel() {
+  const w = useWorkspace();
+  const {
+    centerTab,
+    setCenterTab,
+    displayCode,
+    isGenerating,
+    isPlanning,
+    isBuilding,
+    isApproving,
+    generationPhase,
+    activeProject,
+    activeProjectId,
+    agentMode,
+    isFeatureVisible,
+    activeDiscussion,
+    llmConnected,
+    checkConnection,
+    settings,
+    dreamTeamSettings,
+    discussionHistory,
+    isDiscussionGenerating,
+    handleIntelligentGenerate,
+    handleApprovePlan,
+    handleRejectPlan,
+    handleStartBuild,
+    handleDownload,
+    handleSendMessage,
+    handleDreamTeamResponse,
+    setStreamingCode,
+    streamingCode,
+    livePreviewEnabled,
+    setLivePreviewEnabled: onToggleLivePreview,
+  } = w;
 
-export function DesktopContentPanel({
-  centerTab,
-  setCenterTab,
-  displayCode,
-  isGenerating,
-  isPlanning,
-  isBuilding,
-  isApproving,
-  generationPhase,
-  activeProject,
-  activeProjectId,
-  agentMode,
-  isFeatureVisible,
-  activeDiscussion,
-  llmConnected,
-  checkConnection,
-  settings,
-  dreamTeamSettings,
-  discussionHistory,
-  isDiscussionGenerating,
-  handleIntelligentGenerate,
-  handleApprovePlan,
-  handleRejectPlan,
-  handleStartBuild,
-  handleDownload,
-  handleSendMessage,
-  handleDreamTeamResponse,
-  setStreamingCode,
-  streamingCode,
-  livePreviewEnabled = true,
-  onToggleLivePreview,
-}: DesktopContentPanelProps) {
   const isEmpty = !displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0);
   const showPlanReview = activeProject?.plan && !displayCode && !isBuilding;
   const showLoading = !displayCode && isGenerating;

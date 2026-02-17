@@ -15,28 +15,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import type { Project } from "@shared/schema";
 import { BuildWithAgentButton } from "@/components/agents/build-with-agent-button";
 import { useExperienceLevel, type ExperienceLevel } from "@/contexts/experience-level-context";
 import { useToast } from "@/hooks/use-toast";
-
-type ProjectListItem = Pick<Project, "id" | "name"> & Record<string, any>;
-
-interface HomeHeaderProps {
-  activeProject: Project | undefined;
-  activeProjectId: string | null;
-  projects: ProjectListItem[];
-  testModeActive: boolean;
-  testModeConnected: boolean;
-  llmConnected: boolean | null;
-  isGenerating: boolean;
-  isPlanning: boolean;
-  isBuilding: boolean;
-  onCreateProject: () => void;
-  onSelectProject: (id: string) => void;
-  onOpenShortcuts?: () => void;
-  isMobile?: boolean;
-}
+import { useWorkspace } from "@/contexts/workspace-context";
 
 const LEVEL_LABELS: Record<ExperienceLevel, string> = {
   beginner: "Beginner",
@@ -44,21 +26,13 @@ const LEVEL_LABELS: Record<ExperienceLevel, string> = {
   advanced: "Advanced",
 };
 
-export function HomeHeader({
-  activeProject,
-  activeProjectId,
-  projects,
-  testModeActive,
-  testModeConnected,
-  llmConnected,
-  isGenerating,
-  isPlanning,
-  isBuilding,
-  onCreateProject,
-  onSelectProject,
-  onOpenShortcuts,
-  isMobile,
-}: HomeHeaderProps) {
+export function HomeHeader() {
+  const w = useWorkspace();
+  const { activeProject, activeProjectId, projects, testModeActive, testModeConnected, llmConnected, isGenerating, isPlanning, isBuilding, isMobile } = w;
+  const onCreateProject = () => w.createProject();
+  const onSelectProject = (id: string) => w.setActiveProjectId(id);
+  const onOpenShortcuts = () => w.shortcutsDialog.setOpen(true);
+
   const { level, setLevel } = useExperienceLevel();
   const { toast } = useToast();
   const [showFork, setShowFork] = useState(false);
@@ -226,23 +200,21 @@ export function HomeHeader({
             Settings
           </TooltipContent>
         </Tooltip>
-        {onOpenShortcuts && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onOpenShortcuts}
-                data-testid="button-keyboard-shortcuts"
-              >
-                <HelpCircle className="h-3.5 w-3.5" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent data-testid="tooltip-keyboard-shortcuts">
-              Keyboard shortcuts
-            </TooltipContent>
-          </Tooltip>
-        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onOpenShortcuts}
+              data-testid="button-keyboard-shortcuts"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent data-testid="tooltip-keyboard-shortcuts">
+            Keyboard shortcuts
+          </TooltipContent>
+        </Tooltip>
         {activeProject && hasFiles && (
           <Tooltip>
             <TooltipTrigger asChild>

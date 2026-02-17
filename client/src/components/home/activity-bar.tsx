@@ -2,35 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles } from "lucide-react";
-
-interface ActivityBarProps {
-  isFeatureVisible: (feature: string) => boolean;
-  showFileExplorer: boolean;
-  showDatabasePanel: boolean;
-  showBuildProgress: boolean;
-  showSelfTesting: boolean;
-  showFeatureManifest: boolean;
-  showProjectDashboard: boolean;
-  showAIInsights: boolean;
-  showIntelligenceDashboard: boolean;
-  showParallelExecution: boolean;
-  showSmartModel: boolean;
-  showImageImport: boolean;
-  showHooksConfig: boolean;
-  showComponentLibrary: boolean;
-  showVersionHistory: boolean;
-  showErrorRecovery: boolean;
-  errorCount?: number;
-  togglePanel: (panel: string) => void;
-  setPanel: (panel: string, value: boolean) => void;
-  setActiveProjectId: (id: string | null) => void;
-  llmConnected: boolean;
-  testModeConnected: boolean;
-  health: { isHealthy: boolean; consecutiveFailures: number } | null;
-  checkConnection: () => void;
-  isGenerating: boolean;
-  isPlanning: boolean;
-}
+import { useWorkspace } from "@/contexts/workspace-context";
 
 interface BarItem {
   key: string;
@@ -70,23 +42,35 @@ const ADVANCED_ITEMS: BarItem[] = [
   { key: "hooks", icon: Zap, label: "Hooks", panelKey: "showHooksConfig", stateKey: "showHooksConfig", feature: "hooks-config" },
 ];
 
-export function ActivityBar({
-  isFeatureVisible,
-  errorCount = 0,
-  togglePanel,
-  setPanel,
-  setActiveProjectId,
-  llmConnected,
-  testModeConnected,
-  health,
-  checkConnection,
-  isGenerating,
-  isPlanning,
-  ...panelStates
-}: ActivityBarProps) {
+export function ActivityBar() {
+  const w = useWorkspace();
+  const { isFeatureVisible, setActiveProjectId, health, checkConnection, isGenerating, isPlanning } = w;
+  const { togglePanel, setPanel } = w.panels;
+  const llmConnected = !!w.llmConnected;
+  const testModeConnected = w.testModeConnected;
+  const errorCount = w.appErrors.length;
+
+  const panelStates: Record<string, boolean> = {
+    showFileExplorer: w.panels.showFileExplorer,
+    showDatabasePanel: w.panels.showDatabasePanel,
+    showBuildProgress: w.panels.showBuildProgress,
+    showSelfTesting: w.panels.showSelfTesting,
+    showFeatureManifest: w.panels.showFeatureManifest,
+    showProjectDashboard: w.panels.showProjectDashboard,
+    showAIInsights: w.panels.showAIInsights,
+    showIntelligenceDashboard: w.panels.showIntelligenceDashboard,
+    showParallelExecution: w.panels.showParallelExecution,
+    showSmartModel: w.panels.showSmartModel,
+    showImageImport: w.panels.showImageImport,
+    showHooksConfig: w.panels.showHooksConfig,
+    showComponentLibrary: w.panels.showComponentLibrary,
+    showVersionHistory: w.panels.showVersionHistory,
+    showErrorRecovery: w.panels.showErrorRecovery,
+  };
+
   const getActive = (stateKey: string): boolean => {
     if (!stateKey) return false;
-    return (panelStates as Record<string, boolean>)[stateKey] ?? false;
+    return panelStates[stateKey] ?? false;
   };
 
   const handleClick = (item: BarItem) => {

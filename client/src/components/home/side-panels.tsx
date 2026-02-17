@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from "react";
+import { memo } from "react";
 import {
   Sheet,
   SheetContent,
@@ -19,97 +19,53 @@ import { ImageImportDialog } from "@/components/image-import-dialog";
 import { HooksConfigDialog } from "@/components/hooks-config-dialog";
 import { ComponentLibraryPanel } from "@/components/component-library-panel";
 import { VersionHistoryPanel } from "@/components/version-history-panel";
-import { ErrorRecoveryPanel, type ErrorEntry } from "@/components/error-recovery-panel";
+import { ErrorRecoveryPanel } from "@/components/error-recovery-panel";
 import { ShareProjectDialog } from "@/components/share-project-dialog";
-import type { GeneratedFile, LLMSettings } from "@shared/schema";
+import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedFileExplorer = memo(FileExplorer);
 const MemoizedProjectTeamPanel = memo(ProjectTeamPanel);
 
-interface SidePanelsProps {
-  showFileExplorer: boolean;
-  showDatabasePanel: boolean;
-  showAIInsights: boolean;
-  showSelfTesting: boolean;
-  showSmartModel: boolean;
-  showParallelExecution: boolean;
-  showIntelligenceDashboard: boolean;
-  showImageImport: boolean;
-  showHooksConfig: boolean;
-  showComponentLibrary: boolean;
-  showVersionHistory: boolean;
-  showErrorRecovery: boolean;
-  showShareDialog: boolean;
-  setPanel: (panel: string, value: boolean) => void;
-  activeProjectId: string | null;
-  activeProject: {
-    id?: string;
-    generatedFiles?: GeneratedFile[];
-    generatedCode?: string;
-    name?: string;
-    description?: string;
-    messages?: any[];
-    lastPrompt?: string;
-  } | null | undefined;
-  projects: Array<{
-    id: string;
-    name: string;
-    generatedFiles?: GeneratedFile[];
-    generatedCode?: string;
-  }>;
-  settings: LLMSettings;
-  selectedFile: GeneratedFile | null;
-  setSelectedFile: (file: GeneratedFile | null) => void;
-  isGenerating: boolean;
-  isPlanning: boolean;
-  streamingCode: string;
-  dreamTeamSettings: { enabled: boolean };
-  startDreamTeamDiscussion: (name: string, description: string) => void;
-  toast: (opts: { title: string; description?: string }) => void;
-  errors: ErrorEntry[];
-  onFixError: (error: ErrorEntry, suggestion: string) => void;
-  onDismissError: (errorId: string) => void;
-  onDismissAllErrors: () => void;
-  isFixingError: boolean;
-  onRestoreVersion: (code: string, files: Array<{ path: string; content: string }>) => void;
-  onUseComponentInPrompt: (ref: string) => void;
-}
+export function SidePanels() {
+  const w = useWorkspace();
+  const {
+    activeProjectId,
+    activeProject,
+    settings,
+    selectedFile,
+    setSelectedFile,
+    isGenerating,
+    isPlanning,
+    streamingCode,
+    dreamTeamSettings,
+    startDreamTeamDiscussion,
+    toast,
+    isFixingError,
+    handleFixError,
+    handleDismissError,
+    handleDismissAllErrors,
+    handleRestoreVersion,
+    handleUseComponentInPrompt,
+  } = w;
+  const projects = w.projects as any;
+  const errors = w.appErrors;
+  const { setPanel } = w.panels;
+  const {
+    showFileExplorer,
+    showDatabasePanel,
+    showAIInsights,
+    showSelfTesting,
+    showSmartModel,
+    showParallelExecution,
+    showIntelligenceDashboard,
+    showImageImport,
+    showHooksConfig,
+    showComponentLibrary,
+    showVersionHistory,
+    showErrorRecovery,
+    showShareDialog,
+  } = w.panels;
 
-export function SidePanels({
-  showFileExplorer,
-  showDatabasePanel,
-  showAIInsights,
-  showSelfTesting,
-  showSmartModel,
-  showParallelExecution,
-  showIntelligenceDashboard,
-  showImageImport,
-  showHooksConfig,
-  showComponentLibrary,
-  showVersionHistory,
-  showErrorRecovery,
-  showShareDialog,
-  setPanel,
-  activeProjectId,
-  activeProject,
-  projects,
-  settings,
-  selectedFile,
-  setSelectedFile,
-  isGenerating,
-  isPlanning,
-  streamingCode,
-  dreamTeamSettings,
-  startDreamTeamDiscussion,
-  toast,
-  errors,
-  onFixError,
-  onDismissError,
-  onDismissAllErrors,
-  isFixingError,
-  onRestoreVersion,
-  onUseComponentInPrompt,
-}: SidePanelsProps) {
   return (
     <>
       <Sheet open={showFileExplorer} onOpenChange={(v) => setPanel('showFileExplorer', v)}>
@@ -276,13 +232,13 @@ export function SidePanels({
           </SheetHeader>
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <ComponentLibraryPanel
-              projects={projects.map(p => ({
+              projects={projects.map((p: any) => ({
                 id: p.id,
                 name: p.name,
                 generatedFiles: p.generatedFiles,
                 generatedCode: p.generatedCode,
               }))}
-              onUseInPrompt={onUseComponentInPrompt}
+              onUseInPrompt={handleUseComponentInPrompt}
             />
           </div>
         </SheetContent>
@@ -304,7 +260,7 @@ export function SidePanels({
                 currentCode={activeProject?.generatedCode || streamingCode || ""}
                 currentFiles={(activeProject?.generatedFiles || []).map(f => ({ path: f.path, content: f.content }))}
                 lastPrompt={activeProject?.lastPrompt || ""}
-                onRestore={onRestoreVersion}
+                onRestore={handleRestoreVersion}
                 isGenerating={isGenerating}
               />
             )}
@@ -324,9 +280,9 @@ export function SidePanels({
           <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
             <ErrorRecoveryPanel
               errors={errors}
-              onFixError={onFixError}
-              onDismiss={onDismissError}
-              onDismissAll={onDismissAllErrors}
+              onFixError={handleFixError}
+              onDismiss={handleDismissError}
+              onDismissAll={handleDismissAllErrors}
               isFixing={isFixingError}
               lastPrompt={activeProject?.lastPrompt}
             />

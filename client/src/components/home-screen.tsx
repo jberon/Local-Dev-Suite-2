@@ -197,7 +197,7 @@ export function HomeScreen({
                 <ThemeToggle />
               </div>
 
-              <div className="flex items-center gap-2 mb-6">
+              <div className="flex items-center gap-2 mb-4">
                 {testModeActive && (
                   <Badge 
                     variant="secondary" 
@@ -205,10 +205,10 @@ export function HomeScreen({
                     data-testid="badge-test-mode"
                   >
                     <FlaskConical className="w-3 h-3 mr-1" />
-                    Test Mode
+                    {testModeConnected ? "AI Connected" : "Test Mode"}
                   </Badge>
                 )}
-                {isConnected && (
+                {!testModeActive && isConnected && (
                   <div className="flex items-center gap-1.5" data-testid="indicator-connection-status">
                     <div className="w-2 h-2 rounded-full bg-emerald-500" data-testid="indicator-connected-dot" />
                     <span className="text-xs text-muted-foreground" data-testid="text-connection-status">Connected</span>
@@ -218,9 +218,16 @@ export function HomeScreen({
 
               <div className="text-center mb-8 space-y-2">
                 <h1 className="text-3xl font-semibold tracking-tight text-foreground" data-testid="text-greeting">
-                  {projects.length === 0 ? "Welcome to LocalForge" : "What do you want to make?"}
+                  {projects.length === 0
+                    ? (isConnected ? "What do you want to build?" : "Welcome to LocalForge")
+                    : "What do you want to make?"}
                 </h1>
-                {projects.length === 0 && (
+                {projects.length === 0 && !isConnected && (
+                  <p className="text-sm text-muted-foreground" data-testid="text-welcome-subtitle">
+                    Connect to an AI model, then describe what you want to build
+                  </p>
+                )}
+                {projects.length === 0 && isConnected && (
                   <p className="text-sm text-muted-foreground" data-testid="text-welcome-subtitle">
                     Describe your app idea below and we'll build it for you
                   </p>
@@ -228,7 +235,16 @@ export function HomeScreen({
               </div>
 
               {projects.length === 0 && (
-                <FirstRunBanner onOpenSettings={onOpenSettings} />
+                <FirstRunBanner
+                  onOpenSettings={onOpenSettings}
+                  onTryItNow={() => {
+                    const el = document.querySelector<HTMLTextAreaElement>('[data-testid="textarea-home-prompt"]');
+                    el?.focus();
+                  }}
+                  isConnected={isConnected}
+                  testModeActive={testModeActive}
+                  testModeConnected={testModeConnected}
+                />
               )}
 
               <PromptComposer

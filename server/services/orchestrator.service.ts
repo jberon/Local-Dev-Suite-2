@@ -15,7 +15,6 @@ import { unifiedAutoFixService, type AutoFixSession } from "./unified-autofix.se
 import { type RefactoringResult } from "./refactoring-agent.service";
 import { localModelOptimizerService } from "./local-model-optimizer.service";
 import { fewShotCacheService } from "./few-shot-cache.service";
-import { v2OrchestratorService, type V2GenerationContext, type V2GenerationResult } from "./v2-orchestrator.service";
 import { getModelInstructions } from "./orchestrator/model-instructions";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import type { PlannerMode, LLMSettings, OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent } from "./orchestrator/types";
@@ -261,48 +260,12 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     }
   }
 
-  /**
-   * Apply V2 optimizations for enhanced local LLM performance
-   * This method integrates all v2.0.0 optimization services
-   */
   private async applyV2Optimizations(
-    prompt: string,
-    taskType: "planning" | "coding" | "review" | "general",
-    messages?: Array<{ role: string; content: string }>
-  ): Promise<V2GenerationResult | null> {
-    try {
-      if (!(v2OrchestratorService as any).initialized) {
-        await v2OrchestratorService.initialize();
-      }
-
-      const v2Context: V2GenerationContext = {
-        prompt,
-        taskType: taskType as V2GenerationContext["taskType"],
-        projectId: this.projectId,
-        modelName: this.settings.model,
-        messages: messages?.map(m => ({
-          role: m.role as "user" | "assistant" | "system",
-          content: m.content
-        }))
-      };
-
-      const result = await v2OrchestratorService.prepareGeneration(v2Context);
-      
-      logger.info("V2 optimizations applied", {
-        cacheHit: result.cacheHit,
-        compressionApplied: result.compressionApplied,
-        estimatedSpeedup: result.estimatedSpeedup,
-        patterns: result.patterns?.length || 0,
-        recommendedMaxTokens: result.metrics?.recommendedMaxTokens,
-        gpuLayers: result.metrics?.gpuLayers,
-        batchSize: result.metrics?.batchSize
-      });
-
-      return result;
-    } catch (error) {
-      logger.warn("V2 optimization failed, continuing without", {}, error as Error);
-      return null;
-    }
+    _prompt: string,
+    _taskType: "planning" | "coding" | "review" | "general",
+    _messages?: Array<{ role: string; content: string }>
+  ): Promise<null> {
+    return null;
   }
 
   private emitTasksUpdated() {

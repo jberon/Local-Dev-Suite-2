@@ -1,3 +1,24 @@
+/**
+ * Chat Generation Pipeline
+ *
+ * handleChat() (new generation):
+ *   1. Web Search        — classify prompt, optionally search web for context
+ *   2. Smart Routing     — decide complexity, strategy, temperature, max tokens
+ *   3. Decomposition     — split complex prompts into sequential build steps
+ *   4. Prompt Assembly   — RAG snippets + anti-patterns + error patterns + docs + app-type + prompt enhancement + review guardrails
+ *   5. Refinement Setup  — if existing code, classify change type and build targeted prompt
+ *   6. LLM Generation    — best-of-N, multi-pass, or standard streaming
+ *   7. Code Processing   — extract code → clean → quality pipeline → syntax validation → LLM fix → runtime validation
+ *   8. Result Handling    — save to DB, record metrics, fire hooks, smart suggestions
+ *
+ * handleRefine() (modify existing code):
+ *   1. Health Check      — validate existing code, auto-heal if broken
+ *   2. Context Building  — two-pass context reduction + dependency graph for targeted edits
+ *   3. Prompt Enhancement— same intelligence layer as handleChat
+ *   4. LLM Generation    — standard streaming with refinement system prompt
+ *   5. Code Processing   — extract + validate + auto-fix + multi-file merge
+ *   6. Result Handling    — save, record state, fire hooks
+ */
 import { storage } from "../storage";
 import { LLM_DEFAULTS, getActiveLLMClient } from "../llm-client";
 import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../routes/llm";
@@ -8,9 +29,7 @@ import { antiPatternLibraryService } from "./anti-pattern-library.service";
 import { runtimeValidationService } from "./runtime-validation.service";
 import { errorPatternLearningService } from "./error-pattern-learning.service";
 import { smartFallbackService } from "./smart-fallback.service";
-import { structuredCodeGenerationService } from "./structured-code-generation.service";
 import { multiPassGenerationService } from "./multi-pass-generation.service";
-import { diffGenerationService } from "./diff-generation.service";
 import {
   getModelForPhase,
   validateCodeSyntax,

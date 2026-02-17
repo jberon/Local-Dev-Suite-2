@@ -3,6 +3,7 @@ import { PreviewPanel } from "@/components/preview-panel";
 import { GenerationWizard } from "@/components/generation-wizard";
 import { PlanReviewPanel } from "@/components/plan-review-panel";
 import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
+import { LivePreviewIndicator } from "@/components/live-preview-indicator";
 import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
 import { Terminal, Loader2, Users } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
@@ -39,6 +40,7 @@ interface DesktopContentPanelProps {
   handleDreamTeamResponse: (response: string) => void;
   setStreamingCode: (code: string) => void;
   streamingCode: string;
+  livePreviewEnabled?: boolean;
 }
 
 export function DesktopContentPanel({
@@ -70,6 +72,7 @@ export function DesktopContentPanel({
   handleDreamTeamResponse,
   setStreamingCode,
   streamingCode,
+  livePreviewEnabled = true,
 }: DesktopContentPanelProps) {
   const isEmpty = !displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0);
   const showPlanReview = activeProject?.plan && !displayCode && !isBuilding;
@@ -165,6 +168,14 @@ export function DesktopContentPanel({
             )}
           </div>
         ) : centerTab === "preview" ? (
+          <div className="relative w-full h-full">
+            {isGenerating && livePreviewEnabled && streamingCode && (
+              <LivePreviewIndicator
+                isGenerating={isGenerating}
+                streamingCode={streamingCode}
+                generationPhase={generationPhase || undefined}
+              />
+            )}
           <MemoizedPreviewPanel
             code={displayCode}
             isGenerating={isGenerating}
@@ -189,6 +200,7 @@ export function DesktopContentPanel({
               queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
             }}
           />
+          </div>
         ) : centerTab === "team" ? (
           <DreamTeamFullPanel
             settings={dreamTeamSettings}

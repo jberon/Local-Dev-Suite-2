@@ -33,6 +33,10 @@ import { DesktopChatPanel } from "@/components/home/desktop-chat-panel";
 import { DesktopContentPanel } from "@/components/home/desktop-content-panel";
 import { HomeNoProject } from "@/components/home/home-no-project";
 import { SetupWizard } from "@/components/setup-wizard";
+import { GuidedPromptEnhancer } from "@/components/guided-prompt-enhancer";
+import { LivePreviewIndicator } from "@/components/live-preview-indicator";
+import type { ErrorEntry } from "@/components/error-recovery-panel";
+import { queryClient } from "@/lib/queryClient";
 
 
 export default function Home() {
@@ -87,9 +91,15 @@ function HomeInner() {
     showImageImport, showHomeSettings, showHooksConfig,
     showFeatureManifest, showBuildProgress, showProjectDashboard,
     showParallelExecution, showIntelligenceDashboard,
+    showComponentLibrary, showVersionHistory, showErrorRecovery,
+    showPromptEnhancer, showShareDialog,
     togglePanel, setPanel,
   } = useHomePanels();
   const [centerTab, setCenterTab] = useState<"preview" | "console" | "team">("preview");
+  const [appErrors, setAppErrors] = useState<ErrorEntry[]>([]);
+  const [isFixingError, setIsFixingError] = useState(false);
+  const [promptEnhancerInput, setPromptEnhancerInput] = useState("");
+  const [livePreviewEnabled, setLivePreviewEnabled] = useState(true);
   const [selectedFile, setSelectedFile] = useState<GeneratedFile | null>(null);
   const [settings, setSettings] = useState<LLMSettings>({
     endpoint: "http://localhost:1234/v1",
@@ -349,6 +359,61 @@ function HomeInner() {
     generationPhase,
   });
 
+  useEffect(() => {
+    if (lastError && lastError.message) {
+      const newError: ErrorEntry = {
+        id: `err-${Date.now()}`,
+        type: "generation",
+        message: lastError.message,
+        timestamp: Date.now(),
+      };
+      setAppErrors(prev => [...prev, newError]);
+    }
+  }, [lastError]);
+
+  const handleFixError = useCallback(async (error: ErrorEntry, suggestion: string) => {
+    setIsFixingError(true);
+    try {
+      const fixPrompt = `Fix this error: ${error.message}. ${suggestion}`;
+      await handleSendMessage(fixPrompt);
+      setAppErrors(prev => prev.filter(e => e.id !== error.id));
+    } finally {
+      setIsFixingError(false);
+    }
+  }, [handleSendMessage]);
+
+  const handleDismissError = useCallback((errorId: string) => {
+    setAppErrors(prev => prev.filter(e => e.id !== errorId));
+  }, []);
+
+  const handleDismissAllErrors = useCallback(() => {
+    setAppErrors([]);
+  }, []);
+
+  const handleRestoreVersion = useCallback(async (code: string, files: Array<{ path: string; content: string }>) => {
+    if (!activeProjectId) return;
+    try {
+      const generatedFiles = files.map(f => ({ path: f.path, content: f.content, language: f.path.split('.').pop() || 'tsx' }));
+      const response = await fetch(`/api/projects/${activeProjectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ generatedCode: code, generatedFiles }),
+      });
+      if (response.ok) {
+        setStreamingCode(code);
+        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/projects", activeProjectId] });
+        toast({ title: "Version restored", description: "The selected version has been restored." });
+      }
+    } catch {
+      toast({ title: "Restore failed", description: "Could not restore the selected version." });
+    }
+  }, [activeProjectId, setStreamingCode, toast]);
+
+  const handleUseComponentInPrompt = useCallback((ref: string) => {
+    toast({ title: "Component reference copied", description: ref });
+  }, [toast]);
+
   const displayCode = isGenerating ? streamingCode : (activeProject?.generatedCode || "");
 
   if (!activeProjectId) {
@@ -501,6 +566,10 @@ function HomeInner() {
         showSmartModel={showSmartModel}
         showImageImport={showImageImport}
         showHooksConfig={showHooksConfig}
+        showComponentLibrary={showComponentLibrary}
+        showVersionHistory={showVersionHistory}
+        showErrorRecovery={showErrorRecovery}
+        errorCount={appErrors.length}
         togglePanel={togglePanel}
         setPanel={setPanel}
         setActiveProjectId={setActiveProjectId}
@@ -645,9 +714,14 @@ function HomeInner() {
         showIntelligenceDashboard={showIntelligenceDashboard}
         showImageImport={showImageImport}
         showHooksConfig={showHooksConfig}
+        showComponentLibrary={showComponentLibrary}
+        showVersionHistory={showVersionHistory}
+        showErrorRecovery={showErrorRecovery}
+        showShareDialog={showShareDialog}
         setPanel={setPanel}
         activeProjectId={activeProjectId}
         activeProject={activeProject}
+        projects={projects as any}
         settings={settings}
         selectedFile={selectedFile}
         setSelectedFile={setSelectedFile}
@@ -657,6 +731,27 @@ function HomeInner() {
         dreamTeamSettings={dreamTeamSettings}
         startDreamTeamDiscussion={startDreamTeamDiscussion}
         toast={toast}
+        errors={appErrors}
+        onFixError={handleFixError}
+        onDismissError={handleDismissError}
+        onDismissAllErrors={handleDismissAllErrors}
+        isFixingError={isFixingError}
+        onRestoreVersion={handleRestoreVersion}
+        onUseComponentInPrompt={handleUseComponentInPrompt}
+      />
+
+      <GuidedPromptEnhancer
+        currentPrompt={promptEnhancerInput}
+        onEnhancePrompt={(enhanced) => {
+          setPromptEnhancerInput(enhanced);
+          setPanel('showPromptEnhancer', false);
+        }}
+        onSelectTemplate={(template) => {
+          handleIntelligentGenerate(template);
+          setPanel('showPromptEnhancer', false);
+        }}
+        isVisible={showPromptEnhancer}
+        onClose={() => setPanel('showPromptEnhancer', false)}
       />
       <SetupWizard
         open={showWizard}

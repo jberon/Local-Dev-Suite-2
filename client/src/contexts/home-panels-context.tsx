@@ -15,6 +15,11 @@ interface HomePanelsState {
   showProjectDashboard: boolean;
   showParallelExecution: boolean;
   showIntelligenceDashboard: boolean;
+  showComponentLibrary: boolean;
+  showVersionHistory: boolean;
+  showErrorRecovery: boolean;
+  showPromptEnhancer: boolean;
+  showShareDialog: boolean;
 }
 
 interface HomePanelsContextValue extends HomePanelsState {
@@ -43,6 +48,11 @@ const initialState: HomePanelsState = {
   showProjectDashboard: false,
   showParallelExecution: false,
   showIntelligenceDashboard: false,
+  showComponentLibrary: false,
+  showVersionHistory: false,
+  showErrorRecovery: false,
+  showPromptEnhancer: false,
+  showShareDialog: false,
 };
 
 function homePanelsReducer(state: HomePanelsState, action: HomePanelsAction): HomePanelsState {

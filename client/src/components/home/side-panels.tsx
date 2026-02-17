@@ -1,11 +1,11 @@
-import { memo } from "react";
+import { memo, useState, useCallback } from "react";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FolderTree, Database, Brain, TestTube, Router, Layers } from "lucide-react";
+import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle } from "lucide-react";
 import { FileExplorer } from "@/components/file-explorer";
 import { DatabasePanel } from "@/components/database-panel";
 import { AIInsightsPanel } from "@/components/ai-insights-panel";
@@ -16,6 +16,10 @@ import { IntelligenceDashboardPanel } from "@/components/intelligence-dashboard-
 import { ProjectTeamPanel } from "@/components/project-team-panel";
 import { ImageImportDialog } from "@/components/image-import-dialog";
 import { HooksConfigDialog } from "@/components/hooks-config-dialog";
+import { ComponentLibraryPanel } from "@/components/component-library-panel";
+import { VersionHistoryPanel } from "@/components/version-history-panel";
+import { ErrorRecoveryPanel, type ErrorEntry } from "@/components/error-recovery-panel";
+import { ShareProjectDialog } from "@/components/share-project-dialog";
 import type { GeneratedFile, LLMSettings } from "@shared/schema";
 
 const MemoizedFileExplorer = memo(FileExplorer);
@@ -31,13 +35,27 @@ interface SidePanelsProps {
   showIntelligenceDashboard: boolean;
   showImageImport: boolean;
   showHooksConfig: boolean;
+  showComponentLibrary: boolean;
+  showVersionHistory: boolean;
+  showErrorRecovery: boolean;
+  showShareDialog: boolean;
   setPanel: (panel: string, value: boolean) => void;
   activeProjectId: string | null;
   activeProject: {
+    id?: string;
     generatedFiles?: GeneratedFile[];
     generatedCode?: string;
     name?: string;
+    description?: string;
+    messages?: any[];
+    lastPrompt?: string;
   } | null | undefined;
+  projects: Array<{
+    id: string;
+    name: string;
+    generatedFiles?: GeneratedFile[];
+    generatedCode?: string;
+  }>;
   settings: LLMSettings;
   selectedFile: GeneratedFile | null;
   setSelectedFile: (file: GeneratedFile | null) => void;
@@ -47,6 +65,13 @@ interface SidePanelsProps {
   dreamTeamSettings: { enabled: boolean };
   startDreamTeamDiscussion: (name: string, description: string) => void;
   toast: (opts: { title: string; description?: string }) => void;
+  errors: ErrorEntry[];
+  onFixError: (error: ErrorEntry, suggestion: string) => void;
+  onDismissError: (errorId: string) => void;
+  onDismissAllErrors: () => void;
+  isFixingError: boolean;
+  onRestoreVersion: (code: string, files: Array<{ path: string; content: string }>) => void;
+  onUseComponentInPrompt: (ref: string) => void;
 }
 
 export function SidePanels({
@@ -59,9 +84,14 @@ export function SidePanels({
   showIntelligenceDashboard,
   showImageImport,
   showHooksConfig,
+  showComponentLibrary,
+  showVersionHistory,
+  showErrorRecovery,
+  showShareDialog,
   setPanel,
   activeProjectId,
   activeProject,
+  projects,
   settings,
   selectedFile,
   setSelectedFile,
@@ -71,6 +101,13 @@ export function SidePanels({
   dreamTeamSettings,
   startDreamTeamDiscussion,
   toast,
+  errors,
+  onFixError,
+  onDismissError,
+  onDismissAllErrors,
+  isFixingError,
+  onRestoreVersion,
+  onUseComponentInPrompt,
 }: SidePanelsProps) {
   return (
     <>
@@ -218,6 +255,86 @@ export function SidePanels({
         open={showHooksConfig}
         onOpenChange={(v) => setPanel('showHooksConfig', v)}
         projectId={activeProjectId}
+      />
+
+      <Sheet open={showComponentLibrary} onOpenChange={(v) => setPanel('showComponentLibrary', v)}>
+        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
+          <SheetHeader className="px-4 py-3 border-b">
+            <SheetTitle className="flex items-center gap-2">
+              <Library className="h-5 w-5" />
+              Component Library
+            </SheetTitle>
+          </SheetHeader>
+          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+            <ComponentLibraryPanel
+              projects={projects.map(p => ({
+                id: p.id,
+                name: p.name,
+                generatedFiles: p.generatedFiles,
+                generatedCode: p.generatedCode,
+              }))}
+              onUseInPrompt={onUseComponentInPrompt}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showVersionHistory} onOpenChange={(v) => setPanel('showVersionHistory', v)}>
+        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
+          <SheetHeader className="px-4 py-3 border-b">
+            <SheetTitle className="flex items-center gap-2">
+              <GitCompare className="h-5 w-5" />
+              Version History
+            </SheetTitle>
+          </SheetHeader>
+          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+            {activeProjectId && (
+              <VersionHistoryPanel
+                projectId={activeProjectId}
+                currentCode={activeProject?.generatedCode || streamingCode || ""}
+                currentFiles={(activeProject?.generatedFiles || []).map(f => ({ path: f.path, content: f.content }))}
+                lastPrompt={activeProject?.lastPrompt || ""}
+                onRestore={onRestoreVersion}
+                isGenerating={isGenerating}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showErrorRecovery} onOpenChange={(v) => setPanel('showErrorRecovery', v)}>
+        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
+          <SheetHeader className="px-4 py-3 border-b">
+            <SheetTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5" />
+              Error Recovery
+            </SheetTitle>
+          </SheetHeader>
+          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+            <ErrorRecoveryPanel
+              errors={errors}
+              onFixError={onFixError}
+              onDismiss={onDismissError}
+              onDismissAll={onDismissAllErrors}
+              isFixing={isFixingError}
+              lastPrompt={activeProject?.lastPrompt}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <ShareProjectDialog
+        open={showShareDialog}
+        onOpenChange={(v) => setPanel('showShareDialog', v)}
+        project={activeProject ? {
+          id: activeProject.id || activeProjectId || "",
+          name: activeProject.name || "Untitled",
+          description: activeProject.description,
+          generatedCode: activeProject.generatedCode,
+          generatedFiles: activeProject.generatedFiles,
+          messages: activeProject.messages,
+          lastPrompt: activeProject.lastPrompt,
+        } : null}
       />
     </>
   );

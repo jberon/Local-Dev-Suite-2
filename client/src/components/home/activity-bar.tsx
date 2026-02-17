@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow } from "lucide-react";
+import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles } from "lucide-react";
 
 interface ActivityBarProps {
   isFeatureVisible: (feature: string) => boolean;
@@ -17,6 +17,10 @@ interface ActivityBarProps {
   showSmartModel: boolean;
   showImageImport: boolean;
   showHooksConfig: boolean;
+  showComponentLibrary: boolean;
+  showVersionHistory: boolean;
+  showErrorRecovery: boolean;
+  errorCount?: number;
   togglePanel: (panel: string) => void;
   setPanel: (panel: string, value: boolean) => void;
   setActiveProjectId: (id: string | null) => void;
@@ -42,6 +46,10 @@ export function ActivityBar({
   showSmartModel,
   showImageImport,
   showHooksConfig,
+  showComponentLibrary,
+  showVersionHistory,
+  showErrorRecovery,
+  errorCount = 0,
   togglePanel,
   setPanel,
   setActiveProjectId,
@@ -241,6 +249,82 @@ export function ActivityBar({
             <TooltipContent side="right">Smart Model</TooltipContent>
           </Tooltip>
         )}
+      </div>
+
+      <div className="mx-2 border-t border-border/40" />
+
+      <div className="flex flex-col items-center gap-1 py-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={showComponentLibrary ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showComponentLibrary')}
+              data-testid="button-strip-component-library"
+              className={showComponentLibrary ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <Library className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Components</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={showVersionHistory ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showVersionHistory')}
+              data-testid="button-strip-version-history"
+              className={showVersionHistory ? "toggle-elevate toggle-elevated" : ""}
+            >
+              <GitCompare className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Versions</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={showErrorRecovery ? "secondary" : "ghost"}
+              size="icon"
+              onClick={() => togglePanel('showErrorRecovery')}
+              data-testid="button-strip-error-recovery"
+              className={`${showErrorRecovery ? "toggle-elevate toggle-elevated" : ""} relative`}
+            >
+              <AlertCircle className={`h-4 w-4 ${errorCount > 0 ? "text-red-500" : ""}`} />
+              {errorCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-red-500 text-[9px] text-white flex items-center justify-center font-medium">{errorCount > 9 ? "9+" : errorCount}</span>
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Errors</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => togglePanel('showPromptEnhancer')}
+              data-testid="button-strip-prompt-enhancer"
+            >
+              <Sparkles className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Prompt Enhancer</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPanel('showShareDialog', true)}
+              data-testid="button-strip-share-export"
+            >
+              <Share2 className="h-4 w-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Share / Export</TooltipContent>
+        </Tooltip>
       </div>
 
       <div className="mx-2 border-t border-border/40" />

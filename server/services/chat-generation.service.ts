@@ -280,13 +280,20 @@ async function streamLLMResponse(
   sse: SSEWriter,
   maxTokensOverride?: number
 ): Promise<string> {
+  const effectiveModel = isCloud ? (model || "gpt-4o-mini") : (model || "local-model");
+
+  const requestOptions: Record<string, any> = {};
+  if (sse.signal && !sse.signal.aborted) {
+    requestOptions.signal = sse.signal;
+  }
+
   const stream = await openai.chat.completions.create({
-    model: isCloud ? (model || "gpt-4o-mini") : (model || "local-model"),
+    model: effectiveModel,
     messages,
     temperature,
     max_tokens: maxTokensOverride || LLM_DEFAULTS.maxTokens.quickApp,
     stream: true,
-  }, ...(sse.signal ? [{ signal: sse.signal }] : []));
+  }, Object.keys(requestOptions).length > 0 ? requestOptions : undefined);
 
   const chunks: string[] = [];
 
@@ -424,7 +431,8 @@ async function handleSuccessfulGeneration(
   buildPipelineId: string | null,
   openai: any,
   isCloud: boolean,
-  sse: SSEWriter
+  sse: SSEWriter,
+  routingDecision?: { strategy: string; complexity: string } | null
 ): Promise<void> {
   if (refinementClassification && refinementClassification.suggestedApproach !== 'full-rewrite' && existingCode) {
     const refinementResult = iterativeRefinementService.applyRefinement(existingCode, cleanedCode);
@@ -485,7 +493,7 @@ async function handleSuccessfulGeneration(
     strategy: routingDecision?.strategy,
     durationMs: Date.now() - startTime,
     codeLines: cleanedCode.split("\n").length,
-    fileCount: parsedFiles.length || 1,
+    fileCount: 1,
     success: true,
   });
 
@@ -1216,7 +1224,7 @@ export class ChatGenerationService extends BaseService {
         startTime, generationStartTime, builderConfig, processingResult.qualityReport,
         processingResult.wasAutoFixed, processingResult.retryCount, processingResult.limitations,
         refinementClassification, project.generatedCode, buildPipelineId,
-        openai, isCloud, sse
+        openai, isCloud, sse, routingDecision
       );
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);

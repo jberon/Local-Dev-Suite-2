@@ -166,21 +166,30 @@ export function createSSEConnection(req: Request, res: Response, label?: string)
   });
   res.flushHeaders();
 
+  logger.debug(`SSE connection established: ${label} (id: ${id})`);
+
   const keepAlive = setInterval(() => {
     if (connected) {
-      res.write(": heartbeat\n\n");
+      try {
+        res.write(": heartbeat\n\n");
+      } catch (e) {
+        logger.warn(`SSE heartbeat failed: ${label} (id: ${id})`);
+        connected = false;
+        clearInterval(keepAlive);
+      }
     }
   }, TIMING.KEEPALIVE_INTERVAL_MS);
 
-  req.on("close", () => {
+  const handleClose = () => {
+    if (!connected) return;
+    logger.debug(`SSE connection closed: ${label} (id: ${id})`);
     connected = false;
     clearInterval(keepAlive);
     sseConnectionManager.unregister(id);
     closeCallbacks.forEach((cb) => cb());
-    if (label) {
-      logger.debug(`SSE connection closed: ${label}`);
-    }
-  });
+  };
+
+  res.on("close", handleClose);
 
   return {
     id,

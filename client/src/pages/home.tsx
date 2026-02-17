@@ -32,7 +32,6 @@ import { SidePanels } from "@/components/home/side-panels";
 import { DesktopChatPanel } from "@/components/home/desktop-chat-panel";
 import { DesktopContentPanel } from "@/components/home/desktop-content-panel";
 import { HomeNoProject } from "@/components/home/home-no-project";
-import { SetupWizard } from "@/components/setup-wizard";
 import { GuidedPromptEnhancer } from "@/components/guided-prompt-enhancer";
 import { LivePreviewIndicator } from "@/components/live-preview-indicator";
 import type { ErrorEntry } from "@/components/error-recovery-panel";
@@ -56,9 +55,6 @@ function HomeInner() {
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
   const shortcutsDialog = useKeyboardShortcutsDialog();
-  const [showWizard, setShowWizard] = useState(() => {
-    return !localStorage.getItem("onboarding-complete");
-  });
   const [mobileTab, setMobileTab] = useState<MobileTab>("chat");
   const [previewReady, setPreviewReady] = useState(false);
   const TAB_ORDER: MobileTab[] = ["chat", "preview", "team", "tools"];
@@ -470,14 +466,6 @@ function HomeInner() {
           toast={toast}
           activeProjectId={activeProjectId}
         />
-        <SetupWizard
-          open={showWizard}
-          onOpenChange={setShowWizard}
-          onComplete={() => {
-            setShowWizard(false);
-            localStorage.setItem("onboarding-complete", "true");
-          }}
-        />
       </>
     );
   }
@@ -562,14 +550,6 @@ function HomeInner() {
         navigate={navigate}
         setActiveProjectId={setActiveProjectId}
         previewReady={previewReady}
-      />
-      <SetupWizard
-        open={showWizard}
-        onOpenChange={setShowWizard}
-        onComplete={() => {
-          setShowWizard(false);
-          localStorage.setItem("onboarding-complete", "true");
-        }}
       />
       </>
     );
@@ -780,14 +760,6 @@ function HomeInner() {
         }}
         isVisible={showPromptEnhancer}
         onClose={() => setPanel('showPromptEnhancer', false)}
-      />
-      <SetupWizard
-        open={showWizard}
-        onOpenChange={setShowWizard}
-        onComplete={() => {
-          setShowWizard(false);
-          localStorage.setItem("onboarding-complete", "true");
-        }}
       />
     </div>
   );

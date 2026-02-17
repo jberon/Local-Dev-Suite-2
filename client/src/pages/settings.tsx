@@ -108,6 +108,7 @@ export default function SettingsPage() {
   const [showApiKeys, setShowApiKeys] = useState<Record<string, boolean>>({});
   const [testingProvider, setTestingProvider] = useState<CloudProvider | null>(null);
   const [testResults, setTestResults] = useState<Record<string, "success" | "error" | null>>({});
+  const [testErrorMessages, setTestErrorMessages] = useState<Record<string, string>>({});
 
   const {
     isConnected,
@@ -169,6 +170,7 @@ export default function SettingsPage() {
     }
     setTestingProvider(provider);
     setTestResults(prev => ({ ...prev, [provider]: null }));
+    setTestErrorMessages(prev => ({ ...prev, [provider]: "" }));
     try {
       const response = await fetch("/api/llm/test-cloud", {
         method: "POST",
@@ -182,12 +184,30 @@ export default function SettingsPage() {
       });
       if (response.ok) {
         setTestResults(prev => ({ ...prev, [provider]: "success" }));
+        setTestErrorMessages(prev => ({ ...prev, [provider]: "" }));
         toast({ title: "Connection Successful", description: `Connected to ${PROVIDER_INFO[provider].name}` });
       } else {
-        throw new Error("Connection failed");
+        const data = await response.json().catch(() => ({ error: "Connection failed" }));
+        const rawError = data.error || "Connection failed";
+        let friendlyError = rawError;
+        if (rawError.includes("401") || rawError.includes("Unauthorized") || rawError.includes("invalid_api_key")) {
+          friendlyError = "Invalid API key. Double-check your key and try again.";
+        } else if (rawError.includes("403") || rawError.includes("Forbidden")) {
+          friendlyError = "Access denied. Your API key may not have permission for this model.";
+        } else if (rawError.includes("429") || rawError.includes("rate_limit")) {
+          friendlyError = "Rate limit hit. Wait a moment and try again.";
+        } else if (rawError.includes("model") && (rawError.includes("not found") || rawError.includes("does not exist"))) {
+          friendlyError = "Model not found. Check the model name or select a different one.";
+        } else if (rawError.includes("insufficient_quota") || rawError.includes("billing")) {
+          friendlyError = "Billing issue. Check your account balance or payment method.";
+        }
+        setTestResults(prev => ({ ...prev, [provider]: "error" }));
+        setTestErrorMessages(prev => ({ ...prev, [provider]: friendlyError }));
+        toast({ title: "Connection Failed", description: friendlyError, variant: "destructive" });
       }
     } catch {
       setTestResults(prev => ({ ...prev, [provider]: "error" }));
+      setTestErrorMessages(prev => ({ ...prev, [provider]: "Could not reach the server. Check your network connection." }));
       toast({ title: "Connection Failed", description: `Could not connect to ${PROVIDER_INFO[provider].name}`, variant: "destructive" });
     } finally {
       setTestingProvider(null);
@@ -313,6 +333,7 @@ export default function SettingsPage() {
                 toggleApiKeyVisibility={toggleApiKeyVisibility}
                 testingProvider={testingProvider}
                 testResults={testResults}
+                testErrorMessages={testErrorMessages}
                 testCloudConnection={testCloudConnection}
                 updateCloudProvider={updateCloudProvider}
                 saveCloudSettings={saveCloudSettings}

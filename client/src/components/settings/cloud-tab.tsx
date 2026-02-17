@@ -108,6 +108,7 @@ interface CloudTabProps {
   toggleApiKeyVisibility: (provider: string) => void;
   testingProvider: CloudProvider | null;
   testResults: Record<string, "success" | "error" | null>;
+  testErrorMessages?: Record<string, string>;
   testCloudConnection: (provider: CloudProvider) => void;
   updateCloudProvider: (provider: CloudProvider, updates: Partial<CloudProviderConfig>) => void;
   saveCloudSettings: () => void;
@@ -120,6 +121,7 @@ export function CloudTab({
   toggleApiKeyVisibility,
   testingProvider,
   testResults,
+  testErrorMessages = {},
   testCloudConnection,
   updateCloudProvider,
   saveCloudSettings,
@@ -237,6 +239,16 @@ export function CloudTab({
                         >
                           Get API Key <ExternalLink className="w-3 h-3" />
                         </a>
+                      )}
+                      {testResult === "success" && (
+                        <p className="text-xs text-green-600 dark:text-green-400" data-testid={`text-${provider}-test-success`}>
+                          Connected successfully. API key is valid.
+                        </p>
+                      )}
+                      {testResult === "error" && testErrorMessages[provider] && (
+                        <p className="text-xs text-red-600 dark:text-red-400" data-testid={`text-${provider}-test-error`}>
+                          {testErrorMessages[provider]}
+                        </p>
                       )}
                     </div>
 

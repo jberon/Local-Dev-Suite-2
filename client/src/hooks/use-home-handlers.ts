@@ -26,6 +26,9 @@ interface UseHomeHandlersParams {
   autoRouting: boolean;
   dualModelSettings: DualModelSettingsType;
   dreamTeamSettings: DreamTeamSettingsType;
+  llmConnected: boolean | null;
+  testModeActive: boolean;
+  testModeConnected: boolean;
   setIsPlanning: (v: boolean) => void;
   setStreamingPlan: (v: string) => void;
   setPlanTasks: (v: PlanTask[]) => void;
@@ -55,6 +58,9 @@ export function useHomeHandlers({
   autoRouting,
   dualModelSettings,
   dreamTeamSettings,
+  llmConnected,
+  testModeActive,
+  testModeConnected,
   setIsPlanning,
   setStreamingPlan,
   setPlanTasks,
@@ -189,6 +195,27 @@ export function useHomeHandlers({
 
   const handleIntelligentGenerate = useCallback(
     async (content: string, dataModel?: DataModel, attachments?: Attachment[], templateTemperature?: number) => {
+      const isTestModeReady = testModeActive && testModeConnected;
+      const isLLMReady = llmConnected === true;
+
+      if (!isTestModeReady && !isLLMReady) {
+        const endpoint = settings.endpoint || "http://localhost:1234/v1";
+        let description = "No AI model is connected. ";
+
+        if (endpoint.includes("localhost") || endpoint.includes("127.0.0.1")) {
+          description += "Make sure LM Studio is running with a model loaded, or enable a cloud provider in Settings.";
+        } else {
+          description += `Could not reach the server at ${endpoint}. Check the URL in Settings or enable a cloud provider.`;
+        }
+
+        toast({
+          title: "Not Connected",
+          description,
+          variant: "destructive",
+        });
+        return;
+      }
+
       if (agentMode === "plan") {
         return handlePlanModeGenerate(content);
       }
@@ -245,7 +272,7 @@ export function useHomeHandlers({
         await handleSendMessage(content, dataModel, attachments, undefined, builderSettings);
       }
     },
-    [agentMode, autoRouting, activeProject, streamingCode, handleSendMessage, handleCreatePlan, toast, dualModelSettings.builder, dreamTeamSettings, startDreamTeamDiscussion, setPendingGeneration]
+    [agentMode, autoRouting, activeProject, streamingCode, handleSendMessage, handleCreatePlan, toast, dualModelSettings.builder, dreamTeamSettings, startDreamTeamDiscussion, setPendingGeneration, llmConnected, testModeActive, testModeConnected, settings.endpoint]
   );
 
   const handleDownload = useCallback(async () => {

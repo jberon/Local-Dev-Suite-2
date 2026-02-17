@@ -364,14 +364,33 @@ export async function processChatStream(
             } else if (data.type === "status") {
               setGenerationPhase(data.message);
             } else if (data.type === "error") {
+              const rawError = data.error || "";
+              let friendlyMessage = rawError;
+
+              if (rawError.includes("ECONNREFUSED") || rawError.includes("Connection refused")) {
+                friendlyMessage = "LM Studio is not running or the server URL is wrong. Open LM Studio and start the server, or check your connection settings.";
+              } else if (rawError.includes("ETIMEDOUT") || rawError.includes("timeout") || rawError.includes("Timeout")) {
+                friendlyMessage = "The AI model took too long to respond. Try a shorter prompt, a smaller model, or check if LM Studio is under heavy load.";
+              } else if (rawError.includes("ENOTFOUND") || rawError.includes("getaddrinfo")) {
+                friendlyMessage = "Could not find the server. Check the URL in your connection settings.";
+              } else if (rawError.includes("401") || rawError.includes("Unauthorized")) {
+                friendlyMessage = "API key is invalid or missing. Check your cloud provider settings.";
+              } else if (rawError.includes("429") || rawError.includes("rate limit")) {
+                friendlyMessage = "Rate limit exceeded. Wait a moment and try again, or switch to a different model.";
+              } else if (rawError.includes("model") && rawError.includes("not found")) {
+                friendlyMessage = "The selected model was not found. Make sure a model is loaded in LM Studio or check your model settings.";
+              } else if (!friendlyMessage) {
+                friendlyMessage = "Something went wrong during generation. Check that your AI model is connected and try again.";
+              }
+
               toast({
                 title: "Generation Failed",
-                description: data.error || "Could not connect to LM Studio",
+                description: friendlyMessage,
                 variant: "destructive",
               });
               await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
               trackEvent("generation_failed", projectId || undefined, {
-                error: data.error,
+                error: rawError,
               });
             }
           } catch {

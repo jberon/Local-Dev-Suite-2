@@ -1,63 +1,166 @@
 import { useState, useMemo } from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, AlertCircle, ExternalLink, Copy, Check, FileCode, Download, CheckCircle2, Shield } from "lucide-react";
+import { Loader2, AlertCircle, ExternalLink, Copy, Check, FileCode, Download, CheckCircle2, Shield, FileDown, Package, Container } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Card, CardContent } from "@/components/ui/card";
 import { CodeReviewPanel } from "@/components/code-review-panel";
 import type { Project, GeneratedFile } from "@shared/schema";
+
+function ExportDialog({
+  open,
+  onOpenChange,
+  projectId,
+  projectName,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  projectName: string;
+}) {
+  const [exporting, setExporting] = useState<string | null>(null);
+
+  const handleExport = async (format: "static" | "vite" | "docker") => {
+    setExporting(format);
+    try {
+      const response = await fetch(`/api/projects/${projectId}/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ format }),
+      });
+
+      if (!response.ok) throw new Error("Export failed");
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const ext = format === "static" ? ".html" : ".zip";
+      const safeName = projectName.toLowerCase().replace(/[^a-z0-9]/g, "_");
+      a.download = `${safeName}${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      onOpenChange(false);
+    } catch (error) {
+      console.error("Export error:", error);
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const formats = [
+    {
+      id: "static" as const,
+      title: "Static HTML",
+      description: "Single index.html file with all dependencies bundled via CDN. Ready to open in any browser.",
+      icon: FileDown,
+    },
+    {
+      id: "vite" as const,
+      title: "Vite Project",
+      description: "Full Vite project structure with package.json, config, and source files. Ready for npm install && npm run dev.",
+      icon: Package,
+    },
+    {
+      id: "docker" as const,
+      title: "Docker Ready",
+      description: "Vite project plus Dockerfile and docker-compose.yml. Ready for docker-compose up.",
+      icon: Container,
+    },
+  ];
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg" data-testid="dialog-export">
+        <DialogHeader>
+          <DialogTitle>Export Project</DialogTitle>
+          <DialogDescription>
+            Choose an export format for your project.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 mt-2">
+          {formats.map((fmt) => (
+            <Card
+              key={fmt.id}
+              className="hover-elevate cursor-pointer"
+              onClick={() => handleExport(fmt.id)}
+              data-testid={`card-export-${fmt.id}`}
+            >
+              <CardContent className="flex items-start gap-3 p-4">
+                <fmt.icon className="h-5 w-5 mt-0.5 shrink-0 text-muted-foreground" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-sm">{fmt.title}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{fmt.description}</p>
+                </div>
+                {exporting === fmt.id && (
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0 mt-0.5" data-testid={`loader-export-${fmt.id}`} />
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function Preview() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
   const [copied, setCopied] = useState(false);
   const [selectedFileIndex, setSelectedFileIndex] = useState(0);
-
   const [showReview, setShowReview] = useState(false);
+  const [showExportDialog, setShowExportDialog] = useState(false);
 
   const { data: project, isLoading, error } = useQuery<Project>({
     queryKey: ["/api/projects", projectId],
     enabled: !!projectId,
   });
 
-  // Determine if this is a single-file or multi-file project
   const files = (project?.generatedFiles as GeneratedFile[] | undefined) ?? [];
   const isMultiFile = files.length > 0;
   const hasSingleFile = !!project?.generatedCode;
   const hasCode = isMultiFile || hasSingleFile;
 
-  // For single-file projects, create an iframe preview
-  const previewDataUrl = useMemo(() => {
+  const previewSrcdoc = useMemo(() => {
     if (!project?.generatedCode) return "";
 
     const code = project.generatedCode;
-    
+
     const wrappedCode = `
 try {
   ${code}
 } catch (error) {
-  const root = document.getElementById('root');
-  if (root) {
-    root.innerHTML = '<div class="error-display"><h3>Runtime Error</h3><pre>' + error.message + '</pre></div>';
-  }
+  var overlay = document.createElement('div');
+  overlay.className = 'error-overlay';
+  overlay.innerHTML = '<h3>Runtime Error</h3><pre>' + (error.message || String(error)) + '</pre><pre class="stack">' + (error.stack || '') + '</pre>';
+  document.body.appendChild(overlay);
   console.error('Runtime error:', error);
 }`;
-    
-    const htmlDoc = `<!DOCTYPE html>
+
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${project?.name || "LocalForge Preview"}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/recharts@2.10.3/umd/Recharts.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"><\/script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"><\/script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/recharts@2.10.3/umd/Recharts.min.js"><\/script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 16px; background: white; }
     * { box-sizing: border-box; }
+    .error-overlay { position: fixed; bottom: 0; left: 0; right: 0; max-height: 50vh; overflow: auto; padding: 16px 20px; background: #fef2f2; border-top: 2px solid #fca5a5; color: #991b1b; font-family: system-ui, sans-serif; z-index: 99999; }
+    .error-overlay h3 { margin: 0 0 8px 0; font-size: 14px; font-weight: 600; }
+    .error-overlay pre { margin: 0; white-space: pre-wrap; font-size: 13px; line-height: 1.5; }
+    .error-overlay pre.stack { margin-top: 8px; font-size: 11px; color: #b91c1c; opacity: 0.7; }
     .error-display { padding: 20px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b; }
     .error-display h3 { margin: 0 0 8px 0; }
     .error-display pre { margin: 0; white-space: pre-wrap; font-size: 14px; }
@@ -65,23 +168,26 @@ try {
 </head>
 <body>
   <div id="root"></div>
+  <script>
+    window.onerror = function(message, source, lineno, colno, error) {
+      var overlay = document.createElement('div');
+      overlay.className = 'error-overlay';
+      overlay.innerHTML = '<h3>' + (message && message.toString().includes('Babel') ? 'Syntax Error' : 'Runtime Error') + '</h3><pre>' + message + '</pre>' + (source ? '<pre class="stack">at ' + source + ':' + lineno + ':' + colno + '</pre>' : '');
+      document.body.appendChild(overlay);
+    };
+    window.addEventListener('unhandledrejection', function(e) {
+      var overlay = document.createElement('div');
+      overlay.className = 'error-overlay';
+      var reason = e.reason;
+      overlay.innerHTML = '<h3>Unhandled Promise Rejection</h3><pre>' + (reason && reason.message ? reason.message : String(reason)) + '</pre>' + (reason && reason.stack ? '<pre class="stack">' + reason.stack + '</pre>' : '');
+      document.body.appendChild(overlay);
+    });
+  <\/script>
   <script type="text/babel" data-type="module">
     ${wrappedCode}
-  </script>
-  <script>
-    window.addEventListener('error', function(e) {
-      if (e.message && e.message.includes('Babel')) {
-        const root = document.getElementById('root');
-        if (root) {
-          root.innerHTML = '<div class="error-display"><h3>Syntax Error in Generated Code</h3><pre>' + e.message + '</pre></div>';
-        }
-      }
-    });
-  </script>
+  <\/script>
 </body>
 </html>`;
-    
-    return `data:text/html;charset=utf-8,${encodeURIComponent(htmlDoc)}`;
   }, [project?.generatedCode, project?.name]);
 
   const handleCopyLink = () => {
@@ -92,8 +198,10 @@ try {
   };
 
   const handleOpenFullscreen = () => {
-    if (previewDataUrl) {
-      window.open(previewDataUrl, "_blank");
+    if (previewSrcdoc) {
+      const blob = new Blob([previewSrcdoc], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
     }
   };
 
@@ -160,7 +268,6 @@ try {
     );
   }
 
-  // Multi-file project view
   if (isMultiFile) {
     const selectedFile = files[selectedFileIndex] || files[0];
     const sourceFiles = files.filter(f => !f.path.includes('.test.') && !f.path.includes('README'));
@@ -215,7 +322,6 @@ try {
         </header>
 
         <div className="flex flex-1 overflow-hidden">
-          {/* File List Sidebar */}
           <aside className="w-64 border-r bg-card overflow-hidden flex flex-col">
             <div className="p-3 border-b">
               <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -292,7 +398,6 @@ try {
             </ScrollArea>
           </aside>
 
-          {/* Code View */}
           <main className="flex-1 overflow-hidden flex flex-col">
             <div className="flex items-center gap-2 px-4 py-2 border-b bg-muted/30">
               <span className="text-sm text-muted-foreground">{selectedFile?.path}</span>
@@ -314,7 +419,6 @@ try {
     );
   }
 
-  // Single-file project view with iframe preview
   return (
     <div className="flex flex-col h-screen" data-testid="preview-page">
       <header className="flex items-center justify-between px-4 py-2 border-b bg-background shrink-0">
@@ -350,6 +454,14 @@ try {
             <ExternalLink className="h-4 w-4 mr-2" />
             Open in New Tab
           </Button>
+          <Button
+            size="sm"
+            onClick={() => setShowExportDialog(true)}
+            data-testid="button-export"
+          >
+            <Download className="h-4 w-4 mr-2" />
+            Download
+          </Button>
           <Button 
             variant="ghost" 
             size="sm" 
@@ -363,7 +475,7 @@ try {
       <div className="flex-1 overflow-hidden flex">
         <main className={`${showReview ? 'w-1/2' : 'w-full'} overflow-hidden bg-white transition-all`}>
           <iframe
-            src={previewDataUrl}
+            srcDoc={previewSrcdoc}
             className="w-full h-full border-0"
             sandbox="allow-scripts"
             title={`Preview: ${project.name}`}
@@ -376,6 +488,15 @@ try {
           </aside>
         )}
       </div>
+
+      {projectId && (
+        <ExportDialog
+          open={showExportDialog}
+          onOpenChange={setShowExportDialog}
+          projectId={projectId}
+          projectName={project.name}
+        />
+      )}
     </div>
   );
 }

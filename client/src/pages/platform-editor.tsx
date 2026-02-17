@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,10 @@ import {
   History,
   ShieldCheck,
   Wrench,
+  FolderOpen,
+  File,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -56,6 +60,13 @@ interface Message {
   timestamp: number;
 }
 
+interface FileTreeNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  children: FileTreeNode[];
+}
+
 const SETTINGS_KEY = "localforge-llm-settings";
 
 function getStoredSettings(): LLMSettings {
@@ -76,6 +87,110 @@ function getStoredSettings(): LLMSettings {
     serperApiKey: "",
     productionMode: true,
   };
+}
+
+function buildFileTree(files: string[]): FileTreeNode[] {
+  const root: FileTreeNode[] = [];
+  const dirMap = new Map<string, FileTreeNode>();
+
+  for (const filePath of files.sort()) {
+    const parts = filePath.split("/");
+    let currentChildren = root;
+    let currentPath = "";
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      currentPath = currentPath ? `${currentPath}/${part}` : part;
+      const isLast = i === parts.length - 1;
+
+      if (isLast) {
+        currentChildren.push({
+          name: part,
+          path: filePath,
+          isDir: false,
+          children: [],
+        });
+      } else {
+        let dirNode = dirMap.get(currentPath);
+        if (!dirNode) {
+          dirNode = {
+            name: part,
+            path: currentPath,
+            isDir: true,
+            children: [],
+          };
+          dirMap.set(currentPath, dirNode);
+          currentChildren.push(dirNode);
+        }
+        currentChildren = dirNode.children;
+      }
+    }
+  }
+
+  return root;
+}
+
+function FileTreeItem({
+  node,
+  depth,
+  index,
+  onFileClick,
+  selectedFile,
+}: {
+  node: FileTreeNode;
+  depth: number;
+  index: number;
+  onFileClick: (path: string) => void;
+  selectedFile: string | null;
+}) {
+  const [expanded, setExpanded] = useState(depth < 1);
+
+  if (node.isDir) {
+    return (
+      <div>
+        <button
+          className={`w-full flex items-center gap-1.5 px-2 py-1 text-left text-sm hover-elevate rounded-md`}
+          style={{ paddingLeft: `${depth * 12 + 8}px` }}
+          onClick={() => setExpanded(!expanded)}
+          data-testid={`folder-toggle-${node.path.replace(/[\/\.]/g, "-")}`}
+        >
+          {expanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          )}
+          <FolderOpen className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          <span className="truncate text-muted-foreground font-medium">{node.name}</span>
+        </button>
+        {expanded && node.children.map((child, i) => (
+          <FileTreeItem
+            key={child.path}
+            node={child}
+            depth={depth + 1}
+            index={index + i}
+            onFileClick={onFileClick}
+            selectedFile={selectedFile}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  const isSelected = selectedFile === node.path;
+
+  return (
+    <button
+      className={`w-full flex items-center gap-1.5 px-2 py-1 text-left text-sm rounded-md ${
+        isSelected ? "bg-primary/10 text-primary" : "hover-elevate"
+      }`}
+      style={{ paddingLeft: `${depth * 12 + 8}px` }}
+      onClick={() => onFileClick(node.path)}
+      data-testid={`file-item-${node.path.replace(/[\/\.]/g, "-")}`}
+    >
+      <File className="w-3.5 h-3.5 shrink-0" />
+      <span className="truncate">{node.name}</span>
+    </button>
+  );
 }
 
 function DiffViewer({ diff, filePath }: { diff: string; filePath: string }) {
@@ -219,6 +334,12 @@ export default function PlatformEditorPage() {
   ]);
   const [input, setInput] = useState("");
   const [showSnapshots, setShowSnapshots] = useState(false);
+  const [showFileBrowser, setShowFileBrowser] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [filePreviewError, setFilePreviewError] = useState<string | null>(null);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
+  const [expandPreview, setExpandPreview] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -234,10 +355,47 @@ export default function PlatformEditorPage() {
     queryKey: ["/api/self-edit/snapshots"],
   });
 
+  const { data: filesData, isLoading: isLoadingFiles } = useQuery<{ files: string[] }>({
+    queryKey: ["/api/self-edit/files"],
+    enabled: showFileBrowser,
+  });
+
+  const fileTree = useMemo(() => {
+    if (!filesData?.files) return [];
+    return buildFileTree(filesData.files);
+  }, [filesData?.files]);
+
+  const fileCount = filesData?.files?.length || 0;
+
+  const handleFileClick = useCallback(async (filePath: string) => {
+    setSelectedFile(filePath);
+    setFilePreview(null);
+    setFilePreviewError(null);
+    setIsLoadingFile(true);
+    setExpandPreview(false);
+
+    try {
+      const res = await apiRequest("POST", "/api/self-edit/read-file", { filePath });
+      const data = await res.json() as { filePath: string; content: string };
+      setFilePreview(data.content);
+    } catch (err) {
+      setFilePreviewError(err instanceof Error ? err.message : "Failed to load file");
+    } finally {
+      setIsLoadingFile(false);
+    }
+  }, []);
+
+  const handleClearFile = useCallback(() => {
+    setSelectedFile(null);
+    setFilePreview(null);
+    setFilePreviewError(null);
+    setExpandPreview(false);
+  }, []);
+
   const proposeMutation = useMutation({
-    mutationFn: async (prompt: string) => {
+    mutationFn: async ({ prompt, targetFiles }: { prompt: string; targetFiles?: string[] }) => {
       const settings = getStoredSettings();
-      const res = await apiRequest("POST", "/api/self-edit/propose", { prompt, settings });
+      const res = await apiRequest("POST", "/api/self-edit/propose", { prompt, settings, targetFiles });
       return res.json() as Promise<Proposal>;
     },
     onSuccess: (proposal) => {
@@ -368,8 +526,10 @@ export default function PlatformEditorPage() {
       { id: `user-${Date.now()}`, role: "user", content: trimmed, timestamp: Date.now() },
     ]);
     setInput("");
-    proposeMutation.mutate(trimmed);
-  }, [input, proposeMutation]);
+
+    const targetFiles = selectedFile ? [selectedFile] : undefined;
+    proposeMutation.mutate({ prompt: trimmed, targetFiles });
+  }, [input, proposeMutation, selectedFile]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -399,6 +559,20 @@ export default function PlatformEditorPage() {
         <div className="flex items-center gap-2">
           <Button
             size="sm"
+            variant={showFileBrowser ? "default" : "outline"}
+            onClick={() => setShowFileBrowser(!showFileBrowser)}
+            data-testid="button-toggle-files"
+          >
+            <FolderOpen className="w-4 h-4 mr-1" />
+            Browse Files
+            {fileCount > 0 && (
+              <Badge variant="secondary" className="ml-1.5 text-xs px-1.5 py-0 no-default-hover-elevate no-default-active-elevate">
+                {fileCount}
+              </Badge>
+            )}
+          </Button>
+          <Button
+            size="sm"
             variant={showSnapshots ? "default" : "outline"}
             onClick={() => setShowSnapshots(!showSnapshots)}
             data-testid="button-toggle-snapshots"
@@ -418,6 +592,86 @@ export default function PlatformEditorPage() {
       </header>
 
       <div className="flex flex-1 overflow-hidden">
+        {showFileBrowser && (
+          <div className="w-72 border-r shrink-0 flex flex-col bg-muted/20" data-testid="panel-file-browser">
+            <div className="px-4 py-3 border-b">
+              <h2 className="text-sm font-semibold">File Browser</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Click a file to select it for editing</p>
+            </div>
+            <ScrollArea className="flex-1">
+              <div className="p-2">
+                {isLoadingFiles ? (
+                  <div className="flex items-center justify-center py-4 gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Loading files...</span>
+                  </div>
+                ) : fileTree.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">No editable files found.</p>
+                ) : (
+                  fileTree.map((node, i) => (
+                    <FileTreeItem
+                      key={node.path}
+                      node={node}
+                      depth={0}
+                      index={i}
+                      onFileClick={handleFileClick}
+                      selectedFile={selectedFile}
+                    />
+                  ))
+                )}
+              </div>
+            </ScrollArea>
+
+            {(isLoadingFile || filePreview !== null || filePreviewError) && (
+              <div className="border-t">
+                <div className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted-foreground truncate">
+                    {selectedFile?.split("/").pop() || "Preview"}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={handleClearFile}
+                    className="h-6 px-2 text-xs"
+                  >
+                    <X className="w-3 h-3" />
+                  </Button>
+                </div>
+                {isLoadingFile && (
+                  <div className="px-3 pb-3 flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground">Loading...</span>
+                  </div>
+                )}
+                {filePreviewError && (
+                  <div className="px-3 pb-3">
+                    <p className="text-xs text-red-600 dark:text-red-400">{filePreviewError}</p>
+                  </div>
+                )}
+                {filePreview !== null && !isLoadingFile && (
+                  <div data-testid="text-file-preview">
+                    <ScrollArea className={expandPreview ? "max-h-[400px]" : "max-h-[200px]"}>
+                      <pre className="text-xs font-mono p-3 leading-5 text-muted-foreground whitespace-pre-wrap break-all">
+                        {filePreview}
+                      </pre>
+                    </ScrollArea>
+                    <div className="px-3 pb-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setExpandPreview(!expandPreview)}
+                        className="h-6 px-2 text-xs w-full"
+                      >
+                        {expandPreview ? "Show less" : "Show more"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-col flex-1 min-w-0">
           <ScrollArea className="flex-1 p-4">
             <div className="max-w-3xl mx-auto space-y-4 pb-4">
@@ -476,13 +730,28 @@ export default function PlatformEditorPage() {
           </ScrollArea>
 
           <div className="border-t p-4 shrink-0">
+            {selectedFile && (
+              <div className="max-w-3xl mx-auto mb-2">
+                <Badge variant="secondary" className="gap-1" data-testid="text-selected-file">
+                  <File className="w-3 h-3" />
+                  {selectedFile.split("/").pop()}
+                  <button
+                    onClick={handleClearFile}
+                    className="ml-1 rounded-full hover-elevate"
+                    data-testid="button-clear-file"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </Badge>
+              </div>
+            )}
             <div className="max-w-3xl mx-auto flex gap-2">
               <Textarea
                 ref={textareaRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Describe what you want to change..."
+                placeholder={selectedFile ? `Edit ${selectedFile.split("/").pop()}: describe what to change...` : "Describe what you want to change..."}
                 className="min-h-[44px] max-h-32 resize-none flex-1"
                 rows={1}
                 disabled={proposeMutation.isPending}

@@ -54,6 +54,15 @@ The generation pipeline in `chat-generation.service.ts` uses `SmartModelRoutingS
 10. **SSE Events:** `routing_decision` event sent to client with strategy, complexity, and feature flags. Completion status events sent after best-of-N and multi-pass branches.
 11. **Fallback:** Both best-of-N and multi-pass fall back to standard streaming on failure.
 
+### Platform Self-Edit System (Feb 2026)
+The Platform Editor (`/platform-editor`) allows users to modify LocalForge's own source code using natural language, with safety guardrails:
+- **Service:** `SelfEditService` (`server/services/self-edit.service.ts`) — manages file reading, snapshot creation/restoration, LLM-powered change proposal, and applying approved changes.
+- **Routes:** `/api/self-edit/*` — endpoints for listing editable files, proposing changes, reviewing diffs, applying/discarding proposals, snapshot management, and boot testing.
+- **Protected Core:** Critical files (llm-client, base-service, service-registry, vite config, package.json, self-edit service itself) are locked from modification.
+- **Snapshot System:** Automatic file snapshots before every change, stored in `.self-edit-snapshots/` with 20-snapshot cap.
+- **Boot Test Gate:** After applying changes, a health check verifies the app still responds on `/api/health`. Users can restore a snapshot if the boot test fails.
+- **UI:** Chat-based interface with diff viewer, approve/reject buttons, and a snapshots sidebar for rollback.
+
 ### Logging Architecture
 - `CorrelationLogger` (in `server/lib/correlation-logger.ts`) provides request-scoped logging with correlation IDs. Used by `GenerationService` for per-request tracing — this intentionally shadows the `BaseService` logger pattern.
 - `BaseService` provides `this.log()`, `this.logError()`, `this.logWarn()` for service-level logging.

@@ -1,10 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { Download, Database, BarChart3 } from "lucide-react";
+import { Download, Database, BarChart3, Wrench } from "lucide-react";
 import { HealthDashboard } from "@/components/health-dashboard";
 import { SettingsDialog } from "@/components/sidebar/settings-dialog";
 import { APP_VERSION } from "@shared/version";
 import type { LLMSettings } from "@shared/schema";
 import { useExperienceLevel } from "@/contexts/experience-level-context";
+import { useLocation } from "wouter";
 
 interface SidebarFooterActionsProps {
   settings: LLMSettings;
@@ -20,9 +21,21 @@ export function SidebarFooterActions({
   onOpenAnalytics,
 }: SidebarFooterActionsProps) {
   const { isFeatureVisible } = useExperienceLevel();
+  const [, navigate] = useLocation();
   return (
     <>
       <HealthDashboard />
+      
+      <Button
+        variant="ghost"
+        size="sm"
+        className="w-full justify-start gap-2 h-8"
+        onClick={() => navigate("/platform-editor")}
+        data-testid="button-sidebar-platform-editor"
+      >
+        <Wrench className="h-4 w-4" />
+        <span className="text-sm">Platform Editor</span>
+      </Button>
       
       <div className="flex gap-1">
         {onOpenDatabase && (

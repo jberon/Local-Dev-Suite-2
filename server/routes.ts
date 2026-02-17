@@ -31,6 +31,7 @@ import agentQueueRoutes from "./routes/agent-queue";
 import budgetRoutes from "./routes/budget";
 import reviewRoutes from "./routes/review";
 import competitiveFeaturesRoutes from "./routes/competitive-features";
+import selfEditRoutes from "./routes/self-edit";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -185,6 +186,9 @@ export async function registerRoutes(
 
   // --- Competitive Features (13 new services) ---
   app.use("/api/features", apiRateLimiter, competitiveFeaturesRoutes);
+
+  // --- Platform Self-Edit ---
+  app.use("/api/self-edit", apiRateLimiter, selfEditRoutes);
 
   // --- Published Apps (served as standalone HTML) ---
   app.get("/api/published/:id", async (req, res) => {

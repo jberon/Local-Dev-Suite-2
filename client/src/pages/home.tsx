@@ -361,15 +361,40 @@ function HomeInner() {
 
   useEffect(() => {
     if (lastError && lastError.message) {
-      const newError: ErrorEntry = {
-        id: `err-${Date.now()}`,
-        type: "generation",
-        message: lastError.message,
-        timestamp: Date.now(),
-      };
-      setAppErrors(prev => [...prev, newError]);
+      setAppErrors(prev => {
+        const isDuplicate = prev.some(e => e.message === lastError.message && (Date.now() - e.timestamp) < 30000);
+        if (isDuplicate) return prev;
+        const newError: ErrorEntry = {
+          id: `err-${Date.now()}`,
+          type: "generation",
+          message: lastError.message,
+          timestamp: Date.now(),
+        };
+        return [...prev, newError];
+      });
     }
   }, [lastError]);
+
+  useEffect(() => {
+    if (showCelebration && activeProjectId && activeProject?.generatedCode) {
+      try {
+        const storageKey = `localforge-project-versions-${activeProjectId}`;
+        const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        const autoVersion = {
+          id: `v-${Date.now()}`,
+          name: `Auto-save #${existing.length + 1}`,
+          timestamp: Date.now(),
+          code: activeProject.generatedCode,
+          files: (activeProject.generatedFiles || []).map((f: any) => ({ path: f.path, content: f.content })),
+          prompt: activeProject.lastPrompt || '',
+        };
+        existing.push(autoVersion);
+        const trimmed = existing.slice(-50);
+        localStorage.setItem(storageKey, JSON.stringify(trimmed));
+      } catch {
+      }
+    }
+  }, [showCelebration, activeProjectId, activeProject]);
 
   const handleFixError = useCallback(async (error: ErrorEntry, suggestion: string) => {
     setIsFixingError(true);
@@ -637,6 +662,7 @@ function HomeInner() {
                 setCenterTab={setCenterTab}
                 isDiscussionGenerating={isDiscussionGenerating}
                 handleSendMessage={handleSendMessage}
+                externalPrompt={promptEnhancerInput}
               />
             </ResizablePanel>
             
@@ -672,6 +698,8 @@ function HomeInner() {
                 handleDreamTeamResponse={handleDreamTeamResponse}
                 setStreamingCode={setStreamingCode}
                 streamingCode={streamingCode}
+                livePreviewEnabled={livePreviewEnabled}
+                onToggleLivePreview={setLivePreviewEnabled}
               />
             </ResizablePanel>
           </ResizablePanelGroup>

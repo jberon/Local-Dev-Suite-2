@@ -41,6 +41,7 @@ interface DesktopContentPanelProps {
   setStreamingCode: (code: string) => void;
   streamingCode: string;
   livePreviewEnabled?: boolean;
+  onToggleLivePreview?: (enabled: boolean) => void;
 }
 
 export function DesktopContentPanel({
@@ -73,6 +74,7 @@ export function DesktopContentPanel({
   setStreamingCode,
   streamingCode,
   livePreviewEnabled = true,
+  onToggleLivePreview,
 }: DesktopContentPanelProps) {
   const isEmpty = !displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0);
   const showPlanReview = activeProject?.plan && !displayCode && !isBuilding;
@@ -174,6 +176,8 @@ export function DesktopContentPanel({
                 isGenerating={isGenerating}
                 streamingCode={streamingCode}
                 generationPhase={generationPhase || undefined}
+                livePreviewEnabled={livePreviewEnabled}
+                onToggleLivePreview={onToggleLivePreview}
               />
             )}
           <MemoizedPreviewPanel

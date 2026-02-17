@@ -38,9 +38,10 @@ interface ChatPanelProps {
   onViewTeamDiscussion?: () => void;
   isBuilding?: boolean;
   projectId?: string | null;
+  externalPrompt?: string;
 }
 
-export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, onSendMessage, llmConnected, onCheckConnection, queueStatus, agentMode = "build", onAgentModeChange, isModeDisabled = false, completedDiscussions, dreamTeamSettings, onViewTeamDiscussion, isBuilding = false, projectId }: ChatPanelProps) {
+export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, onSendMessage, llmConnected, onCheckConnection, queueStatus, agentMode = "build", onAgentModeChange, isModeDisabled = false, completedDiscussions, dreamTeamSettings, onViewTeamDiscussion, isBuilding = false, projectId, externalPrompt }: ChatPanelProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
 
@@ -191,6 +192,7 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
           onAgentModeChange={onAgentModeChange}
           isModeDisabled={isModeDisabled}
           isMobile={isMobile}
+          externalPrompt={externalPrompt}
         />
       )}
     </div>

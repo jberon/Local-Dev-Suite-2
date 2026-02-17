@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Send, Loader2, Mic, MicOff, Paperclip, Puzzle, ArrowUp, Paintbrush } from "lucide-react";
@@ -27,6 +27,7 @@ interface ChatInputFormProps {
   onAgentModeChange?: (mode: AgentMode) => void;
   isModeDisabled?: boolean;
   isMobile: boolean;
+  externalPrompt?: string;
 }
 
 export function ChatInputForm({
@@ -37,6 +38,7 @@ export function ChatInputForm({
   onAgentModeChange,
   isModeDisabled = false,
   isMobile,
+  externalPrompt,
 }: ChatInputFormProps) {
   const [input, setInput] = useState("");
   const [selectedKeywords, setSelectedKeywords] = useState<DesignKeyword[]>([]);
@@ -44,6 +46,12 @@ export function ChatInputForm({
   const [showIntegrations, setShowIntegrations] = useState(false);
   const [enabledIntegrations, setEnabledIntegrations] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (externalPrompt) {
+      setInput(externalPrompt);
+    }
+  }, [externalPrompt]);
 
   const handleTranscript = useCallback((transcript: string) => {
     setInput((prev) => prev + (prev ? " " : "") + transcript);

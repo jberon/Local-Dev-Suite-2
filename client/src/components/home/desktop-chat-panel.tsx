@@ -56,6 +56,7 @@ interface DesktopChatPanelProps {
   setCenterTab: (tab: "preview" | "console" | "team") => void;
   isDiscussionGenerating?: boolean;
   handleSendMessage: (content: string, ...args: any[]) => void;
+  externalPrompt?: string;
 }
 
 export function DesktopChatPanel({
@@ -95,6 +96,7 @@ export function DesktopChatPanel({
   setCenterTab,
   isDiscussionGenerating,
   handleSendMessage,
+  externalPrompt,
 }: DesktopChatPanelProps) {
   return (
     <div className="flex flex-col h-full border-r bg-background">
@@ -213,6 +215,7 @@ export function DesktopChatPanel({
           onViewTeamDiscussion={() => setCenterTab("team")}
           isBuilding={isBuilding}
           projectId={activeProjectId}
+          externalPrompt={externalPrompt}
         />
       </div>
     </div>

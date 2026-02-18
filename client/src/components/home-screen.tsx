@@ -183,6 +183,13 @@ export function HomeScreen({
               onCreateProject={onCreateProject}
               onCompareProjects={(idA, idB) => setCompareProjects({ idA, idB })}
             />
+          ) : activeNav === "Templates" ? (
+            <div className="p-6">
+              <TemplateGallery onSelectTemplate={(templatePrompt) => {
+                setPrompt(templatePrompt);
+                setActiveNav("Home");
+              }} />
+            </div>
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (
@@ -262,8 +269,6 @@ export function HomeScreen({
                 onOpenComponentLibrary={() => setShowComponentLibrary(true)}
                 onOpenImportUrl={() => setShowImportUrl(true)}
               />
-
-              <TemplateGallery onSelectTemplate={(prompt) => setPrompt(prompt)} />
 
               <RecentProjectsGrid
                 projects={recentProjects}

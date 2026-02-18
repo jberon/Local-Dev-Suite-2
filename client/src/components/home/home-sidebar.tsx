@@ -9,6 +9,7 @@ import {
   GitBranch,
   Bot,
   Layout,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -105,6 +106,16 @@ export function HomeSidebar({
                 >
                   <FolderOpen className="h-4 w-4" />
                   <span>Projects</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={activeNav === "Templates"}
+                  onClick={() => onNavClick("Templates")}
+                  data-testid="nav-templates"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span>Templates</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {isFeatureVisible("nav-agents") && (

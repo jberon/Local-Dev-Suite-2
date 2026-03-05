@@ -1,0 +1,377 @@
+import { useState, useCallback } from "react";
+import { useParams, Link } from "wouter";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { useToast } from "@/hooks/use-toast";
+import {
+  ArrowLeft,
+  Play,
+  Square,
+  Briefcase,
+  Users,
+  FileText,
+  Activity,
+  Loader2,
+  DollarSign,
+  Settings,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+import { ExecutiveCard } from "@/components/business-hub/executive-card";
+import { BudgetDisplay } from "@/components/business-hub/budget-display";
+import { ActivityFeed } from "@/components/business-hub/activity-feed";
+import { DeliverableViewer } from "@/components/business-hub/deliverable-viewer";
+import { useBusinessHubStream, type BusinessHubEvent } from "@/hooks/use-business-hub-stream";
+
+type ActivePanel = "team" | "activity" | "deliverables";
+
+export default function BusinessHubPage() {
+  const params = useParams<{ projectId: string }>();
+  const projectId = params.projectId;
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [budget, setBudget] = useState("50.00");
+  const [pace, setPace] = useState("balanced");
+  const [maxIterations, setMaxIterations] = useState("5");
+  const [isStarting, setIsStarting] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [activePanel, setActivePanel] = useState<ActivePanel>("team");
+  const [activeExecId, setActiveExecId] = useState<string | null>(null);
+  const [activeAction, setActiveAction] = useState<string>("");
+
+  const { data: hubData, isLoading: isHubLoading } = useQuery<{
+    hub: any;
+    isRunning: boolean;
+    currentPhase: string | null;
+    executives: Array<{
+      id: string;
+      name: string;
+      title: string;
+      emoji: string;
+      expertise: string[];
+      budgetPhilosophy: string;
+    }>;
+  }>({
+    queryKey: ["/api/projects", projectId, "business-hub"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/business-hub`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    refetchInterval: 5000,
+  });
+
+  const { data: activitiesData } = useQuery<{ activities: any[] }>({
+    queryKey: ["/api/projects", projectId, "business-hub", "activities"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/business-hub/activities?limit=50`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    refetchInterval: 10000,
+  });
+
+  const { data: deliverablesData } = useQuery<{ deliverables: any[] }>({
+    queryKey: ["/api/projects", projectId, "business-hub", "deliverables"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/business-hub/deliverables`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    refetchInterval: 10000,
+  });
+
+  const onEvent = useCallback((event: BusinessHubEvent) => {
+    if (event.type === "executive_working") {
+      setActiveExecId(event.data.executiveId as string);
+      setActiveAction(`Working on ${event.data.phase}...`);
+    } else if (event.type === "executive_complete") {
+      setActiveExecId(null);
+      setActiveAction("");
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub", "activities"] });
+    } else if (event.type === "deliverable_created") {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub", "deliverables"] });
+      toast({ title: "New deliverable", description: event.data.title as string });
+    } else if (event.type === "budget_update") {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+    } else if (event.type === "complete") {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({ title: "Executive team finished", description: `Completed ${event.data.totalIterations} iterations` });
+    }
+  }, [projectId, queryClient, toast]);
+
+  const { events } = useBusinessHubStream({
+    projectId,
+    enabled: hubData?.isRunning || false,
+    onEvent,
+  });
+
+  const handleStart = async () => {
+    if (!projectId) return;
+    setIsStarting(true);
+    try {
+      const budgetCents = Math.round(parseFloat(budget) * 100);
+      const res = await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
+        budget: budgetCents,
+        config: {
+          pace,
+          maxIterations: parseInt(maxIterations),
+          webSearchEnabled: true,
+        },
+      });
+      const data = await res.json();
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({ title: "Executive team started", description: "Your AI business team is now working." });
+    } catch (err: any) {
+      toast({ title: "Failed to start", description: err.message, variant: "destructive" });
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  const handleStop = async () => {
+    if (!projectId) return;
+    try {
+      await apiRequest("POST", `/api/projects/${projectId}/business-hub/stop`);
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({ title: "Executive team paused" });
+    } catch (err: any) {
+      toast({ title: "Failed to stop", description: err.message, variant: "destructive" });
+    }
+  };
+
+  const hub = hubData?.hub;
+  const isRunning = hubData?.isRunning || false;
+  const executives = hubData?.executives || [];
+  const activities = activitiesData?.activities || [];
+  const deliverables = deliverablesData?.deliverables || [];
+  const currentPhase = hubData?.currentPhase;
+
+  const strategy = hub?.strategy || {};
+  const hasStrategy = !!strategy.businessModel;
+
+  if (isHubLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
+      <div className="border-b px-4 py-3">
+        <div className="flex items-center gap-3">
+          <Link href="/">
+            <Button variant="ghost" size="icon" data-testid="button-back">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div className="p-2 rounded-md bg-primary/10">
+            <Briefcase className="h-5 w-5 text-primary" />
+          </div>
+          <div className="flex-1">
+            <h1 className="font-semibold text-lg">Business Hub</h1>
+            <p className="text-sm text-muted-foreground">
+              {isRunning ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+                  Team active — {currentPhase?.toUpperCase()} phase
+                </span>
+              ) : (
+                "AI executive team for your app"
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {hub && (
+              <BudgetDisplay budget={hub.budget} budgetSpent={hub.budgetSpent} />
+            )}
+            {isRunning ? (
+              <Button variant="destructive" size="sm" onClick={handleStop} data-testid="button-stop">
+                <Square className="h-4 w-4 mr-1" />
+                Stop
+              </Button>
+            ) : (
+              <Button size="sm" onClick={handleStart} disabled={isStarting} data-testid="button-start">
+                {isStarting ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Play className="h-4 w-4 mr-1" />}
+                Start Team
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-hidden flex">
+        <div className="w-72 border-r flex flex-col shrink-0">
+          <div className="p-3 border-b">
+            <h3 className="font-medium text-sm flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Executive Team
+            </h3>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            {executives.map((exec) => (
+              <ExecutiveCard
+                key={exec.id}
+                executive={exec}
+                isActive={activeExecId === exec.id}
+                currentAction={activeExecId === exec.id ? activeAction : undefined}
+              />
+            ))}
+          </div>
+
+          {!isRunning && !hub && (
+            <div className="p-3 border-t space-y-3">
+              <div className="space-y-2">
+                <Label htmlFor="budget" className="text-xs">Budget ($)</Label>
+                <Input
+                  id="budget"
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  placeholder="50.00"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  data-testid="input-budget"
+                />
+              </div>
+
+              <div
+                className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => setShowSettings(!showSettings)}
+                data-testid="toggle-hub-settings"
+              >
+                <Settings className="h-3 w-3" />
+                <span>Settings</span>
+                {showSettings ? <ChevronUp className="h-3 w-3 ml-auto" /> : <ChevronDown className="h-3 w-3 ml-auto" />}
+              </div>
+
+              {showSettings && (
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Pace</Label>
+                    <Select value={pace} onValueChange={setPace}>
+                      <SelectTrigger className="h-8 text-xs" data-testid="select-pace">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="careful">Careful (5s delay)</SelectItem>
+                        <SelectItem value="balanced">Balanced (2s delay)</SelectItem>
+                        <SelectItem value="fast">Fast (0.5s delay)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Max Iterations</Label>
+                    <Input
+                      value={maxIterations}
+                      onChange={(e) => setMaxIterations(e.target.value)}
+                      type="number"
+                      min="1"
+                      max="50"
+                      className="h-8 text-xs"
+                      data-testid="input-max-iterations"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="border-b px-4 py-2 flex items-center gap-1">
+            <Button
+              variant={activePanel === "team" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setActivePanel("team")}
+              data-testid="panel-tab-team"
+            >
+              <Activity className="h-4 w-4 mr-1" />
+              Activity
+              {activities.length > 0 && (
+                <Badge variant="secondary" className="ml-1 text-[10px] py-0">{activities.length}</Badge>
+              )}
+            </Button>
+            <Button
+              variant={activePanel === "deliverables" ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setActivePanel("deliverables")}
+              data-testid="panel-tab-deliverables"
+            >
+              <FileText className="h-4 w-4 mr-1" />
+              Deliverables
+              {deliverables.length > 0 && (
+                <Badge variant="secondary" className="ml-1 text-[10px] py-0">{deliverables.length}</Badge>
+              )}
+            </Button>
+          </div>
+
+          <div className="flex-1 overflow-hidden p-4">
+            {activePanel === "team" && (
+              <div className="h-full flex flex-col gap-4">
+                {hasStrategy && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm">Current Strategy</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                      {strategy.businessModel && (
+                        <div>
+                          <span className="text-muted-foreground">Model:</span>{" "}
+                          <span className="font-medium">{strategy.businessModel}</span>
+                        </div>
+                      )}
+                      {strategy.targetAudience && (
+                        <div>
+                          <span className="text-muted-foreground">Audience:</span>{" "}
+                          <span>{strategy.targetAudience}</span>
+                        </div>
+                      )}
+                      {strategy.valueProposition && (
+                        <div>
+                          <span className="text-muted-foreground">Value Prop:</span>{" "}
+                          <span>{strategy.valueProposition}</span>
+                        </div>
+                      )}
+                      {strategy.pricingApproach && (
+                        <div>
+                          <span className="text-muted-foreground">Pricing:</span>{" "}
+                          <span>{strategy.pricingApproach}</span>
+                        </div>
+                      )}
+                      {strategy.keyChannels?.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          <span className="text-muted-foreground">Channels:</span>
+                          {strategy.keyChannels.map((c: string) => (
+                            <Badge key={c} variant="outline" className="text-xs">{c}</Badge>
+                          ))}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+                <div className="flex-1 overflow-hidden">
+                  <ActivityFeed events={events} activities={activities} />
+                </div>
+              </div>
+            )}
+
+            {activePanel === "deliverables" && projectId && (
+              <DeliverableViewer deliverables={deliverables} projectId={projectId} />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

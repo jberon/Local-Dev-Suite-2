@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -50,6 +50,15 @@ export interface IStorage {
   getCodeReview(id: string): Promise<CodeReview | undefined>;
   getCodeReviewsForProject(projectId: string): Promise<CodeReview[]>;
   updateCodeReview(id: string, updates: Partial<CodeReview>): Promise<CodeReview | undefined>;
+
+  getBusinessHub(projectId: string): Promise<BusinessHub | undefined>;
+  createBusinessHub(data: InsertBusinessHub): Promise<BusinessHub>;
+  updateBusinessHub(id: string, updates: Partial<BusinessHub>): Promise<BusinessHub | undefined>;
+  getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]>;
+  createHubActivity(data: InsertHubActivity): Promise<HubActivity>;
+  getHubDeliverables(hubId: string, type?: string): Promise<HubDeliverable[]>;
+  createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable>;
+  updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -317,6 +326,54 @@ export class MemoryStorage implements IStorage {
     if (!review) return undefined;
     const updated = { ...review, ...updates };
     this.memCodeReviews.set(id, updated);
+    return updated;
+  }
+
+  private memBusinessHubs = new Map<string, BusinessHub>();
+  private memHubActivities = new Map<string, HubActivity>();
+  private memHubDeliverables = new Map<string, HubDeliverable>();
+
+  async getBusinessHub(projectId: string): Promise<BusinessHub | undefined> {
+    return Array.from(this.memBusinessHubs.values()).find(h => h.projectId === projectId);
+  }
+  async createBusinessHub(data: InsertBusinessHub): Promise<BusinessHub> {
+    const now = Date.now();
+    const hub: BusinessHub = { id: randomUUID(), ...data, budget: data.budget ?? 0, budgetSpent: data.budgetSpent ?? 0, status: data.status ?? "idle", strategy: data.strategy ?? {}, config: data.config ?? {}, iteration: data.iteration ?? 0, createdAt: now, updatedAt: now };
+    this.memBusinessHubs.set(hub.id, hub);
+    return hub;
+  }
+  async updateBusinessHub(id: string, updates: Partial<BusinessHub>): Promise<BusinessHub | undefined> {
+    const hub = this.memBusinessHubs.get(id);
+    if (!hub) return undefined;
+    const updated = { ...hub, ...updates, updatedAt: Date.now() };
+    this.memBusinessHubs.set(id, updated);
+    return updated;
+  }
+  async getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]> {
+    const all = Array.from(this.memHubActivities.values()).filter(a => a.hubId === hubId).sort((a, b) => b.createdAt - a.createdAt);
+    return limit ? all.slice(0, limit) : all;
+  }
+  async createHubActivity(data: InsertHubActivity): Promise<HubActivity> {
+    const activity: HubActivity = { id: randomUUID(), ...data, budgetAllocated: data.budgetAllocated ?? 0, budgetSpent: data.budgetSpent ?? 0, category: data.category ?? null, result: data.result ?? null, createdAt: Date.now() };
+    this.memHubActivities.set(activity.id, activity);
+    return activity;
+  }
+  async getHubDeliverables(hubId: string, type?: string): Promise<HubDeliverable[]> {
+    let all = Array.from(this.memHubDeliverables.values()).filter(d => d.hubId === hubId);
+    if (type) all = all.filter(d => d.type === type);
+    return all.sort((a, b) => b.createdAt - a.createdAt);
+  }
+  async createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable> {
+    const now = Date.now();
+    const d: HubDeliverable = { id: randomUUID(), ...data, status: data.status ?? "draft", createdAt: now, updatedAt: now };
+    this.memHubDeliverables.set(d.id, d);
+    return d;
+  }
+  async updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined> {
+    const d = this.memHubDeliverables.get(id);
+    if (!d) return undefined;
+    const updated = { ...d, ...updates, updatedAt: Date.now() };
+    this.memHubDeliverables.set(id, updated);
     return updated;
   }
 }
@@ -846,6 +903,86 @@ export class DatabaseStorage implements IStorage {
       .returning();
     if (!row) return undefined;
     return this.dbToCodeReview(row);
+  }
+
+  async getBusinessHub(projectId: string): Promise<BusinessHub | undefined> {
+    const [row] = await db!.select().from(businessHubs).where(eq(businessHubs.projectId, projectId));
+    return row ?? undefined;
+  }
+
+  async createBusinessHub(data: InsertBusinessHub): Promise<BusinessHub> {
+    const now = Date.now();
+    const [row] = await db!.insert(businessHubs).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return row;
+  }
+
+  async updateBusinessHub(id: string, updates: Partial<BusinessHub>): Promise<BusinessHub | undefined> {
+    const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.budget !== undefined) updateData.budget = updates.budget;
+    if (updates.budgetSpent !== undefined) updateData.budgetSpent = updates.budgetSpent;
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.strategy !== undefined) updateData.strategy = updates.strategy;
+    if (updates.config !== undefined) updateData.config = updates.config;
+    if (updates.iteration !== undefined) updateData.iteration = updates.iteration;
+
+    const [row] = await db!.update(businessHubs).set(updateData).where(eq(businessHubs.id, id)).returning();
+    return row ?? undefined;
+  }
+
+  async getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]> {
+    let query = db!.select().from(businessHubActivities)
+      .where(eq(businessHubActivities.hubId, hubId))
+      .orderBy(desc(businessHubActivities.createdAt));
+    if (limit) {
+      return (query as any).limit(limit);
+    }
+    return query;
+  }
+
+  async createHubActivity(data: InsertHubActivity): Promise<HubActivity> {
+    const [row] = await db!.insert(businessHubActivities).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: Date.now(),
+    }).returning();
+    return row;
+  }
+
+  async getHubDeliverables(hubId: string, type?: string): Promise<HubDeliverable[]> {
+    if (type) {
+      return db!.select().from(businessHubDeliverables)
+        .where(and(eq(businessHubDeliverables.hubId, hubId), eq(businessHubDeliverables.type, type)))
+        .orderBy(desc(businessHubDeliverables.createdAt));
+    }
+    return db!.select().from(businessHubDeliverables)
+      .where(eq(businessHubDeliverables.hubId, hubId))
+      .orderBy(desc(businessHubDeliverables.createdAt));
+  }
+
+  async createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable> {
+    const now = Date.now();
+    const [row] = await db!.insert(businessHubDeliverables).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return row;
+  }
+
+  async updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined> {
+    const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.content !== undefined) updateData.content = updates.content;
+
+    const [row] = await db!.update(businessHubDeliverables).set(updateData).where(eq(businessHubDeliverables.id, id)).returning();
+    return row ?? undefined;
   }
 }
 

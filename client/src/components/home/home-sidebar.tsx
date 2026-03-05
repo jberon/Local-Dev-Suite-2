@@ -11,6 +11,7 @@ import {
   Layout,
   Sparkles,
   Zap,
+  Briefcase,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -132,6 +133,16 @@ export function HomeSidebar({
                   {autopilotActive && (
                     <span className="ml-auto h-2 w-2 rounded-full bg-emerald-500 animate-pulse" data-testid="indicator-autopilot-active" />
                   )}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={activeNav === "BusinessHub"}
+                  onClick={() => onNavClick("BusinessHub")}
+                  data-testid="nav-business-hub"
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Business Hub</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {isFeatureVisible("nav-agents") && (

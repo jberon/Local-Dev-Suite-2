@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { FlaskConical, Zap, FolderOpen } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { FlaskConical, Zap, FolderOpen, Briefcase } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PrivacyBadge } from "@/components/privacy-badge";
@@ -195,6 +196,8 @@ export function HomeScreen({
             </div>
           ) : activeNav === "Autopilot" ? (
             <AutopilotView projects={projects} onSelectProject={onSelectProject} onSessionChange={setAutopilotActive} />
+          ) : activeNav === "BusinessHub" ? (
+            <BusinessHubView projects={projects} />
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (
@@ -320,6 +323,172 @@ export function HomeScreen({
         onSelectTemplates={handleTemplateCompose}
       />
     </SidebarProvider>
+  );
+}
+
+function BusinessHubView({ projects }: { projects: ProjectListItem[] }) {
+  const [, navigate] = useLocation();
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
+
+  if (projects.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full py-20 text-muted-foreground">
+        <FolderOpen className="h-12 w-12 mb-4 opacity-30" />
+        <p className="text-lg font-medium">No projects yet</p>
+        <p className="text-sm mt-1">Create a project first, then launch your AI executive team</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="border-b px-6 py-3 flex items-center gap-3">
+        <Briefcase className="h-4 w-4 text-primary" />
+        <label className="text-sm text-muted-foreground">Project:</label>
+        <select
+          className="bg-background border rounded px-2 py-1 text-sm"
+          value={selectedProjectId}
+          onChange={(e) => setSelectedProjectId(e.target.value)}
+          data-testid="select-business-hub-project"
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+        <button
+          className="ml-auto text-sm text-primary hover:underline"
+          onClick={() => navigate(`/business-hub/${selectedProjectId}`)}
+          data-testid="button-open-business-hub"
+        >
+          Open Full View
+        </button>
+      </div>
+      <div className="flex-1 overflow-hidden">
+        <BusinessHubInline projectId={selectedProjectId} />
+      </div>
+    </div>
+  );
+}
+
+function BusinessHubInline({ projectId }: { projectId: string }) {
+  const { toast } = useToast();
+  const [budget, setBudget] = useState("50.00");
+  const [isStarting, setIsStarting] = useState(false);
+
+  const { data: hubData, isLoading } = useQuery<{
+    hub: any;
+    isRunning: boolean;
+    currentPhase: string | null;
+    executives: any[];
+  }>({
+    queryKey: ["/api/projects", projectId, "business-hub"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/business-hub`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    refetchInterval: 5000,
+  });
+
+  const handleStart = async () => {
+    setIsStarting(true);
+    try {
+      const budgetCents = Math.round(parseFloat(budget) * 100);
+      await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
+        budget: budgetCents,
+        config: { pace: "balanced", maxIterations: 5, webSearchEnabled: true },
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({ title: "Executive team started" });
+    } catch (err: any) {
+      toast({ title: "Failed to start", description: err.message, variant: "destructive" });
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  const handleStop = async () => {
+    try {
+      await apiRequest("POST", `/api/projects/${projectId}/business-hub/stop`);
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({ title: "Executive team stopped" });
+    } catch {}
+  };
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-20 text-muted-foreground">Loading...</div>;
+  }
+
+  const hub = hubData?.hub;
+  const isRunning = hubData?.isRunning || false;
+  const executives = hubData?.executives || [];
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="grid grid-cols-5 gap-3">
+        {executives.map((exec: any) => (
+          <div key={exec.id} className="p-3 rounded-lg border text-center space-y-1" data-testid={`card-exec-inline-${exec.id}`}>
+            <div className="text-2xl">{exec.emoji}</div>
+            <div className="text-xs font-medium truncate">{exec.name}</div>
+            <div className="text-[10px] text-muted-foreground truncate">{exec.title}</div>
+          </div>
+        ))}
+      </div>
+
+      {hub && (
+        <div className="flex items-center gap-4 text-sm">
+          <span className="text-muted-foreground">Budget: ${(hub.budget / 100).toFixed(2)}</span>
+          <span className="text-muted-foreground">Spent: ${(hub.budgetSpent / 100).toFixed(2)}</span>
+          <span className="text-muted-foreground">Status: {hub.status}</span>
+          {hubData?.currentPhase && (
+            <Badge variant="secondary" className="text-xs">{hubData.currentPhase}</Badge>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        {!isRunning && !hub && (
+          <>
+            <input
+              type="number"
+              className="border rounded px-3 py-1.5 text-sm bg-background w-32"
+              placeholder="Budget ($)"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              step="0.01"
+              min="0"
+              data-testid="input-inline-budget"
+            />
+            <button
+              className="px-4 py-1.5 bg-primary text-primary-foreground rounded text-sm hover:bg-primary/90 disabled:opacity-50"
+              onClick={handleStart}
+              disabled={isStarting}
+              data-testid="button-inline-start"
+            >
+              {isStarting ? "Starting..." : "Start Executive Team"}
+            </button>
+          </>
+        )}
+        {isRunning && (
+          <button
+            className="px-4 py-1.5 bg-destructive text-destructive-foreground rounded text-sm hover:bg-destructive/90"
+            onClick={handleStop}
+            data-testid="button-inline-stop"
+          >
+            Stop Team
+          </button>
+        )}
+        {hub && !isRunning && (
+          <button
+            className="px-4 py-1.5 bg-primary text-primary-foreground rounded text-sm hover:bg-primary/90"
+            onClick={handleStart}
+            data-testid="button-inline-restart"
+          >
+            Resume Team
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

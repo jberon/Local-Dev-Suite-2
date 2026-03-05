@@ -5,6 +5,7 @@ import projectRoutes, { getPublishedApp } from "./routes/projects";
 import fileRoutes from "./routes/files";
 import versionRoutes from "./routes/versions";
 import packageRoutes from "./routes/package";
+import nativeExportRoutes from "./routes/native-export";
 import llmRoutes from "./routes/llm";
 import analyticsRoutes from "./routes/analytics";
 import generationRoutes from "./routes/generation";
@@ -147,6 +148,7 @@ export async function registerRoutes(
   app.use("/api/projects", apiRateLimiter, fileRoutes);
   app.use("/api/projects", apiRateLimiter, versionRoutes);
   app.use("/api/projects", apiRateLimiter, packageRoutes);
+  app.use("/api/projects", apiRateLimiter, nativeExportRoutes);
   app.use("/api/projects", apiRateLimiter, budgetRoutes);
   app.use("/api/projects", apiRateLimiter, reviewRoutes);
   app.use("/api/projects", apiRateLimiter, generationRoutes);

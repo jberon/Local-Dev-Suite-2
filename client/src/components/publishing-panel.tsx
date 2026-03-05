@@ -8,16 +8,18 @@ import {
   FolderOpen,
   Container,
   Cloud,
+  Smartphone,
 } from "lucide-react";
 import type { PublishingPanelProps, BuildConfig } from "./publishing/types";
 import { PackageTab } from "./publishing/package-tab";
 import { DockerTab } from "./publishing/docker-tab";
 import { DeployTab } from "./publishing/deploy-tab";
+import { NativeTab } from "./publishing/native-tab";
 
 export type { GeneratedFile, PublishingPanelProps } from "./publishing/types";
 
 export function PublishingPanel({ projectId, projectName, generatedFiles, isFullStack }: PublishingPanelProps) {
-  const [activeTab, setActiveTab] = useState<"package" | "docker" | "deploy">("package");
+  const [activeTab, setActiveTab] = useState<"package" | "docker" | "deploy" | "native">("package");
   const [buildConfig, setBuildConfig] = useState<BuildConfig>({
     target: "standalone",
     includeDocker: true,
@@ -59,10 +61,14 @@ export function PublishingPanel({ projectId, projectName, generatedFiles, isFull
       <div className="flex-1 overflow-hidden">
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="h-full flex flex-col">
           <div className="px-4 pt-2">
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="package" data-testid="tab-package">
                 <Package className="h-4 w-4 mr-2" />
                 Package
+              </TabsTrigger>
+              <TabsTrigger value="native" data-testid="tab-native">
+                <Smartphone className="h-4 w-4 mr-2" />
+                Native
               </TabsTrigger>
               <TabsTrigger value="docker" data-testid="tab-docker">
                 <Container className="h-4 w-4 mr-2" />
@@ -87,6 +93,14 @@ export function PublishingPanel({ projectId, projectName, generatedFiles, isFull
                   generatedFiles={generatedFiles}
                   buildConfig={buildConfig}
                   setBuildConfig={setBuildConfig}
+                />
+              </TabsContent>
+
+              <TabsContent value="native" className="m-0">
+                <NativeTab
+                  projectId={projectId}
+                  projectName={projectName}
+                  hasFiles={fileCount > 0}
                 />
               </TabsContent>
 

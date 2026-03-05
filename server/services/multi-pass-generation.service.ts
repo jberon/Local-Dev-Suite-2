@@ -1,5 +1,6 @@
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { M4_PRO_OPTIMIZED } from "../lib/m4-pro-config";
 
 type GenerateFunction = (systemPrompt: string, userPrompt: string) => Promise<string>;
 
@@ -42,7 +43,7 @@ interface MultiPassResult {
 const DEFAULT_CONFIG: MultiPassConfig = {
   enablePlanPass: true,
   enableReviewPass: true,
-  maxReviewFixAttempts: 1,
+  maxReviewFixAttempts: M4_PRO_OPTIMIZED.qualityBoost.enabled ? M4_PRO_OPTIMIZED.qualityBoost.maxReviewFixAttempts : 1,
 };
 
 const PLAN_PASS_PROMPT = `You are an expert software architect. Analyze the user's request and output a structured JSON plan for building the application.

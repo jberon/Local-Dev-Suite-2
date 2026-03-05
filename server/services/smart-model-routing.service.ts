@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { M4_PRO_OPTIMIZED } from "../lib/m4-pro-config";
 
 type TaskComplexity = "trivial" | "simple" | "medium" | "complex" | "extreme";
 
@@ -292,14 +293,17 @@ class SmartModelRoutingService extends BaseService {
       };
     }
 
+    const qb = M4_PRO_OPTIMIZED.qualityBoost;
+    const hwBoosted = qb.enabled;
+
     if (complexity === "medium") {
       const useBestOfN = model.tier !== "cloud";
       return {
         name: useBestOfN ? "multi-pass-best-of-n" : "multi-pass-standard",
-        reasoning: `Medium complexity - multi-pass with ${useBestOfN ? "best-of-N candidate selection" : "self-critique"}`,
+        reasoning: `Medium complexity - multi-pass with ${useBestOfN ? "best-of-N candidate selection" : "self-critique"}${hwBoosted ? " (hardware-boosted)" : ""}`,
         useMultiPass: true,
         useBestOfN,
-        bestOfN_count: useBestOfN ? 3 : 1,
+        bestOfN_count: useBestOfN ? (hwBoosted ? qb.bestOfN_count : 3) : 1,
         useTemplates: true,
         useDecomposition: false,
         useCloudFallback: false,
@@ -309,22 +313,22 @@ class SmartModelRoutingService extends BaseService {
     if (complexity === "complex") {
       return {
         name: "multi-pass-best-of-n",
-        reasoning: "Complex task - multi-pass with best-of-N and template composition",
+        reasoning: `Complex task - multi-pass with best-of-N and template composition${hwBoosted ? " (hardware-boosted)" : ""}`,
         useMultiPass: true,
         useBestOfN: true,
-        bestOfN_count: model.tier === "low" ? 5 : 3,
+        bestOfN_count: hwBoosted ? qb.bestOfN_count : (model.tier === "low" ? 5 : 3),
         useTemplates: true,
-        useDecomposition: score >= 7,
+        useDecomposition: hwBoosted || score >= 7,
         useCloudFallback: model.tier === "low",
       };
     }
 
     return {
       name: "decomposed-pipeline",
-      reasoning: "Extreme complexity - full decomposition pipeline with all quality measures",
+      reasoning: `Extreme complexity - full decomposition pipeline with all quality measures${hwBoosted ? " (hardware-boosted)" : ""}`,
       useMultiPass: true,
       useBestOfN: true,
-      bestOfN_count: model.tier === "low" ? 5 : 3,
+      bestOfN_count: hwBoosted ? qb.bestOfN_count : (model.tier === "low" ? 5 : 3),
       useTemplates: true,
       useDecomposition: true,
       useCloudFallback: true,
@@ -362,12 +366,13 @@ class SmartModelRoutingService extends BaseService {
   }
 
   private suggestMaxTokens(complexity: TaskComplexity): number {
+    const hwBoosted = M4_PRO_OPTIMIZED.qualityBoost.enabled;
     const tokens: Record<TaskComplexity, number> = {
       trivial: 2048,
       simple: 4096,
-      medium: 6144,
-      complex: 8192,
-      extreme: 12288,
+      medium: hwBoosted ? 8192 : 6144,
+      complex: hwBoosted ? 12288 : 8192,
+      extreme: hwBoosted ? 16384 : 12288,
     };
     return tokens[complexity];
   }

@@ -34,6 +34,10 @@ const APPLE_SILICON_CHIPS: Record<string, AppleSiliconChipInfo> = {
   "m4": { chip: "M4", gpuCores: 10, neuralEngineCores: 16, memoryBandwidthGBps: 120, maxUnifiedMemoryGB: 32 },
   "m4-pro": { chip: "M4 Pro", gpuCores: 20, neuralEngineCores: 16, memoryBandwidthGBps: 273, maxUnifiedMemoryGB: 64 },
   "m4-max": { chip: "M4 Max", gpuCores: 40, neuralEngineCores: 16, memoryBandwidthGBps: 546, maxUnifiedMemoryGB: 128 },
+  "m5": { chip: "M5", gpuCores: 12, neuralEngineCores: 16, memoryBandwidthGBps: 150, maxUnifiedMemoryGB: 32 },
+  "m5-pro": { chip: "M5 Pro", gpuCores: 20, neuralEngineCores: 16, memoryBandwidthGBps: 300, maxUnifiedMemoryGB: 64 },
+  "m5-max": { chip: "M5 Max", gpuCores: 48, neuralEngineCores: 16, memoryBandwidthGBps: 600, maxUnifiedMemoryGB: 192 },
+  "m5-ultra": { chip: "M5 Ultra", gpuCores: 96, neuralEngineCores: 32, memoryBandwidthGBps: 1200, maxUnifiedMemoryGB: 384 },
 };
 
 export interface ModelRecommendation {
@@ -148,6 +152,46 @@ const MODEL_CATALOG: ModelRecommendation[] = [
     strengths: ["Code-specific training", "619 languages", "Fill-in-middle support"],
     lmStudioSearchTerm: "starcoder2-15b",
   },
+  {
+    id: "qwen3-coder-30b",
+    name: "Qwen3 Coder 30B",
+    role: "builder",
+    parameterSize: "30B",
+    quantization: "Q4_K_M",
+    memoryGB: 19,
+    strengths: ["Latest Qwen code model", "Thinking mode for complex tasks", "Superior React generation", "128K context"],
+    lmStudioSearchTerm: "qwen3-coder-30b",
+  },
+  {
+    id: "devstral-small-24b",
+    name: "Devstral Small 24B",
+    role: "builder",
+    parameterSize: "24B",
+    quantization: "Q4_K_M",
+    memoryGB: 15,
+    strengths: ["Agentic coding specialist", "SWE-bench top performer", "128K context window"],
+    lmStudioSearchTerm: "devstral-small",
+  },
+  {
+    id: "qwq-32b",
+    name: "QwQ 32B",
+    role: "planner",
+    parameterSize: "32B",
+    quantization: "Q4_K_M",
+    memoryGB: 20,
+    strengths: ["Deep reasoning model", "Chain-of-thought planning", "Excellent at architecture decisions"],
+    lmStudioSearchTerm: "qwq-32b",
+  },
+  {
+    id: "deepseek-r1-32b",
+    name: "DeepSeek R1 Distill 32B",
+    role: "planner",
+    parameterSize: "32B",
+    quantization: "Q4_K_M",
+    memoryGB: 20,
+    strengths: ["Reasoning distillation from R1", "Strong logical planning", "Code-aware architecture"],
+    lmStudioSearchTerm: "deepseek-r1-distill-qwen-32b",
+  },
 ];
 
 export { MODEL_CATALOG, APPLE_SILICON_CHIPS };
@@ -155,7 +199,7 @@ export type { AppleSiliconChipInfo };
 
 function detectAppleSiliconChip(cpuModel: string, memoryGB: number): AppleSiliconChipInfo | null {
   const model = cpuModel.toLowerCase();
-  const generations = ["m4", "m3", "m2", "m1"];
+  const generations = ["m5", "m4", "m3", "m2", "m1"];
 
   for (const gen of generations) {
     if (!model.includes(gen)) continue;
@@ -165,10 +209,11 @@ function detectAppleSiliconChip(cpuModel: string, memoryGB: number): AppleSilico
     return APPLE_SILICON_CHIPS[gen] || null;
   }
 
-  if (memoryGB > 96) return APPLE_SILICON_CHIPS["m4-max"];
-  if (memoryGB > 48) return APPLE_SILICON_CHIPS["m4-pro"];
-  if (memoryGB > 24) return APPLE_SILICON_CHIPS["m4"];
-  return APPLE_SILICON_CHIPS["m3"];
+  if (memoryGB > 128) return APPLE_SILICON_CHIPS["m5-ultra"];
+  if (memoryGB > 96) return APPLE_SILICON_CHIPS["m5-max"];
+  if (memoryGB > 48) return APPLE_SILICON_CHIPS["m5-pro"];
+  if (memoryGB > 24) return APPLE_SILICON_CHIPS["m5"];
+  return APPLE_SILICON_CHIPS["m4"];
 }
 
 function detectHardware(): DetectedHardware {
@@ -191,10 +236,24 @@ const chipInfo = detectedHardware.isAppleSilicon
 
 export const detectedChip = chipInfo;
 
+export type HardwareTier = "low" | "mid" | "high" | "ultra";
+
+export function getHardwareTier(): HardwareTier {
+  const mem = detectedHardware.totalMemoryGB;
+  const cores = detectedHardware.cpuCores;
+  if (mem >= 128 || cores >= 32) return "ultra";
+  if (mem >= 48 && cores >= 12) return "high";
+  if (mem >= 24 && cores >= 8) return "mid";
+  return "low";
+}
+
+const tier = getHardwareTier();
+const isHighEnd = tier === "high" || tier === "ultra";
+
 export const M4_PRO_OPTIMIZED = {
   memory: {
-    maxModelSizeMB: 24576,
-    contextReservedMB: 8192,
+    maxModelSizeMB: isHighEnd ? 45056 : 24576,
+    contextReservedMB: isHighEnd ? 16384 : 8192,
     systemReservedMB: 4096,
     totalAvailableMB: detectedHardware.totalMemoryGB * 1024,
     llmPoolSizeMB: Math.round(detectedHardware.totalMemoryGB * 0.75) * 1024,
@@ -202,8 +261,8 @@ export const M4_PRO_OPTIMIZED = {
   },
   lmStudio: {
     gpuLayers: -1,
-    contextLength: 32768,
-    batchSize: 1024,
+    contextLength: isHighEnd ? 65536 : 32768,
+    batchSize: isHighEnd ? 2048 : 1024,
     threads: Math.max(4, Math.floor(detectedHardware.cpuCores * 0.75)),
     flashAttention: true,
     memoryMap: true,
@@ -223,26 +282,27 @@ export const M4_PRO_OPTIMIZED = {
     architecture: detectedHardware.isAppleSilicon
       ? `Apple Silicon (${detectedHardware.arch})`
       : `${os.platform()} ${detectedHardware.arch}`,
+    tier,
   },
   recommended: {
-    plannerModel: "Phi 4 14B",
-    builderModel: "Qwen 2.5 Coder 32B Instruct",
-    plannerMemoryGB: 9,
-    builderMemoryGB: 20,
+    plannerModel: isHighEnd ? "Llama 3.3 70B Instruct" : "Phi 4 14B",
+    builderModel: isHighEnd ? "Qwen 2.5 Coder 32B Instruct" : "Qwen 2.5 Coder 14B Instruct",
+    plannerMemoryGB: isHighEnd ? 42 : 9,
+    builderMemoryGB: isHighEnd ? 20 : 10,
     plannerTemperature: 0.25,
     builderTemperature: 0.3,
-    plannerContextLength: 32768,
-    builderContextLength: 32768,
+    plannerContextLength: isHighEnd ? 65536 : 32768,
+    builderContextLength: isHighEnd ? 65536 : 32768,
   },
   connection: {
-    maxQueueSize: 20,
+    maxQueueSize: isHighEnd ? 30 : 20,
     requestTimeoutMs: TIMING.LLM_REQUEST_TIMEOUT_MS,
-    streamChunkSize: 1024,
-    throttleMs: 50,
+    streamChunkSize: isHighEnd ? 2048 : 1024,
+    throttleMs: isHighEnd ? 25 : 50,
     maxRetries: LIMITS.CIRCUIT_BREAKER_FAILURE_THRESHOLD,
     retryDelayMs: TIMING.RETRY_BASE_DELAY_MS,
-    maxConcurrentRequests: 1,
-    connectionPoolSize: 3,
+    maxConcurrentRequests: isHighEnd ? 2 : 1,
+    connectionPoolSize: isHighEnd ? 5 : 3,
     keepAliveMs: TIMING.CLEANUP_INTERVAL_MS,
   },
   circuitBreaker: {
@@ -253,22 +313,31 @@ export const M4_PRO_OPTIMIZED = {
   },
   performance: {
     enableParallelGeneration: true,
-    maxParallelTasks: Math.max(1, Math.floor(detectedHardware.cpuCores / 4)),
+    maxParallelTasks: isHighEnd ? Math.max(2, Math.floor(detectedHardware.cpuCores / 3)) : Math.max(1, Math.floor(detectedHardware.cpuCores / 4)),
     enableStreamingOptimization: true,
     enableMemoryPressureMonitoring: true,
-    memoryPressureThresholdPercent: 80,
+    memoryPressureThresholdPercent: isHighEnd ? 85 : 80,
     enableGCHints: true,
     gcIntervalMs: TIMING.EVICTION_INTERVAL_MS,
     enableCaching: true,
-    cacheMaxSizeMB: Math.min(512, Math.round(detectedHardware.totalMemoryGB * 10)),
+    cacheMaxSizeMB: Math.min(isHighEnd ? 1024 : 512, Math.round(detectedHardware.totalMemoryGB * 15)),
     cacheTTLMs: TIMING.CACHE_TTL_MS,
   },
   concurrency: {
-    maxConcurrentBuilds: 1,
-    maxConcurrentValidations: Math.max(1, Math.floor(detectedHardware.cpuCores / 4)),
+    maxConcurrentBuilds: isHighEnd ? 2 : 1,
+    maxConcurrentValidations: isHighEnd ? Math.max(2, Math.floor(detectedHardware.cpuCores / 3)) : Math.max(1, Math.floor(detectedHardware.cpuCores / 4)),
     maxConcurrentDeployments: 1,
     taskQueueStrategy: "priority" as const,
-    workerPoolSize: Math.max(2, Math.floor(detectedHardware.cpuCores / 2)),
+    workerPoolSize: isHighEnd ? Math.max(4, Math.floor(detectedHardware.cpuCores * 0.6)) : Math.max(2, Math.floor(detectedHardware.cpuCores / 2)),
+  },
+  qualityBoost: {
+    enabled: isHighEnd,
+    maxReviewFixAttempts: isHighEnd ? 2 : 1,
+    bestOfN_count: isHighEnd ? 5 : 3,
+    maxParallelGenerations: isHighEnd ? 5 : 3,
+    maxConcurrentChunks: isHighEnd ? 5 : 3,
+    lookaheadDepth: isHighEnd ? 3 : 2,
+    enableAggressiveMultiPass: isHighEnd,
   },
 } as const;
 
@@ -348,14 +417,14 @@ export function getOptimalConfig(availableMemoryGB?: number) {
     builderContextLength: 32768,
   };
 
-  if (memGB >= 48) {
+  if (memGB >= 64) {
     return {
       ...M4_PRO_OPTIMIZED,
       memory: {
         ...M4_PRO_OPTIMIZED.memory,
-        totalAvailableMB: 49152,
-        llmPoolSizeMB: 36864,
-        maxModelSizeMB: 32768,
+        totalAvailableMB: memGB * 1024,
+        llmPoolSizeMB: Math.round(memGB * 0.75) * 1024,
+        maxModelSizeMB: 45056,
         contextReservedMB: 16384,
       },
       lmStudio: {
@@ -365,6 +434,28 @@ export function getOptimalConfig(availableMemoryGB?: number) {
       },
       recommended: {
         ...baseRecommended,
+        plannerContextLength: 65536,
+        builderContextLength: 65536,
+      },
+    };
+  } else if (memGB >= 48) {
+    return {
+      ...M4_PRO_OPTIMIZED,
+      memory: {
+        ...M4_PRO_OPTIMIZED.memory,
+        totalAvailableMB: memGB * 1024,
+        llmPoolSizeMB: Math.round(memGB * 0.75) * 1024,
+        maxModelSizeMB: 32768,
+        contextReservedMB: 12288,
+      },
+      lmStudio: {
+        ...M4_PRO_OPTIMIZED.lmStudio,
+        contextLength: 65536,
+        batchSize: 2048,
+      },
+      recommended: {
+        ...baseRecommended,
+        plannerContextLength: 65536,
         builderContextLength: 65536,
       },
     };

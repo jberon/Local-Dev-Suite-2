@@ -7,6 +7,7 @@ import { generateCompletion } from "../llm-client";
 import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
 import { lazyService } from "../lib/lazy-service";
+import { M4_PRO_OPTIMIZED } from "../lib/m4-pro-config";
 
 type ChunkRow = typeof generationChunks.$inferSelect;
 
@@ -46,13 +47,15 @@ export interface ParallelExecutionState {
   totalCpuMs: number;
 }
 
+const qb = M4_PRO_OPTIMIZED.qualityBoost;
+
 const DEFAULT_PARALLEL_CONFIG: ParallelExecutionConfig = {
   enabled: true,
-  maxConcurrentChunks: 3,
+  maxConcurrentChunks: qb.enabled ? qb.maxConcurrentChunks : 3,
   enableLookahead: true,
   enableParallelFiles: true,
   enableConcurrentQuality: true,
-  lookaheadDepth: 2,
+  lookaheadDepth: qb.enabled ? qb.lookaheadDepth : 2,
   qualityCheckThreshold: 0.7,
 };
 

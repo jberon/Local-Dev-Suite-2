@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { M4_PRO_OPTIMIZED } from "../lib/m4-pro-config";
 
 interface GenerationCandidate {
   id: string;
@@ -43,11 +44,13 @@ type QualityAnalyzer = (code: string) => Promise<{
 
 type CodeGenerator = (prompt: string, systemMessage: string, temperature: number) => Promise<string>;
 
+const qb = M4_PRO_OPTIMIZED.qualityBoost;
+
 const DEFAULT_CONFIG: BestOfNConfig = {
-  n: 3,
-  temperatures: [0.2, 0.5, 0.8],
+  n: qb.enabled ? qb.bestOfN_count : 3,
+  temperatures: qb.enabled ? [0.15, 0.3, 0.5, 0.7, 0.9] : [0.2, 0.5, 0.8],
   qualityThreshold: 85,
-  maxParallelGenerations: 3,
+  maxParallelGenerations: qb.enabled ? qb.maxParallelGenerations : 3,
   earlyStopOnPerfect: true,
   scoringWeights: {
     syntax: 0.3,

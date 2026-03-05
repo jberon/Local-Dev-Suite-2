@@ -31,7 +31,8 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Auto-Test-and-Fix Loop:** Implements a generate→validate→fix pipeline (max 3 iterations) with SSE-streamed verification.
 - **Component-Level Decomposition:** Breaks complex prompts into sequential sub-tasks (layout, navigation, pages, components, data, styling).
 - **Privacy & Ownership:** Includes a `PrivacyBadge`, `DataLocalityDashboard`, and an Air-Gap Mode.
-- **Infrastructure & Operations:** Features budget controls, operational resilience, hardware optimization, AI Code Review, One-Click Publishing, and Export/Download functionality.
+- **Infrastructure & Operations:** Features budget controls, operational resilience, hardware optimization (M1–M5 Apple Silicon detection with tier-based quality scaling), AI Code Review, One-Click Publishing, and Export/Download functionality.
+- **Hardware-Aware Quality Boost:** On high-end hardware (48GB+ RAM, 12+ cores), the system automatically enables enhanced generation: best-of-5 candidates (vs 3), 2 review fix attempts (vs 1), 5 concurrent chunks (vs 3), 3-deep lookahead (vs 2), and increased max token limits for complex tasks.
 - **Architecture Patterns:** Employs consolidated services, component modularity, progressive disclosure, and a `BaseService` singleton pattern with `ManagedMap` for caching.
 - **Core Features (Feb 2026):** Live Preview Indicator, Version History, Component Library, Share/Export functionality, Error Recovery, and a Guided Prompt Enhancer.
 - **Continuous Work Mode (Autopilot):** A fully autonomous AI team that continuously plans, builds, validates, documents, and iterates on a project indefinitely through a `ContinuousWorkService` managing 7 phases and using distinct personas. Features configurable cycle intervals (custom seconds or pace-based: careful=5s, balanced=2s, fast=0.5s), team roster with persona avatars, elapsed time tracking, and iteration persistence to project chat history.

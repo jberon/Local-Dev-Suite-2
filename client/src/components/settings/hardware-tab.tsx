@@ -42,6 +42,7 @@ interface HardwareData {
       memoryBandwidthGBps: number;
       chipName: string;
       architecture: string;
+      tier?: string;
     };
     lmStudio: {
       gpuLayers: number;
@@ -296,13 +297,21 @@ export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) 
           {detected.isAppleSilicon && (
             <>
               <Separator className="my-4" />
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="outline" className="text-xs" data-testid="badge-apple-silicon">
                   <Zap className="w-3 h-3 mr-1" />
                   Apple Silicon Optimized
                 </Badge>
+                {(config.hardware.tier === "high" || config.hardware.tier === "ultra") && (
+                  <Badge className="text-xs bg-emerald-600 text-white" data-testid="badge-quality-boost">
+                    <Sparkles className="w-3 h-3 mr-1" />
+                    Quality Boost Active
+                  </Badge>
+                )}
                 <span className="text-xs text-muted-foreground">
-                  Full GPU offload enabled · Flash Attention active · Unified Memory detected
+                  Full GPU offload · Flash Attention · Unified Memory
+                  {config.hardware.tier === "high" && " · Enhanced multi-pass & best-of-N"}
+                  {config.hardware.tier === "ultra" && " · Maximum quality pipeline"}
                 </span>
               </div>
             </>

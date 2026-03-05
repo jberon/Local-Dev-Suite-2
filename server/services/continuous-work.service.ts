@@ -23,6 +23,7 @@ export interface ContinuousWorkConfig {
   focusAreas: FocusArea[];
   pace: Pace;
   maxIterations: number | null;
+  intervalSeconds: number | null;
 }
 
 export interface ContinuousSessionState {
@@ -109,6 +110,7 @@ class ContinuousWorkService extends BaseService {
       focusAreas: config.focusAreas || ["features", "documentation", "quality"],
       pace: config.pace || "balanced",
       maxIterations: config.maxIterations ?? null,
+      intervalSeconds: config.intervalSeconds ?? null,
     };
 
     const session: ContinuousSessionState = {
@@ -215,7 +217,10 @@ class ContinuousWorkService extends BaseService {
 
         await this.saveIterationToProject(projectId, session);
 
-        await this.delay(PACE_DELAYS[session.config.pace], signal);
+        const delayMs = session.config.intervalSeconds !== null
+          ? session.config.intervalSeconds * 1000
+          : PACE_DELAYS[session.config.pace];
+        await this.delay(delayMs, signal);
       } catch (err) {
         if (signal.aborted) break;
         const errorMsg = getErrorMessage(err);

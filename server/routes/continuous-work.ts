@@ -10,6 +10,7 @@ const configSchema = z.object({
   focusAreas: z.array(z.enum(["features", "documentation", "quality", "testing", "refactoring"])).optional(),
   pace: z.enum(["careful", "balanced", "fast"]).optional(),
   maxIterations: z.number().nullable().optional(),
+  intervalSeconds: z.number().min(0).max(86400).nullable().optional(),
 });
 
 const router = Router();

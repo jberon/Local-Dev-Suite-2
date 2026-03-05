@@ -56,6 +56,7 @@ interface SessionState {
     focusAreas: FocusArea[];
     pace: Pace;
     maxIterations: number | null;
+    intervalSeconds: number | null;
   };
   startedAt: number;
   currentAction?: string;
@@ -122,6 +123,7 @@ export function ContinuousWorkPanel({ projectId, onSessionChange }: ContinuousWo
   const [focusAreas, setFocusAreas] = useState<FocusArea[]>(["features", "documentation", "quality"]);
   const [pace, setPace] = useState<Pace>("balanced");
   const [maxIterations, setMaxIterations] = useState<string>("");
+  const [intervalSeconds, setIntervalSeconds] = useState<string>("");
 
   const isActive = session != null && session.phase !== "idle" && session.phase !== "paused";
   const isPaused = session?.phase === "paused";
@@ -145,6 +147,13 @@ export function ContinuousWorkPanel({ projectId, onSessionChange }: ContinuousWo
   useEffect(() => {
     if (statusData?.session) {
       setSession(statusData.session);
+      const cfg = statusData.session.config;
+      if (cfg) {
+        setFocusAreas(cfg.focusAreas || ["features", "documentation", "quality"]);
+        setPace(cfg.pace || "balanced");
+        setMaxIterations(cfg.maxIterations != null ? String(cfg.maxIterations) : "");
+        setIntervalSeconds(cfg.intervalSeconds != null ? String(cfg.intervalSeconds) : "");
+      }
     } else if (statusData && !statusData.active) {
       setSession(null);
     }
@@ -217,6 +226,7 @@ export function ContinuousWorkPanel({ projectId, onSessionChange }: ContinuousWo
         focusAreas,
         pace,
         maxIterations: maxIterations ? parseInt(maxIterations) : null,
+        intervalSeconds: intervalSeconds ? parseFloat(intervalSeconds) : null,
       });
       return res.json();
     },
@@ -519,6 +529,36 @@ export function ContinuousWorkPanel({ projectId, onSessionChange }: ContinuousWo
                   data-testid="input-max-iterations"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs text-muted-foreground mb-1 block">Cycle Interval (seconds)</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  placeholder="Auto (based on pace)"
+                  value={intervalSeconds}
+                  onChange={(e) => setIntervalSeconds(e.target.value)}
+                  disabled={isActive}
+                  min={0}
+                  max={86400}
+                  step={1}
+                  data-testid="input-interval-seconds"
+                />
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {intervalSeconds
+                    ? Number(intervalSeconds) >= 3600
+                      ? `${Math.floor(Number(intervalSeconds) / 3600)}h ${Math.floor((Number(intervalSeconds) % 3600) / 60)}m`
+                      : Number(intervalSeconds) >= 60
+                        ? `${Math.floor(Number(intervalSeconds) / 60)}m ${Number(intervalSeconds) % 60}s`
+                        : `${intervalSeconds}s`
+                    : pace === "careful" ? "5s" : pace === "balanced" ? "2s" : "0.5s"
+                  }
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Time to wait between each cycle. Leave empty to use pace setting.
+              </p>
             </div>
           </CardContent>
         </Card>

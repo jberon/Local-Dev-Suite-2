@@ -10,6 +10,7 @@ import {
   Bot,
   Layout,
   Sparkles,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,6 +117,16 @@ export function HomeSidebar({
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>Templates</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={activeNav === "Autopilot"}
+                  onClick={() => onNavClick("Autopilot")}
+                  data-testid="nav-autopilot"
+                >
+                  <Zap className="h-4 w-4" />
+                  <span>Autopilot</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {isFeatureVisible("nav-agents") && (

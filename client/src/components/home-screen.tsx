@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, Zap, FolderOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PrivacyBadge } from "@/components/privacy-badge";
@@ -10,6 +10,7 @@ import { GitPublishingPanel } from "@/components/git-publishing-panel";
 import { AgentControlCenter } from "@/components/agent-control-center";
 import { ProjectCompare } from "@/components/project-compare";
 import { TemplateGallery } from "@/components/template-gallery";
+import { ContinuousWorkPanel } from "@/components/continuous-work/continuous-work-panel";
 import { DesignSystemPicker } from "@/components/design-system-picker";
 import { ComponentLibraryBrowser } from "@/components/component-library-browser";
 import { ImportFromUrl } from "@/components/import-from-url";
@@ -190,6 +191,8 @@ export function HomeScreen({
                 setActiveNav("Home");
               }} />
             </div>
+          ) : activeNav === "Autopilot" ? (
+            <AutopilotView projects={projects} onSelectProject={onSelectProject} />
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (
@@ -315,5 +318,41 @@ export function HomeScreen({
         onSelectTemplates={handleTemplateCompose}
       />
     </SidebarProvider>
+  );
+}
+
+function AutopilotView({ projects, onSelectProject }: { projects: ProjectListItem[]; onSelectProject: (id: string) => void }) {
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
+
+  if (projects.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full py-20 text-muted-foreground">
+        <FolderOpen className="h-12 w-12 mb-4 opacity-30" />
+        <p className="text-lg font-medium">No projects yet</p>
+        <p className="text-sm mt-1">Create a project first, then use Autopilot to build it continuously</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="border-b px-6 py-3 flex items-center gap-3">
+        <Zap className="h-4 w-4 text-amber-500" />
+        <label className="text-sm text-muted-foreground">Project:</label>
+        <select
+          className="bg-background border rounded px-2 py-1 text-sm"
+          value={selectedProjectId}
+          onChange={(e) => setSelectedProjectId(e.target.value)}
+          data-testid="select-autopilot-project"
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+      </div>
+      {selectedProjectId && (
+        <ContinuousWorkPanel projectId={selectedProjectId} />
+      )}
+    </div>
   );
 }

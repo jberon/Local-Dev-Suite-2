@@ -32,6 +32,7 @@ import budgetRoutes from "./routes/budget";
 import reviewRoutes from "./routes/review";
 import competitiveFeaturesRoutes from "./routes/competitive-features";
 import selfEditRoutes from "./routes/self-edit";
+import continuousWorkRoutes from "./routes/continuous-work";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -190,6 +191,9 @@ export async function registerRoutes(
 
   // --- Platform Self-Edit ---
   app.use("/api/self-edit", apiRateLimiter, selfEditRoutes);
+
+  // --- Continuous Work Mode (Autopilot) ---
+  app.use("/api/projects", apiRateLimiter, continuousWorkRoutes);
 
   // --- Generation Metrics ---
   app.get("/api/generation-metrics", apiRateLimiter, async (_req, res) => {

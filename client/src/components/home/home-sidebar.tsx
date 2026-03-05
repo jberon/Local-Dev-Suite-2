@@ -33,6 +33,7 @@ interface HomeSidebarProps {
   onCreateProject: () => void;
   onImportCode?: () => void;
   onTemplateSelect?: () => void;
+  autopilotActive?: boolean;
 }
 
 export function HomeSidebar({
@@ -41,6 +42,7 @@ export function HomeSidebar({
   onCreateProject,
   onImportCode,
   onTemplateSelect,
+  autopilotActive = false,
 }: HomeSidebarProps) {
   const { isFeatureVisible } = useExperienceLevel();
   return (
@@ -127,6 +129,9 @@ export function HomeSidebar({
                 >
                   <Zap className="h-4 w-4" />
                   <span>Autopilot</span>
+                  {autopilotActive && (
+                    <span className="ml-auto h-2 w-2 rounded-full bg-emerald-500 animate-pulse" data-testid="indicator-autopilot-active" />
+                  )}
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {isFeatureVisible("nav-agents") && (

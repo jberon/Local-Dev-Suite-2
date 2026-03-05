@@ -65,6 +65,7 @@ export function HomeScreen({
   const [showImportUrl, setShowImportUrl] = useState(false);
   const [showCodeImport, setShowCodeImport] = useState(false);
   const [showTemplateSelector, setShowTemplateSelector] = useState(false);
+  const [autopilotActive, setAutopilotActive] = useState(false);
   const { toast } = useToast();
 
   const isMobile = useIsMobile();
@@ -168,6 +169,7 @@ export function HomeScreen({
           onCreateProject={onCreateProject}
           onImportCode={() => setShowCodeImport(true)}
           onTemplateSelect={() => setShowTemplateSelector(true)}
+          autopilotActive={autopilotActive}
         />
 
         <main className="flex-1 overflow-y-auto">
@@ -192,7 +194,7 @@ export function HomeScreen({
               }} />
             </div>
           ) : activeNav === "Autopilot" ? (
-            <AutopilotView projects={projects} onSelectProject={onSelectProject} />
+            <AutopilotView projects={projects} onSelectProject={onSelectProject} onSessionChange={setAutopilotActive} />
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (
@@ -321,7 +323,7 @@ export function HomeScreen({
   );
 }
 
-function AutopilotView({ projects, onSelectProject }: { projects: ProjectListItem[]; onSelectProject: (id: string) => void }) {
+function AutopilotView({ projects, onSelectProject, onSessionChange }: { projects: ProjectListItem[]; onSelectProject: (id: string) => void; onSessionChange?: (active: boolean) => void }) {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
 
   if (projects.length === 0) {
@@ -351,7 +353,7 @@ function AutopilotView({ projects, onSelectProject }: { projects: ProjectListIte
         </select>
       </div>
       {selectedProjectId && (
-        <ContinuousWorkPanel projectId={selectedProjectId} />
+        <ContinuousWorkPanel projectId={selectedProjectId} onSessionChange={onSessionChange} />
       )}
     </div>
   );

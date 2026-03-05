@@ -213,6 +213,8 @@ class ContinuousWorkService extends BaseService {
         await this.runDecidePhase(projectId, session, signal);
         if (signal.aborted) break;
 
+        await this.saveIterationToProject(projectId, session);
+
         await this.delay(PACE_DELAYS[session.config.pace], signal);
       } catch (err) {
         if (signal.aborted) break;
@@ -411,6 +413,36 @@ Respond in JSON: {"continue": true/false, "reason": "why", "nextFocus": "what to
       session.phase = "paused";
       this.abortControllers.get(projectId)?.abort();
       this.broadcast(projectId, "session_auto_paused", { reason, iteration: session.iteration });
+    }
+  }
+
+  private async saveIterationToProject(projectId: string, session: ContinuousSessionState): Promise<void> {
+    try {
+      const project = await storage.getProject(projectId);
+      if (!project) return;
+
+      const iterationEntries = session.workLog.filter(e => e.iteration === session.iteration);
+      if (iterationEntries.length === 0) return;
+
+      const summary = iterationEntries
+        .map(e => `**${e.persona ? PERSONAS.find(p => p.id === e.persona)?.name || e.persona : "System"}** (${e.phase}): ${e.action}\n${e.result}`)
+        .join("\n\n");
+
+      const messages = Array.isArray(project.messages) ? [...project.messages] : [];
+      messages.push({
+        id: `autopilot-${session.iteration}-${Date.now()}`,
+        role: "assistant" as const,
+        content: `🤖 **Autopilot Cycle ${session.iteration}**\n\n${summary}`,
+        timestamp: Date.now(),
+      });
+
+      if (messages.length > 500) {
+        messages.splice(0, messages.length - 500);
+      }
+
+      await storage.updateProject(projectId, { messages });
+    } catch (err) {
+      this.logWarn(`Failed to save iteration to project: ${getErrorMessage(err)}`);
     }
   }
 

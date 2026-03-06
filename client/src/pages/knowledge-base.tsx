@@ -199,35 +199,66 @@ export default function KnowledgeBasePage() {
   useEffect(() => {
     if (!isResearching || !projectId) return;
 
-    const es = new EventSource(`/api/projects/${projectId}/knowledge-base/stream`);
+    let es: EventSource | null = null;
+    let retryCount = 0;
+    const maxRetries = 5;
+    let retryTimeout: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
 
     const EVENT_TYPES = [
       "research_started", "topic_started", "searching", "search_empty",
       "entries_added", "topic_completed", "topic_error", "research_completed", "error"
     ];
 
-    const handleEvent = (type: string) => (e: MessageEvent) => {
-      try {
-        const data = JSON.parse(e.data);
-        const event: ResearchEvent = { type, ...data };
-        setResearchEvents(prev => [...prev, event]);
+    const connect = () => {
+      if (closed) return;
+      es = new EventSource(`/api/projects/${projectId}/knowledge-base/stream`);
 
-        if (type === "research_completed" || type === "error") {
+      const handleEvent = (type: string) => (e: MessageEvent) => {
+        try {
+          const data = JSON.parse(e.data);
+          const event: ResearchEvent = { type, ...data };
+          setResearchEvents(prev => [...prev, event]);
+
+          if (type === "research_completed" || type === "error") {
+            setIsResearching(false);
+            invalidateKB();
+            cleanup();
+          }
+        } catch {}
+      };
+
+      EVENT_TYPES.forEach(type => es!.addEventListener(type, handleEvent(type) as EventListener));
+
+      es.onopen = () => {
+        retryCount = 0;
+      };
+
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        if (closed) return;
+        if (retryCount < maxRetries) {
+          const delay = Math.min(1000 * Math.pow(2, retryCount), 16000);
+          retryCount++;
+          retryTimeout = setTimeout(connect, delay);
+        } else {
           setIsResearching(false);
           invalidateKB();
-          es.close();
         }
-      } catch {}
+      };
     };
 
-    EVENT_TYPES.forEach(type => es.addEventListener(type, handleEvent(type) as EventListener));
-
-    es.onerror = () => {
-      setIsResearching(false);
-      es.close();
+    const cleanup = () => {
+      closed = true;
+      if (retryTimeout) clearTimeout(retryTimeout);
+      es?.close();
+      es = null;
     };
 
-    return () => es.close();
+    connect();
+
+    return cleanup;
   }, [isResearching, projectId, queryClient]);
 
   const handleStartResearch = useCallback(() => {

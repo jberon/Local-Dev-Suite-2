@@ -17,6 +17,7 @@ interface ResearchSession {
   abortController: AbortController;
   sseWriters: Set<SSEWriter>;
   isRunning: boolean;
+  startedAt: number;
 }
 
 interface TFIDFIndex {
@@ -33,11 +34,14 @@ const DEPTH_CONFIG: Record<ResearchDepth, { queriesPerTopic: number; maxResults:
   deep: { queriesPerTopic: 5, maxResults: 5 },
 };
 
+const MAX_INDEX_CACHE_SIZE = 50;
+const SESSION_TTL_MS = 30 * 60 * 1000;
+
 class KnowledgeBaseService extends BaseService {
   private static instance: KnowledgeBaseService | undefined;
   private sessions = new Map<string, ResearchSession>();
   private indices = new Map<string, TFIDFIndex>();
-  private serperApiKey: string = "";
+  private sessionCleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   private constructor() {
     super("KnowledgeBaseService");
@@ -56,15 +60,35 @@ class KnowledgeBaseService extends BaseService {
     }
     this.sessions.clear();
     this.indices.clear();
+    if (this.sessionCleanupTimer) {
+      clearInterval(this.sessionCleanupTimer);
+      this.sessionCleanupTimer = null;
+    }
   }
 
-  protected async doInitialize(): Promise<void> {}
+  protected async doInitialize(): Promise<void> {
+    this.sessionCleanupTimer = setInterval(() => this.cleanupStaleSessions(), 60_000);
+  }
   protected async doShutdown(): Promise<void> {
     this.destroy();
   }
 
-  setSerperApiKey(key: string): void {
-    this.serperApiKey = key;
+  private cleanupStaleSessions(): void {
+    const now = Date.now();
+    for (const [projectId, session] of this.sessions) {
+      if (!session.isRunning && (now - (session.startedAt || 0)) > SESSION_TTL_MS) {
+        session.abortController.abort();
+        this.sessions.delete(projectId);
+        logger.info("[knowledge-base] Cleaned up stale session", { projectId });
+      }
+    }
+    if (this.indices.size > MAX_INDEX_CACHE_SIZE) {
+      const keysToRemove = [...this.indices.keys()].slice(0, this.indices.size - MAX_INDEX_CACHE_SIZE);
+      for (const key of keysToRemove) {
+        this.indices.delete(key);
+      }
+      logger.info("[knowledge-base] Evicted TF-IDF cache entries", { evicted: keysToRemove.length });
+    }
   }
 
   getSession(projectId: string): ResearchSession | undefined {
@@ -161,10 +185,6 @@ class KnowledgeBaseService extends BaseService {
       throw new Error("Research session already running for this project");
     }
 
-    if (serperApiKey) {
-      this.serperApiKey = serperApiKey;
-    }
-
     const project = await storage.getProject(projectId);
     if (!project) throw new Error("Project not found");
 
@@ -181,17 +201,20 @@ class KnowledgeBaseService extends BaseService {
 
     if (!kb) throw new Error("Failed to create/update knowledge base");
 
+    const apiKey = serperApiKey || "";
+
     const session: ResearchSession = {
       projectId,
       knowledgeBaseId: kb.id,
       abortController: new AbortController(),
       sseWriters: new Set(),
       isRunning: true,
+      startedAt: Date.now(),
     };
 
     this.sessions.set(projectId, session);
 
-    this.runResearch(projectId, topics, depth, project, kb).catch((err) => {
+    this.runResearch(projectId, topics, depth, project, kb, apiKey).catch((err) => {
       logger.error("[knowledge-base] Research failed", { error: getErrorMessage(err) });
       this.broadcast(projectId, "error", { message: getErrorMessage(err) });
     }).finally(() => {
@@ -205,7 +228,8 @@ class KnowledgeBaseService extends BaseService {
     topics: string[],
     depth: ResearchDepth,
     project: { name: string; description?: string },
-    kb: KnowledgeBase
+    kb: KnowledgeBase,
+    serperApiKey: string
   ): Promise<void> {
     const config = DEPTH_CONFIG[depth];
     const session = this.sessions.get(projectId);
@@ -241,7 +265,7 @@ class KnowledgeBaseService extends BaseService {
 
           this.broadcast(projectId, "searching", { query, topic });
 
-          const searchResult = await searchWeb(query, this.serperApiKey);
+          const searchResult = await searchWeb(query, serperApiKey);
           if (!searchResult.success || searchResult.results.length === 0) {
             this.broadcast(projectId, "search_empty", { query });
             continue;

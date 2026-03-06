@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb, integer, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const knowledgeEntrySourceSchema = z.enum(["web", "manual", "documentation", "api-docs"]);
@@ -23,7 +23,7 @@ export const knowledgeBases = pgTable("knowledge_bases", {
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 }, (table) => [
-  index("knowledge_bases_project_id_idx").on(table.projectId),
+  uniqueIndex("knowledge_bases_project_id_idx").on(table.projectId),
 ]);
 
 export const insertKnowledgeBaseSchema = createInsertSchema(knowledgeBases).omit({

@@ -104,8 +104,8 @@ router.get("/:id/knowledge-base/entries", asyncHandler(async (req, res) => {
   }
 
   const category = req.query.category as string | undefined;
-  const limit = parseInt(req.query.limit as string) || 100;
-  const offset = parseInt(req.query.offset as string) || 0;
+  const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 100, 1), 500);
+  const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
 
   const entries = await storage.getKnowledgeEntries(kb.id, { category, limit, offset });
   const total = await storage.getKnowledgeEntryCount(kb.id);
@@ -170,7 +170,7 @@ router.get("/:id/knowledge-base/search", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Query parameter 'q' is required" });
   }
 
-  const limit = parseInt(req.query.limit as string) || 10;
+  const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 50);
   const results = await knowledgeBaseService.search(projectId, query, limit);
   res.json({ results });
 }));

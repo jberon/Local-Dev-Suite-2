@@ -94,6 +94,8 @@ Per-project online research engine that downloads, stores, and retrieves structu
 
 **Naming note:** Drizzle table variable is `kbResearchEntries`, DB table is `kb_research_entries`, TypeScript types are `KBResearchEntry` / `InsertKBResearchEntry`. NOT `knowledgeEntries` (that name is taken by `shared/schema/agents.ts`).
 
+**Data integrity:** `knowledge_bases.projectId` has a unique index to prevent duplicate KBs per project under concurrent creation.
+
 ### Storage Interface (`server/storage.ts`)
 8 methods on `IStorage`:
 - `getKnowledgeBase(projectId)` — Get KB by project
@@ -119,11 +121,17 @@ Per-project online research engine that downloads, stores, and retrieves structu
 | `getRelevantKnowledge(projectId, prompt, maxTokens)` | Formatted context for LLM prompts |
 | `addSSEWriter / removeSSEWriter` | Manage SSE connections for real-time updates |
 | `getSession(projectId)` | Get current research session state |
-| `setSerperApiKey(key)` | Configure web search API key |
 
-**Research depth levels:** quick (3 queries/topic), standard (5), deep (8)
+**Research depth levels:** quick (1 query/topic), standard (3), deep (5)
 
-**SSE events emitted:** `topic_started`, `query_started`, `result_found`, `topic_completed`, `research_completed`, `research_error`
+**SSE events emitted:** `research_started`, `topic_started`, `searching`, `search_empty`, `entries_added`, `topic_completed`, `topic_error`, `research_completed`, `error`
+
+**Resilience features:**
+- Session TTL cleanup (30 min) with 60s sweep interval for stale sessions
+- TF-IDF cache size capped at 50 projects (oldest evicted)
+- Serper API key passed per-call (not stored on singleton)
+- Input validation: entry limit clamped 1-500, search limit 1-50
+- SSE reconnection with exponential backoff (up to 5 retries, max 16s delay)
 
 ### API Routes (`server/routes/knowledge-base.ts`)
 All prefixed with `/api/projects/:id/knowledge-base`. Registered via `app.use("/api/projects", apiRateLimiter, knowledgeBaseRoutes)`.

@@ -17,26 +17,45 @@ export function useBusinessHubStream({ projectId, enabled, onEvent }: UseBusines
   const [connected, setConnected] = useState(false);
   const eventSourceRef = useRef<EventSource | null>(null);
   const onEventRef = useRef(onEvent);
+  const retryCountRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   onEventRef.current = onEvent;
 
   const connect = useCallback(() => {
     if (!projectId || !enabled) return;
 
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+    }
+
     const es = new EventSource(`/api/projects/${projectId}/business-hub/stream`);
     eventSourceRef.current = es;
 
-    es.onopen = () => setConnected(true);
+    es.onopen = () => {
+      setConnected(true);
+      retryCountRef.current = 0;
+    };
+
     es.onerror = () => {
       setConnected(false);
       es.close();
-      setTimeout(() => connect(), 3000);
+      eventSourceRef.current = null;
+
+      const backoff = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
+      retryCountRef.current++;
+      retryTimerRef.current = setTimeout(() => connect(), backoff);
     };
 
     const handleEvent = (type: string) => (e: MessageEvent) => {
       try {
         const data = JSON.parse(e.data);
         const event: BusinessHubEvent = { type, data, timestamp: Date.now() };
-        setEvents(prev => [...prev.slice(-100), event]);
+        setEvents(prev => [...prev.slice(-200), event]);
         onEventRef.current?.(event);
       } catch {}
     };
@@ -44,19 +63,24 @@ export function useBusinessHubStream({ projectId, enabled, onEvent }: UseBusines
     const eventTypes = [
       "iteration_start", "phase_change", "executive_working", "executive_complete",
       "deliverable_created", "budget_update", "iteration_complete", "complete",
-      "stopped", "phase_error",
+      "stopped", "phase_error", "budget_exhausted",
     ];
     eventTypes.forEach(type => es.addEventListener(type, handleEvent(type)));
-
-    return () => {
-      es.close();
-      setConnected(false);
-    };
   }, [projectId, enabled]);
 
   useEffect(() => {
-    const cleanup = connect();
-    return () => cleanup?.();
+    connect();
+    return () => {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+      setConnected(false);
+    };
   }, [connect]);
 
   const clearEvents = useCallback(() => setEvents([]), []);

@@ -3,12 +3,11 @@ import { useParams, Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import {
   ArrowLeft,
@@ -19,18 +18,21 @@ import {
   FileText,
   Activity,
   Loader2,
-  DollarSign,
   Settings,
   ChevronDown,
   ChevronUp,
+  AlertTriangle,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { ExecutiveCard } from "@/components/business-hub/executive-card";
 import { BudgetDisplay } from "@/components/business-hub/budget-display";
 import { ActivityFeed } from "@/components/business-hub/activity-feed";
 import { DeliverableViewer } from "@/components/business-hub/deliverable-viewer";
+import { PhaseIndicator } from "@/components/business-hub/phase-indicator";
 import { useBusinessHubStream, type BusinessHubEvent } from "@/hooks/use-business-hub-stream";
 
-type ActivePanel = "team" | "activity" | "deliverables";
+type ActivePanel = "activity" | "deliverables";
 
 export default function BusinessHubPage() {
   const params = useParams<{ projectId: string }>();
@@ -43,9 +45,10 @@ export default function BusinessHubPage() {
   const [maxIterations, setMaxIterations] = useState("5");
   const [isStarting, setIsStarting] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [activePanel, setActivePanel] = useState<ActivePanel>("team");
+  const [activePanel, setActivePanel] = useState<ActivePanel>("activity");
   const [activeExecId, setActiveExecId] = useState<string | null>(null);
   const [activeAction, setActiveAction] = useState<string>("");
+  const [currentIteration, setCurrentIteration] = useState(0);
 
   const { data: hubData, isLoading: isHubLoading } = useQuery<{
     hub: any;
@@ -102,13 +105,24 @@ export default function BusinessHubPage() {
       toast({ title: "New deliverable", description: event.data.title as string });
     } else if (event.type === "budget_update") {
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+    } else if (event.type === "iteration_start") {
+      setCurrentIteration(event.data.iteration as number);
+    } else if (event.type === "budget_exhausted") {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
+      toast({
+        title: "Budget exhausted",
+        description: "The executive team has used the entire budget and stopped.",
+        variant: "destructive",
+      });
     } else if (event.type === "complete") {
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
       toast({ title: "Executive team finished", description: `Completed ${event.data.totalIterations} iterations` });
+      setActiveExecId(null);
+      setActiveAction("");
     }
   }, [projectId, queryClient, toast]);
 
-  const { events } = useBusinessHubStream({
+  const { events, connected } = useBusinessHubStream({
     projectId,
     enabled: hubData?.isRunning || false,
     onEvent,
@@ -119,7 +133,7 @@ export default function BusinessHubPage() {
     setIsStarting(true);
     try {
       const budgetCents = Math.round(parseFloat(budget) * 100);
-      const res = await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
+      await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
         budget: budgetCents,
         config: {
           pace,
@@ -127,7 +141,6 @@ export default function BusinessHubPage() {
           webSearchEnabled: true,
         },
       });
-      const data = await res.json();
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
       toast({ title: "Executive team started", description: "Your AI business team is now working." });
     } catch (err: any) {
@@ -154,6 +167,7 @@ export default function BusinessHubPage() {
   const activities = activitiesData?.activities || [];
   const deliverables = deliverablesData?.deliverables || [];
   const currentPhase = hubData?.currentPhase;
+  const budgetExhausted = hub && hub.budgetSpent >= hub.budget && hub.budget > 0;
 
   const strategy = hub?.strategy || {};
   const hasStrategy = !!strategy.businessModel;
@@ -168,7 +182,7 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
-      <div className="border-b px-4 py-3">
+      <div className="border-b px-4 py-3 space-y-2">
         <div className="flex items-center gap-3">
           <Link href="/">
             <Button variant="ghost" size="icon" data-testid="button-back">
@@ -178,22 +192,38 @@ export default function BusinessHubPage() {
           <div className="p-2 rounded-md bg-primary/10">
             <Briefcase className="h-5 w-5 text-primary" />
           </div>
-          <div className="flex-1">
-            <h1 className="font-semibold text-lg">Business Hub</h1>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="font-semibold text-lg">Business Hub</h1>
+              {isRunning && (
+                connected ? (
+                  <Wifi className="h-3.5 w-3.5 text-green-500" />
+                ) : (
+                  <WifiOff className="h-3.5 w-3.5 text-yellow-500" />
+                )
+              )}
+            </div>
             <p className="text-sm text-muted-foreground">
               {isRunning ? (
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-                  Team active — {currentPhase?.toUpperCase()} phase
+                  Team active
+                </span>
+              ) : budgetExhausted ? (
+                <span className="flex items-center gap-1.5 text-amber-500">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  Budget exhausted — increase budget to continue
                 </span>
               ) : (
                 "AI executive team for your app"
               )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3 shrink-0">
             {hub && (
-              <BudgetDisplay budget={hub.budget} budgetSpent={hub.budgetSpent} />
+              <div className="hidden md:block">
+                <BudgetDisplay budget={hub.budget} budgetSpent={hub.budgetSpent} />
+              </div>
             )}
             {isRunning ? (
               <Button variant="destructive" size="sm" onClick={handleStop} data-testid="button-stop">
@@ -203,11 +233,15 @@ export default function BusinessHubPage() {
             ) : (
               <Button size="sm" onClick={handleStart} disabled={isStarting} data-testid="button-start">
                 {isStarting ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Play className="h-4 w-4 mr-1" />}
-                Start Team
+                {hub ? "Resume Team" : "Start Team"}
               </Button>
             )}
           </div>
         </div>
+
+        {isRunning && currentPhase && (
+          <PhaseIndicator currentPhase={currentPhase} iteration={currentIteration} />
+        )}
       </div>
 
       <div className="flex-1 overflow-hidden flex">
@@ -229,8 +263,13 @@ export default function BusinessHubPage() {
             ))}
           </div>
 
-          {!isRunning && !hub && (
+          {!isRunning && (
             <div className="p-3 border-t space-y-3">
+              {hub && (
+                <div className="md:hidden">
+                  <BudgetDisplay budget={hub.budget} budgetSpent={hub.budgetSpent} />
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="budget" className="text-xs">Budget ($)</Label>
                 <Input
@@ -246,7 +285,7 @@ export default function BusinessHubPage() {
               </div>
 
               <div
-                className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors"
                 onClick={() => setShowSettings(!showSettings)}
                 data-testid="toggle-hub-settings"
               >
@@ -291,9 +330,9 @@ export default function BusinessHubPage() {
         <div className="flex-1 flex flex-col overflow-hidden">
           <div className="border-b px-4 py-2 flex items-center gap-1">
             <Button
-              variant={activePanel === "team" ? "secondary" : "ghost"}
+              variant={activePanel === "activity" ? "secondary" : "ghost"}
               size="sm"
-              onClick={() => setActivePanel("team")}
+              onClick={() => setActivePanel("activity")}
               data-testid="panel-tab-team"
             >
               <Activity className="h-4 w-4 mr-1" />
@@ -317,10 +356,10 @@ export default function BusinessHubPage() {
           </div>
 
           <div className="flex-1 overflow-hidden p-4">
-            {activePanel === "team" && (
+            {activePanel === "activity" && (
               <div className="h-full flex flex-col gap-4">
                 {hasStrategy && (
-                  <Card>
+                  <Card data-testid="card-strategy">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-sm">Current Strategy</CardTitle>
                     </CardHeader>

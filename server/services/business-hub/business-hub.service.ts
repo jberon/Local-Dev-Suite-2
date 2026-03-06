@@ -161,6 +161,11 @@ class BusinessHubService extends BaseService {
     let iteration = hub.iteration || 0;
 
     while (!signal.aborted && iteration < maxIterations) {
+      if (hub.budgetSpent >= hub.budget) {
+        logger.info("Business hub budget exhausted", { projectId: session.projectId, spent: hub.budgetSpent, budget: hub.budget });
+        break;
+      }
+
       iteration++;
       this.broadcast(session, "iteration_start", { iteration });
 
@@ -168,6 +173,7 @@ class BusinessHubService extends BaseService {
 
       for (const phase of PHASE_ORDER) {
         if (signal.aborted) break;
+        if (hub.budgetSpent >= hub.budget) break;
 
         session.phase = phase;
         this.broadcast(session, "phase_change", { phase, iteration });
@@ -187,9 +193,16 @@ class BusinessHubService extends BaseService {
       this.broadcast(session, "iteration_complete", { iteration });
     }
 
+    const budgetExhausted = hub.budgetSpent >= hub.budget;
+
     if (!signal.aborted) {
-      await storage.updateBusinessHub(hub.id, { status: "idle", iteration });
-      this.broadcast(session, "complete", { totalIterations: iteration });
+      if (budgetExhausted) {
+        await storage.updateBusinessHub(hub.id, { status: "paused", iteration });
+        this.broadcast(session, "budget_exhausted", { spent: hub.budgetSpent, budget: hub.budget, totalIterations: iteration });
+      } else {
+        await storage.updateBusinessHub(hub.id, { status: "idle", iteration });
+        this.broadcast(session, "complete", { totalIterations: iteration });
+      }
       this.sessions.delete(session.projectId);
     }
   }
@@ -299,7 +312,9 @@ class BusinessHubService extends BaseService {
         }
 
         if (parsed.budgetSpent && parsed.budgetSpent > 0) {
-          budgetSpent += parsed.budgetSpent;
+          const cappedSpend = Math.min(parsed.budgetSpent, budgetRemaining);
+          if (cappedSpend <= 0) continue;
+          budgetSpent += cappedSpend;
           budgetRemaining = budget - budgetSpent;
           await storage.updateBusinessHub(hub.id, { budgetSpent });
           hub.budgetSpent = budgetSpent;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ReactMarkdown from "react-markdown";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ import {
   CheckCircle2,
   Clock,
   Rocket,
+  Type,
+  Code,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -65,8 +68,18 @@ const EXEC_EMOJIS: Record<string, string> = {
 
 export function DeliverableViewer({ deliverables, projectId }: DeliverableViewerProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [rawViewIds, setRawViewIds] = useState<Set<string>>(new Set());
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const toggleRawView = (id: string) => {
+    setRawViewIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const updateMutation = useMutation({
     mutationFn: async ({ delivId, status }: { delivId: string; status: string }) => {
@@ -130,10 +143,28 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
               </CardHeader>
               {isExpanded && (
                 <CardContent className="p-3 pt-0 space-y-3">
-                  <div className="bg-muted/30 rounded-md p-3 text-sm whitespace-pre-wrap max-h-[400px] overflow-y-auto">
-                    {d.content}
+                  <div className="bg-muted/30 rounded-md p-3 text-sm max-h-[400px] overflow-y-auto">
+                    {rawViewIds.has(d.id) ? (
+                      <pre className="whitespace-pre-wrap font-mono text-xs">{d.content}</pre>
+                    ) : (
+                      <div className="prose prose-sm dark:prose-invert max-w-none prose-headings:text-sm prose-headings:font-semibold prose-p:text-sm prose-li:text-sm">
+                        <ReactMarkdown>{d.content}</ReactMarkdown>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => toggleRawView(d.id)}
+                      data-testid={`button-toggle-raw-${d.id}`}
+                    >
+                      {rawViewIds.has(d.id) ? (
+                        <><Type className="h-3 w-3 mr-1" />Formatted</>
+                      ) : (
+                        <><Code className="h-3 w-3 mr-1" />Raw</>
+                      )}
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

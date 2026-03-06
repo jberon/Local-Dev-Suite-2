@@ -182,35 +182,35 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
-      <div className="border-b px-4 py-3 space-y-2">
-        <div className="flex items-center gap-3">
+      <div className="border-b border-border/30 px-6 py-4 space-y-3">
+        <div className="flex items-center gap-4">
           <Link href="/">
-            <Button variant="ghost" size="icon" data-testid="button-back">
+            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl" data-testid="button-back">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
-          <div className="p-2 rounded-md bg-primary/10">
+          <div className="p-2.5 rounded-2xl bg-primary/8">
             <Briefcase className="h-5 w-5 text-primary" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="font-semibold text-lg">Business Hub</h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-semibold text-xl tracking-tight">Business Hub</h1>
               {isRunning && (
                 connected ? (
-                  <Wifi className="h-3.5 w-3.5 text-green-500" />
+                  <Wifi className="h-3.5 w-3.5 text-emerald-500" />
                 ) : (
-                  <WifiOff className="h-3.5 w-3.5 text-yellow-500" />
+                  <WifiOff className="h-3.5 w-3.5 text-amber-500" />
                 )
               )}
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground mt-0.5">
               {isRunning ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+                <span className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                   Team active
                 </span>
               ) : budgetExhausted ? (
-                <span className="flex items-center gap-1.5 text-amber-500">
+                <span className="flex items-center gap-2 text-amber-500">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   Budget exhausted — increase budget to continue
                 </span>
@@ -226,13 +226,13 @@ export default function BusinessHubPage() {
               </div>
             )}
             {isRunning ? (
-              <Button variant="destructive" size="sm" onClick={handleStop} data-testid="button-stop">
-                <Square className="h-4 w-4 mr-1" />
+              <Button variant="destructive" size="sm" className="rounded-xl" onClick={handleStop} data-testid="button-stop">
+                <Square className="h-4 w-4 mr-1.5" />
                 Stop
               </Button>
             ) : (
-              <Button size="sm" onClick={handleStart} disabled={isStarting} data-testid="button-start">
-                {isStarting ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Play className="h-4 w-4 mr-1" />}
+              <Button size="sm" className="rounded-xl" onClick={handleStart} disabled={isStarting} data-testid="button-start">
+                {isStarting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Play className="h-4 w-4 mr-1.5" />}
                 {hub ? "Resume Team" : "Start Team"}
               </Button>
             )}
@@ -245,14 +245,14 @@ export default function BusinessHubPage() {
       </div>
 
       <div className="flex-1 overflow-hidden flex">
-        <div className="w-72 border-r flex flex-col shrink-0">
-          <div className="p-3 border-b">
-            <h3 className="font-medium text-sm flex items-center gap-2">
-              <Users className="h-4 w-4" />
+        <div className="w-72 border-r border-border/30 flex flex-col shrink-0 bg-muted/20">
+          <div className="px-4 py-3.5 border-b border-border/30">
+            <h3 className="font-medium text-sm flex items-center gap-2.5 tracking-tight">
+              <Users className="h-4 w-4 text-muted-foreground" />
               Executive Team
             </h3>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
             {executives.map((exec) => (
               <ExecutiveCard
                 key={exec.id}
@@ -264,14 +264,14 @@ export default function BusinessHubPage() {
           </div>
 
           {!isRunning && (
-            <div className="p-3 border-t space-y-3">
+            <div className="p-4 border-t border-border/30 space-y-3">
               {hub && (
                 <div className="md:hidden">
                   <BudgetDisplay budget={hub.budget} budgetSpent={hub.budgetSpent} />
                 </div>
               )}
               <div className="space-y-2">
-                <Label htmlFor="budget" className="text-xs">Budget ($)</Label>
+                <Label htmlFor="budget" className="text-xs text-muted-foreground">Budget ($)</Label>
                 <Input
                   id="budget"
                   value={budget}
@@ -280,26 +280,27 @@ export default function BusinessHubPage() {
                   type="number"
                   step="0.01"
                   min="0"
+                  className="rounded-xl"
                   data-testid="input-budget"
                 />
               </div>
 
               <div
-                className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors"
+                className="flex items-center gap-2 cursor-pointer text-xs text-muted-foreground hover:text-foreground transition-colors duration-200"
                 onClick={() => setShowSettings(!showSettings)}
                 data-testid="toggle-hub-settings"
               >
-                <Settings className="h-3 w-3" />
+                <Settings className="h-3.5 w-3.5" />
                 <span>Settings</span>
-                {showSettings ? <ChevronUp className="h-3 w-3 ml-auto" /> : <ChevronDown className="h-3 w-3 ml-auto" />}
+                {showSettings ? <ChevronUp className="h-3.5 w-3.5 ml-auto" /> : <ChevronDown className="h-3.5 w-3.5 ml-auto" />}
               </div>
 
               {showSettings && (
-                <div className="space-y-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs">Pace</Label>
+                <div className="space-y-3 animate-in fade-in">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Pace</Label>
                     <Select value={pace} onValueChange={setPace}>
-                      <SelectTrigger className="h-8 text-xs" data-testid="select-pace">
+                      <SelectTrigger className="h-9 text-xs rounded-xl" data-testid="select-pace">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -309,15 +310,15 @@ export default function BusinessHubPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Max Iterations</Label>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Max Iterations</Label>
                     <Input
                       value={maxIterations}
                       onChange={(e) => setMaxIterations(e.target.value)}
                       type="number"
                       min="1"
                       max="50"
-                      className="h-8 text-xs"
+                      className="h-9 text-xs rounded-xl"
                       data-testid="input-max-iterations"
                     />
                   </div>
@@ -328,34 +329,36 @@ export default function BusinessHubPage() {
         </div>
 
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="border-b px-4 py-2 flex items-center gap-1">
+          <div className="border-b border-border/30 px-5 py-2.5 flex items-center gap-1.5">
             <Button
               variant={activePanel === "activity" ? "secondary" : "ghost"}
               size="sm"
+              className="rounded-xl"
               onClick={() => setActivePanel("activity")}
               data-testid="panel-tab-team"
             >
-              <Activity className="h-4 w-4 mr-1" />
+              <Activity className="h-4 w-4 mr-1.5" />
               Activity
               {activities.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-[10px] py-0">{activities.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 text-[10px] py-0 rounded-full">{activities.length}</Badge>
               )}
             </Button>
             <Button
               variant={activePanel === "deliverables" ? "secondary" : "ghost"}
               size="sm"
+              className="rounded-xl"
               onClick={() => setActivePanel("deliverables")}
               data-testid="panel-tab-deliverables"
             >
-              <FileText className="h-4 w-4 mr-1" />
+              <FileText className="h-4 w-4 mr-1.5" />
               Deliverables
               {deliverables.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-[10px] py-0">{deliverables.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 text-[10px] py-0 rounded-full">{deliverables.length}</Badge>
               )}
             </Button>
           </div>
 
-          <div className="flex-1 overflow-hidden p-4">
+          <div className="flex-1 overflow-hidden p-5">
             {activePanel === "activity" && (
               <div className="h-full flex flex-col gap-4">
                 {hasStrategy && (

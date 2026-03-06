@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles } from "lucide-react";
+import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles, MoreHorizontal, ChevronUp, ChevronDown } from "lucide-react";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 interface BarItem {
@@ -16,20 +17,17 @@ interface BarItem {
   action?: "toggle" | "set";
 }
 
-const CORE_ITEMS: BarItem[] = [
+const ESSENTIAL_ITEMS: BarItem[] = [
   { key: "files", icon: FolderTree, label: "Files", panelKey: "showFileExplorer", stateKey: "showFileExplorer", feature: "file-explorer" },
-  { key: "database", icon: Database, label: "Database", panelKey: "showDatabasePanel", stateKey: "showDatabasePanel", feature: "database-panel" },
-  { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
   { key: "components", icon: Library, label: "Components", panelKey: "showComponentLibrary", stateKey: "showComponentLibrary" },
-];
-
-const TOOLS_ITEMS: BarItem[] = [
+  { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
   { key: "errors", icon: AlertCircle, label: "Errors", panelKey: "showErrorRecovery", stateKey: "showErrorRecovery" },
-  { key: "prompt", icon: Sparkles, label: "Enhance Prompt", panelKey: "showPromptEnhancer", stateKey: "", action: "toggle" },
   { key: "share", icon: Share2, label: "Share / Export", panelKey: "showShareDialog", stateKey: "", action: "set" },
 ];
 
-const ADVANCED_ITEMS: BarItem[] = [
+const MORE_ITEMS: BarItem[] = [
+  { key: "database", icon: Database, label: "Database", panelKey: "showDatabasePanel", stateKey: "showDatabasePanel", feature: "database-panel" },
+  { key: "prompt", icon: Sparkles, label: "Enhance Prompt", panelKey: "showPromptEnhancer", stateKey: "", action: "toggle" },
   { key: "pipeline", icon: Workflow, label: "Build Progress", panelKey: "showBuildProgress", stateKey: "showBuildProgress", feature: "build-progress" },
   { key: "testing", icon: TestTube, label: "Testing", panelKey: "showSelfTesting", stateKey: "showSelfTesting", feature: "self-testing" },
   { key: "features", icon: ListChecks, label: "Features", panelKey: "showFeatureManifest", stateKey: "showFeatureManifest", feature: "feature-manifest" },
@@ -49,6 +47,7 @@ export function ActivityBar() {
   const llmConnected = !!w.llmConnected;
   const testModeConnected = w.testModeConnected;
   const errorCount = w.appErrors.length;
+  const [showMore, setShowMore] = useState(false);
 
   const panelStates: Record<string, boolean> = {
     showFileExplorer: w.panels.showFileExplorer,
@@ -95,9 +94,9 @@ export function ActivityBar() {
             size="icon"
             onClick={() => handleClick(item)}
             data-testid={`button-strip-${item.key}`}
-            className={`${active ? "toggle-elevate toggle-elevated" : ""} relative`}
+            className={`${active ? "toggle-elevate toggle-elevated" : ""} relative h-9 w-9 transition-colors duration-200`}
           >
-            <item.icon className={`h-4 w-4 ${
+            <item.icon className={`h-[18px] w-[18px] ${
               isError && errorCount > 0 ? "text-red-500" :
               isAI && (isGenerating || isPlanning) ? "text-purple-500 animate-pulse" :
               ""
@@ -114,63 +113,92 @@ export function ActivityBar() {
     );
   };
 
-  const renderSection = (items: BarItem[], label: string) => {
-    const visible = items.filter(i => !i.feature || isFeatureVisible(i.feature));
-    if (visible.length === 0) return null;
-    return (
-      <>
-        <div className="mx-2 border-t border-border/40" />
-        <div className="flex flex-col items-center py-2 gap-1">
-          <span className="text-[9px] uppercase tracking-wider text-muted-foreground/60 mb-0.5 select-none" data-testid={`text-section-${label.toLowerCase()}`}>
-            {label}
-          </span>
-          {visible.map(renderItem)}
-        </div>
-      </>
-    );
-  };
+  const visibleMoreItems = MORE_ITEMS.filter(i => !i.feature || isFeatureVisible(i.feature));
 
   return (
-    <div className="flex flex-col w-12 min-w-[48px] border-r bg-muted/30 shrink-0">
-      <div className="flex flex-col items-center py-2 gap-1">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setActiveProjectId(null)}
-          title="Home"
-          data-testid="button-strip-home"
-        >
-          <Hammer className="h-4 w-4 text-primary" />
-        </Button>
+    <div className="flex flex-col w-[52px] min-w-[52px] border-r border-border/50 bg-sidebar/80 glass-subtle shrink-0">
+      <div className="flex flex-col items-center pt-3 pb-2 gap-1.5">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setActiveProjectId(null)}
+              data-testid="button-strip-home"
+              className="h-9 w-9 transition-colors duration-200"
+            >
+              <Hammer className="h-[18px] w-[18px] text-primary" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="right">Home</TooltipContent>
+        </Tooltip>
       </div>
 
-      {renderSection(CORE_ITEMS, "Core")}
-      {renderSection(TOOLS_ITEMS, "Tools")}
-      {renderSection(ADVANCED_ITEMS, "More")}
+      <div className="mx-2.5 border-t border-border/30" />
 
-      <div className="mt-auto flex flex-col items-center gap-1 py-2 border-t">
+      <div className="flex flex-col items-center py-2.5 gap-1.5">
+        {ESSENTIAL_ITEMS.map(renderItem)}
+      </div>
+
+      {visibleMoreItems.length > 0 && (
+        <>
+          <div className="mx-2.5 border-t border-border/30" />
+          <div className="flex flex-col items-center py-2 gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowMore(!showMore)}
+                  data-testid="button-strip-more"
+                  className="h-8 w-8 transition-colors duration-200"
+                >
+                  {showMore ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <MoreHorizontal className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right">{showMore ? "Show less" : "More tools"}</TooltipContent>
+            </Tooltip>
+            {showMore && (
+              <div className="flex flex-col items-center gap-1.5 animate-in fade-in">
+                {visibleMoreItems.map(renderItem)}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="mt-auto flex flex-col items-center gap-1.5 py-3 border-t border-border/30">
         {(llmConnected || testModeConnected) ? (
           <div
-            className="flex items-center justify-center w-9 h-9 rounded-md"
+            className="flex items-center justify-center w-9 h-9"
             title={testModeConnected ? "Connected to Replit AI" : "Connected to LM Studio"}
             data-testid="indicator-strip-connected"
           >
-            <div className={`w-2.5 h-2.5 rounded-full ${
+            <div className={`w-2 h-2 rounded-full transition-colors duration-300 ${
               health && !health.isHealthy && health.consecutiveFailures > 0
                 ? 'bg-amber-500 animate-pulse' 
                 : 'bg-emerald-500'
             }`} />
           </div>
         ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={checkConnection}
-            title="Offline - Click to retry"
-            data-testid="button-strip-reconnect"
-          >
-            <WifiOff className="h-4 w-4 text-yellow-500" />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={checkConnection}
+                data-testid="button-strip-reconnect"
+                className="h-9 w-9 transition-colors duration-200"
+              >
+                <WifiOff className="h-[18px] w-[18px] text-amber-500" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Offline - Click to retry</TooltipContent>
+          </Tooltip>
         )}
         <ThemeToggle />
       </div>

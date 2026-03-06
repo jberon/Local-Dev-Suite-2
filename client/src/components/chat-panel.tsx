@@ -52,7 +52,7 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
   }, [messages, isLoading]);
 
   return (
-    <div className="flex flex-col h-full bg-background">
+    <div className="flex flex-col h-full bg-background/50">
       {messages.length === 0 && !isBuilding ? (
         <GenerationWizard
           onGenerate={onSendMessage}
@@ -62,7 +62,7 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
         />
       ) : (
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-          <div className="max-w-3xl mx-auto py-6 px-4 space-y-6">
+          <div className="max-w-3xl mx-auto py-8 px-5 space-y-8">
             {messages.map((message, index) => (
               <div
                 key={message.id}
@@ -72,8 +72,8 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
               >
                 {message.role === "user" ? (
                   <div className="flex gap-3 items-start">
-                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-secondary flex items-center justify-center" data-testid={`avatar-user-${message.id}`}>
-                      <User className="h-3.5 w-3.5" />
+                    <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-secondary/60 flex items-center justify-center" data-testid={`avatar-user-${message.id}`}>
+                      <User className="h-4 w-4 text-muted-foreground" />
                     </div>
                     <div className="flex-1 pt-0.5">
                       <p className="text-sm font-medium text-foreground leading-relaxed" data-testid={`text-user-message-${message.id}`}>
@@ -109,8 +109,8 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
                 ) : (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2">
-                      <div className="flex-shrink-0 w-7 h-7 rounded-md bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center" data-testid={`avatar-assistant-${message.id}`}>
-                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 flex items-center justify-center" data-testid={`avatar-assistant-${message.id}`}>
+                        <Sparkles className="h-4 w-4 text-primary" />
                       </div>
                       <span className="text-xs text-muted-foreground" data-testid={`text-timestamp-${message.id}`}>
                         {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -161,8 +161,8 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
             {isLoading && (
               <div className="animate-in fade-in slide-up space-y-3" data-testid="message-loading">
                 <div className="flex items-center gap-2">
-                  <div className="flex-shrink-0 w-7 h-7 rounded-md bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-                    <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />
+                  <div className="flex-shrink-0 w-8 h-8 rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 flex items-center justify-center">
+                    <Sparkles className="h-4 w-4 text-primary animate-pulse" />
                   </div>
                 </div>
                 <div className="pl-9 space-y-2">

@@ -20,10 +20,10 @@ interface ExecutiveCardProps {
 export function ExecutiveCard({ executive, isActive, currentAction, onClick }: ExecutiveCardProps) {
   return (
     <div
-      className={`p-3 rounded-lg border cursor-pointer transition-all ${
+      className={`p-3.5 rounded-2xl border cursor-pointer transition-all duration-200 ${
         isActive
-          ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-          : "hover:border-muted-foreground/30"
+          ? "border-primary/30 bg-primary/5 shadow-sm"
+          : "border-border/40 hover:border-border/60 hover:bg-muted/30"
       }`}
       onClick={onClick}
       data-testid={`card-executive-${executive.id}`}
@@ -32,7 +32,7 @@ export function ExecutiveCard({ executive, isActive, currentAction, onClick }: E
         <div className="text-2xl shrink-0">{executive.emoji}</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="font-medium text-sm truncate">{executive.name}</h4>
+            <h4 className="font-medium text-sm truncate tracking-tight">{executive.name}</h4>
             {isActive && (
               <Loader2 className="h-3 w-3 animate-spin text-primary shrink-0" />
             )}
@@ -41,12 +41,12 @@ export function ExecutiveCard({ executive, isActive, currentAction, onClick }: E
         </div>
       </div>
       {isActive && currentAction && (
-        <p className="text-xs text-primary mt-2 line-clamp-2">{currentAction}</p>
+        <p className="text-xs text-primary mt-2.5 line-clamp-2">{currentAction}</p>
       )}
       {!isActive && (
-        <div className="flex flex-wrap gap-1 mt-2">
+        <div className="flex flex-wrap gap-1 mt-2.5">
           {executive.expertise.slice(0, 3).map((skill) => (
-            <Badge key={skill} variant="secondary" className="text-[10px] py-0">
+            <Badge key={skill} variant="secondary" className="text-[10px] py-0 rounded-full">
               {skill}
             </Badge>
           ))}

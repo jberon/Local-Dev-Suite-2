@@ -93,23 +93,23 @@ export function PreviewToolbar({
   isVerifying,
 }: PreviewToolbarProps) {
   return (
-    <div className="flex items-center justify-between gap-2 px-4 py-3 border-b min-w-0">
+    <div className="flex items-center justify-between gap-3 px-4 py-3 border-b min-w-0">
       <div className="flex items-center gap-3 min-w-0 flex-shrink overflow-x-auto">
         <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "preview" | "files" | "publish" | "console" | "search")}>
-          <TabsList className="h-8">
-            <TabsTrigger value="preview" className="text-xs gap-1.5" data-testid="tab-preview">
-              <Eye className="h-3.5 w-3.5" />
+          <TabsList className="h-9">
+            <TabsTrigger value="preview" className="text-sm gap-1.5" data-testid="tab-preview">
+              <Eye className="h-4 w-4" />
               Preview
             </TabsTrigger>
             {hasFullStackProject && (
               <>
-                <TabsTrigger value="files" className="text-xs gap-1.5" data-testid="tab-files">
-                  <FolderTree className="h-3.5 w-3.5" />
+                <TabsTrigger value="files" className="text-sm gap-1.5" data-testid="tab-files">
+                  <FolderTree className="h-4 w-4" />
                   Files
-                  <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{generatedFiles.length}</Badge>
+                  <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">{generatedFiles.length}</Badge>
                 </TabsTrigger>
-                <TabsTrigger value="publish" className="text-xs gap-1.5" data-testid="tab-publish">
-                  <Package className="h-3.5 w-3.5" />
+                <TabsTrigger value="publish" className="text-sm gap-1.5" data-testid="tab-publish">
+                  <Package className="h-4 w-4" />
                   Publish
                 </TabsTrigger>
                 <div className="relative flex items-center">
@@ -120,24 +120,24 @@ export function PreviewToolbar({
                       e.stopPropagation();
                       setDevToolsExpanded(!devToolsExpanded);
                     }}
-                    className="text-xs gap-1 text-muted-foreground"
+                    className="text-sm gap-1.5 text-muted-foreground"
                     data-testid="button-dev-tools-toggle"
                   >
-                    <Wrench className="h-3.5 w-3.5" />
+                    <Wrench className="h-4 w-4" />
                     Dev
-                    <ChevronDown className={`h-3 w-3 transition-transform duration-200 ${devToolsExpanded ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${devToolsExpanded ? 'rotate-180' : ''}`} />
                   </Button>
                   {devToolsExpanded && (
                     <div className="flex items-center ml-1 animate-in fade-in slide-in-from-left-2 duration-200">
-                      <TabsTrigger value="search" className="text-xs gap-1.5" data-testid="tab-search">
-                        <Search className="h-3.5 w-3.5" />
+                      <TabsTrigger value="search" className="text-sm gap-1.5" data-testid="tab-search">
+                        <Search className="h-4 w-4" />
                         Search
                       </TabsTrigger>
-                      <TabsTrigger value="console" className="text-xs gap-1.5" data-testid="tab-console">
-                        <Terminal className="h-3.5 w-3.5" />
+                      <TabsTrigger value="console" className="text-sm gap-1.5" data-testid="tab-console">
+                        <Terminal className="h-4 w-4" />
                         Console
                         {consoleLogs.length > 0 && (
-                          <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{consoleLogs.length}</Badge>
+                          <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">{consoleLogs.length}</Badge>
                         )}
                       </TabsTrigger>
                     </div>
@@ -154,7 +154,7 @@ export function PreviewToolbar({
               <div className="w-1.5 h-1.5 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
               <div className="w-1.5 h-1.5 bg-primary rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
             </div>
-            <span className="text-xs font-medium text-primary">Building your app...</span>
+            <span className="text-sm font-medium text-primary">Building your app...</span>
           </div>
         )}
         {!isGenerating && hasFullStackProject && (
@@ -179,7 +179,7 @@ export function PreviewToolbar({
         )}
       </div>
 
-      <div className="flex items-center gap-1 flex-shrink-0">
+      <div className="flex items-center gap-1.5 flex-shrink-0">
         {activeTab === "preview" && (code || hasFullStackProject) && (
           <>
             <Button

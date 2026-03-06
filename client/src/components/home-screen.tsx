@@ -430,7 +430,7 @@ function BusinessHubInline({ projectId }: { projectId: string }) {
           <div key={exec.id} className="p-3 rounded-lg border text-center space-y-1" data-testid={`card-exec-inline-${exec.id}`}>
             <div className="text-2xl">{exec.emoji}</div>
             <div className="text-xs font-medium truncate">{exec.name}</div>
-            <div className="text-[10px] text-muted-foreground truncate">{exec.title}</div>
+            <div className="text-xs text-muted-foreground truncate">{exec.title}</div>
           </div>
         ))}
       </div>

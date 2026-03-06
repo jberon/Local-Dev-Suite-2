@@ -135,16 +135,16 @@ export function ShareDialog({ open, onOpenChange, projectId, projectName }: Shar
               No active share links. Create one above.
             </div>
           ) : (
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">Active links ({tokens.length})</Label>
+            <div className="space-y-3">
+              <Label className="text-sm text-muted-foreground">Active links ({tokens.length})</Label>
               {tokens.map(token => (
                 <Card key={token.id} className="overflow-visible" data-testid={`card-share-token-${token.id}`}>
-                  <div className="p-3 space-y-2">
+                  <div className="p-4 space-y-3">
                     <div className="flex items-center gap-2">
                       <Input
                         value={getShareUrl(token.token)}
                         readOnly
-                        className="text-xs font-mono flex-1"
+                        className="text-sm font-mono flex-1"
                         data-testid={`input-share-url-${token.id}`}
                       />
                       <Button
@@ -164,12 +164,12 @@ export function ShareDialog({ open, onOpenChange, projectId, projectName }: Shar
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Clock className="h-3 w-3" />
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Clock className="h-3.5 w-3.5" />
                       <span data-testid={`text-share-expiry-${token.id}`}>
                         {formatExpiry(token.expiresAt)}
                       </span>
-                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                      <Badge variant="secondary" className="text-xs px-2 py-0.5">
                         {token.accessLevel}
                       </Badge>
                     </div>

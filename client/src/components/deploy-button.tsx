@@ -239,12 +239,12 @@ export function DeployButton({
                     <span className="font-medium flex items-center gap-2">
                       {platform.name}
                       {isRecommended && !recommendationLoading && (
-                        <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                        <Badge variant="secondary" className="text-xs px-2 py-0.5">
                           Recommended
                         </Badge>
                       )}
                     </span>
-                    <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+                    <span className="text-sm text-muted-foreground truncate max-w-[200px]">
                       {platform.description}
                     </span>
                   </div>
@@ -287,8 +287,8 @@ export function DeployButton({
                   {deployment.status === "success" && <Check className="h-4 w-4 text-green-500" />}
                 </div>
 
-                <div className="bg-muted rounded-md p-3 max-h-48 overflow-y-auto">
-                  <div className="font-mono text-xs space-y-1">
+                <div className="bg-muted rounded-xl p-4 max-h-64 overflow-y-auto">
+                  <div className="font-mono text-sm space-y-1">
                     {deployment.buildLogs.map((log, i) => (
                       <div key={i} className="text-muted-foreground">
                         {log}
@@ -298,7 +298,7 @@ export function DeployButton({
                 </div>
 
                 {deployment.url && (
-                  <div className="flex items-center justify-between p-3 bg-green-500/10 rounded-md border border-green-500/20">
+                  <div className="flex items-center justify-between p-3 bg-green-500/10 rounded-lg border border-green-500/20">
                     <span className="text-sm font-medium text-green-600 dark:text-green-400">
                       Your app is live!
                     </span>

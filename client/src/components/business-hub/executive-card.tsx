@@ -46,7 +46,7 @@ export function ExecutiveCard({ executive, isActive, currentAction, onClick }: E
       {!isActive && (
         <div className="flex flex-wrap gap-1 mt-2.5">
           {executive.expertise.slice(0, 3).map((skill) => (
-            <Badge key={skill} variant="secondary" className="text-[10px] py-0 rounded-full">
+            <Badge key={skill} variant="secondary" className="text-xs py-0.5 rounded-full">
               {skill}
             </Badge>
           ))}

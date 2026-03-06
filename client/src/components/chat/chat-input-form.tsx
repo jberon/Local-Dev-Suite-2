@@ -124,7 +124,7 @@ export function ChatInputForm({
               </div>
             )}
             {showKeywords && (
-              <div className="mb-2 p-2 rounded-md border bg-muted/50">
+              <div className="mb-3 p-3 rounded-xl border bg-muted/30 backdrop-blur-sm">
                 <DesignKeywordPicker
                   selectedKeywords={selectedKeywords}
                   onKeywordsChange={setSelectedKeywords}
@@ -133,7 +133,7 @@ export function ChatInputForm({
               </div>
             )}
             {showIntegrations && (
-              <div className="mb-2">
+              <div className="mb-3">
                 <IntegrationsPanel
                   enabledIntegrations={enabledIntegrations}
                   onToggle={handleToggleIntegration}
@@ -164,7 +164,7 @@ export function ChatInputForm({
                 data-testid="input-chat"
               />
               <div className="flex items-center justify-between px-2 pb-2">
-                <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-1">
                   <Button
                     type="button"
                     size="icon"
@@ -236,13 +236,13 @@ export function ChatInputForm({
               </div>
             )}
             {speechError && (
-              <p className="text-xs text-destructive mt-1 text-center">{speechError}</p>
+              <p className="text-sm text-destructive mt-1.5 text-center">{speechError}</p>
             )}
             {attachmentError && (
-              <p className="text-xs text-destructive mt-1 text-center">{attachmentError}</p>
+              <p className="text-sm text-destructive mt-1.5 text-center">{attachmentError}</p>
             )}
             {queueStatus?.isOverloaded && (
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 text-center" data-testid="text-queue-warning">
+              <p className="text-sm text-amber-600 dark:text-amber-400 mt-1.5 text-center" data-testid="text-queue-warning">
                 {queueStatus.isFull
                   ? "Queue is full - please wait"
                   : `Queue ${queueStatus.utilizationPercent}% full`}
@@ -268,7 +268,7 @@ export function ChatInputForm({
             </div>
           )}
           {showKeywords && (
-            <div className="mb-2 p-2 rounded-md border bg-muted/50">
+            <div className="mb-3 p-3 rounded-xl border bg-muted/30 backdrop-blur-sm">
               <DesignKeywordPicker
                 selectedKeywords={selectedKeywords}
                 onKeywordsChange={setSelectedKeywords}
@@ -277,7 +277,7 @@ export function ChatInputForm({
             </div>
           )}
           {showIntegrations && (
-            <div className="mb-2">
+            <div className="mb-3">
               <IntegrationsPanel
                 enabledIntegrations={enabledIntegrations}
                 onToggle={handleToggleIntegration}
@@ -374,12 +374,12 @@ export function ChatInputForm({
               </Button>
             </div>
           </div>
-          <div className="flex items-center justify-between mt-2">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex items-center justify-between mt-2.5">
+            <p className="text-sm text-muted-foreground">
               {isListening ? (
                 <span className="text-red-500">Listening... Click mic to stop</span>
               ) : (
-                "Enter to send • Shift+Enter for new line"
+                "Enter to send \u00B7 Shift+Enter for new line"
               )}
             </p>
             {onAgentModeChange && (
@@ -391,13 +391,13 @@ export function ChatInputForm({
             )}
           </div>
           {speechError && (
-            <p className="text-xs text-destructive mt-1 text-center">{speechError}</p>
+            <p className="text-sm text-destructive mt-1.5 text-center">{speechError}</p>
           )}
           {attachmentError && (
-            <p className="text-xs text-destructive mt-1 text-center">{attachmentError}</p>
+            <p className="text-sm text-destructive mt-1.5 text-center">{attachmentError}</p>
           )}
           {queueStatus?.isOverloaded && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 text-center" data-testid="text-queue-warning">
+            <p className="text-sm text-amber-600 dark:text-amber-400 mt-1.5 text-center" data-testid="text-queue-warning">
               {queueStatus.isFull
                 ? "Request queue is full - please wait before sending more"
                 : `Queue ${queueStatus.utilizationPercent}% full (${queueStatus.pending}/${queueStatus.maxQueueSize})`}

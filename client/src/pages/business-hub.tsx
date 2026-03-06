@@ -340,7 +340,7 @@ export default function BusinessHubPage() {
               <Activity className="h-4 w-4 mr-1.5" />
               Activity
               {activities.length > 0 && (
-                <Badge variant="secondary" className="ml-1.5 text-[10px] py-0 rounded-full">{activities.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 text-xs py-0.5 rounded-full">{activities.length}</Badge>
               )}
             </Button>
             <Button
@@ -353,7 +353,7 @@ export default function BusinessHubPage() {
               <FileText className="h-4 w-4 mr-1.5" />
               Deliverables
               {deliverables.length > 0 && (
-                <Badge variant="secondary" className="ml-1.5 text-[10px] py-0 rounded-full">{deliverables.length}</Badge>
+                <Badge variant="secondary" className="ml-1.5 text-xs py-0.5 rounded-full">{deliverables.length}</Badge>
               )}
             </Button>
           </div>

@@ -134,6 +134,13 @@ export function HomeScreen({
       navigate("/agents");
       return;
     }
+    if (label === "KnowledgeBase") {
+      const activeId = projects[0]?.id;
+      if (activeId) {
+        navigate(`/knowledge-base/${activeId}`);
+      }
+      return;
+    }
     setActiveNav(label);
   };
 

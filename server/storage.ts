@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, knowledgeBases, kbResearchEntries } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -59,6 +59,15 @@ export interface IStorage {
   getHubDeliverables(hubId: string, type?: string): Promise<HubDeliverable[]>;
   createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable>;
   updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined>;
+
+  getKnowledgeBase(projectId: string): Promise<KnowledgeBase | undefined>;
+  createKnowledgeBase(data: InsertKnowledgeBase): Promise<KnowledgeBase>;
+  updateKnowledgeBase(id: string, updates: Partial<KnowledgeBase>): Promise<KnowledgeBase | undefined>;
+  getKnowledgeEntries(knowledgeBaseId: string, options?: { category?: string; limit?: number; offset?: number }): Promise<KBResearchEntry[]>;
+  createKnowledgeEntry(data: InsertKBResearchEntry): Promise<KBResearchEntry>;
+  deleteKnowledgeEntry(id: string): Promise<boolean>;
+  searchKnowledgeEntries(projectId: string, query: string, limit?: number): Promise<KBResearchEntry[]>;
+  getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -375,6 +384,50 @@ export class MemoryStorage implements IStorage {
     const updated = { ...d, ...updates, updatedAt: Date.now() };
     this.memHubDeliverables.set(id, updated);
     return updated;
+  }
+
+  private memKnowledgeBases = new Map<string, KnowledgeBase>();
+  private memKBEntries = new Map<string, KBResearchEntry>();
+
+  async getKnowledgeBase(projectId: string): Promise<KnowledgeBase | undefined> {
+    return Array.from(this.memKnowledgeBases.values()).find(kb => kb.projectId === projectId);
+  }
+  async createKnowledgeBase(data: InsertKnowledgeBase): Promise<KnowledgeBase> {
+    const now = Date.now();
+    const kb: KnowledgeBase = { id: randomUUID(), ...data, topicCount: data.topicCount ?? 0, entryCount: data.entryCount ?? 0, status: data.status ?? "idle", name: data.name ?? "Project Knowledge Base", description: data.description ?? null, lastResearchedAt: data.lastResearchedAt ?? null, createdAt: now, updatedAt: now };
+    this.memKnowledgeBases.set(kb.id, kb);
+    return kb;
+  }
+  async updateKnowledgeBase(id: string, updates: Partial<KnowledgeBase>): Promise<KnowledgeBase | undefined> {
+    const kb = this.memKnowledgeBases.get(id);
+    if (!kb) return undefined;
+    const updated = { ...kb, ...updates, updatedAt: Date.now() };
+    this.memKnowledgeBases.set(id, updated);
+    return updated;
+  }
+  async getKnowledgeEntries(knowledgeBaseId: string, options?: { category?: string; limit?: number; offset?: number }): Promise<KBResearchEntry[]> {
+    let entries = Array.from(this.memKBEntries.values()).filter(e => e.knowledgeBaseId === knowledgeBaseId);
+    if (options?.category) entries = entries.filter(e => e.category === options.category);
+    const offset = options?.offset ?? 0;
+    const limit = options?.limit ?? 100;
+    return entries.slice(offset, offset + limit);
+  }
+  async createKnowledgeEntry(data: InsertKBResearchEntry): Promise<KBResearchEntry> {
+    const entry: KBResearchEntry = { id: randomUUID(), ...data, summary: data.summary ?? null, sourceUrl: data.sourceUrl ?? null, sourceType: data.sourceType ?? "web", category: data.category ?? "general", tags: data.tags ?? [], relevanceScore: data.relevanceScore ?? 50, metadata: data.metadata ?? {}, createdAt: Date.now() };
+    this.memKBEntries.set(entry.id, entry);
+    return entry;
+  }
+  async deleteKnowledgeEntry(id: string): Promise<boolean> {
+    return this.memKBEntries.delete(id);
+  }
+  async searchKnowledgeEntries(projectId: string, query: string, limit?: number): Promise<KBResearchEntry[]> {
+    const q = query.toLowerCase();
+    return Array.from(this.memKBEntries.values())
+      .filter(e => e.projectId === projectId && (e.title.toLowerCase().includes(q) || e.content.toLowerCase().includes(q) || (e.tags ?? []).some(t => t.toLowerCase().includes(q))))
+      .slice(0, limit ?? 20);
+  }
+  async getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number> {
+    return Array.from(this.memKBEntries.values()).filter(e => e.knowledgeBaseId === knowledgeBaseId).length;
   }
 }
 
@@ -983,6 +1036,81 @@ export class DatabaseStorage implements IStorage {
 
     const [row] = await db!.update(businessHubDeliverables).set(updateData).where(eq(businessHubDeliverables.id, id)).returning();
     return row ?? undefined;
+  }
+
+  async getKnowledgeBase(projectId: string): Promise<KnowledgeBase | undefined> {
+    const [row] = await db!.select().from(knowledgeBases).where(eq(knowledgeBases.projectId, projectId)).limit(1);
+    return row ?? undefined;
+  }
+
+  async createKnowledgeBase(data: InsertKnowledgeBase): Promise<KnowledgeBase> {
+    const now = Date.now();
+    const [row] = await db!.insert(knowledgeBases).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return row;
+  }
+
+  async updateKnowledgeBase(id: string, updates: Partial<KnowledgeBase>): Promise<KnowledgeBase | undefined> {
+    const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.name !== undefined) updateData.name = updates.name;
+    if (updates.description !== undefined) updateData.description = updates.description;
+    if (updates.topicCount !== undefined) updateData.topicCount = updates.topicCount;
+    if (updates.entryCount !== undefined) updateData.entryCount = updates.entryCount;
+    if (updates.lastResearchedAt !== undefined) updateData.lastResearchedAt = updates.lastResearchedAt;
+
+    const [row] = await db!.update(knowledgeBases).set(updateData).where(eq(knowledgeBases.id, id)).returning();
+    return row ?? undefined;
+  }
+
+  async getKnowledgeEntries(knowledgeBaseId: string, options?: { category?: string; limit?: number; offset?: number }): Promise<KBResearchEntry[]> {
+    const conditions = [eq(kbResearchEntries.knowledgeBaseId, knowledgeBaseId)];
+    if (options?.category) {
+      conditions.push(eq(kbResearchEntries.category, options.category));
+    }
+
+    const query = db!.select().from(kbResearchEntries)
+      .where(and(...conditions))
+      .orderBy(desc(kbResearchEntries.createdAt))
+      .limit(options?.limit ?? 100)
+      .offset(options?.offset ?? 0);
+
+    return await query;
+  }
+
+  async createKnowledgeEntry(data: InsertKBResearchEntry): Promise<KBResearchEntry> {
+    const [row] = await db!.insert(kbResearchEntries).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: Date.now(),
+    }).returning();
+    return row;
+  }
+
+  async deleteKnowledgeEntry(id: string): Promise<boolean> {
+    const result = await db!.delete(kbResearchEntries).where(eq(kbResearchEntries.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async searchKnowledgeEntries(projectId: string, query: string, limit?: number): Promise<KBResearchEntry[]> {
+    const q = `%${query.toLowerCase()}%`;
+    const rows = await db!.select().from(kbResearchEntries)
+      .where(and(
+        eq(kbResearchEntries.projectId, projectId),
+        sql`(LOWER(${kbResearchEntries.title}) LIKE ${q} OR LOWER(${kbResearchEntries.content}) LIKE ${q})`
+      ))
+      .orderBy(desc(kbResearchEntries.relevanceScore))
+      .limit(limit ?? 20);
+    return rows;
+  }
+
+  async getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number> {
+    const [result] = await db!.select({ count: sql<number>`count(*)::int` }).from(kbResearchEntries).where(eq(kbResearchEntries.knowledgeBaseId, knowledgeBaseId));
+    return result?.count ?? 0;
   }
 }
 

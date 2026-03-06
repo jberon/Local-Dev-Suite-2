@@ -58,6 +58,7 @@ import { smartContextService } from "./smart-context.service";
 import { smartModelRoutingService } from "./smart-model-routing.service";
 import { documentationRAGService } from "./documentation-rag.service";
 import { progressiveAppTypesService } from "./progressive-app-types.service";
+import { knowledgeBaseService } from "./knowledge-base.service";
 import { projectContextPanelService } from "./project-context-panel.service";
 import { bestOfNGenerationService } from "./best-of-n-generation.service";
 import type { LLMSettings } from "@shared/schema";
@@ -1027,6 +1028,16 @@ export class ChatGenerationService extends BaseService {
         }
       } catch (docErr: unknown) {
         logger.error("[documentation-rag] Failed", { message: getErrorMessage(docErr) });
+      }
+
+      try {
+        const kbContext = await knowledgeBaseService.getRelevantKnowledge(projectId, content, 2000);
+        if (kbContext) {
+          baseSystemMessage += `\n\n${kbContext}`;
+          sse.write({ type: "status", message: "Loaded project knowledge base context" });
+        }
+      } catch (kbErr: unknown) {
+        logger.error("[knowledge-base] Context retrieval failed", { message: getErrorMessage(kbErr) });
       }
 
       try {

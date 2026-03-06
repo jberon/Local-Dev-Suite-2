@@ -35,6 +35,7 @@ import reviewRoutes from "./routes/review";
 import competitiveFeaturesRoutes from "./routes/competitive-features";
 import selfEditRoutes from "./routes/self-edit";
 import continuousWorkRoutes from "./routes/continuous-work";
+import knowledgeBaseRoutes from "./routes/knowledge-base";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -151,6 +152,7 @@ export async function registerRoutes(
   app.use("/api/projects", apiRateLimiter, packageRoutes);
   app.use("/api/projects", apiRateLimiter, nativeExportRoutes);
   app.use("/api/projects", apiRateLimiter, businessHubRoutes);
+  app.use("/api/projects", apiRateLimiter, knowledgeBaseRoutes);
   app.use("/api/projects", apiRateLimiter, budgetRoutes);
   app.use("/api/projects", apiRateLimiter, reviewRoutes);
   app.use("/api/projects", apiRateLimiter, generationRoutes);

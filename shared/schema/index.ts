@@ -4,3 +4,4 @@ export * from "./agents";
 export * from "./generation";
 export * from "./features";
 export * from "./business-hub";
+export * from "./knowledge-base";

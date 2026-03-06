@@ -145,6 +145,16 @@ export function HomeSidebar({
                   <span>Business Hub</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={activeNav === "KnowledgeBase"}
+                  onClick={() => onNavClick("KnowledgeBase")}
+                  data-testid="nav-knowledge-base"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>Research</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               {isFeatureVisible("nav-agents") && (
                 <SidebarMenuItem>
                   <SidebarMenuButton

@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   FolderTree, Database, Brain, TestTube, Router, ImageIcon,
-  Settings, Wifi, WifiOff, Hammer, BarChart3,
+  Settings, Wifi, WifiOff, Hammer, BarChart3, BookOpen, Briefcase,
 } from "lucide-react";
 
 interface MobileToolsPanelProps {
@@ -10,6 +10,7 @@ interface MobileToolsPanelProps {
   testModeConnected: boolean;
   isGenerating: boolean;
   isPlanning: boolean;
+  activeProjectId?: string;
   onOpenFiles: () => void;
   onOpenDatabase: () => void;
   onOpenAIInsights: () => void;
@@ -20,6 +21,8 @@ interface MobileToolsPanelProps {
   onCheckConnection: () => void;
   onNavigateHome: () => void;
   onNavigateAnalytics: () => void;
+  onNavigateKnowledgeBase?: () => void;
+  onNavigateBusinessHub?: () => void;
 }
 
 export function MobileToolsPanel({
@@ -27,6 +30,7 @@ export function MobileToolsPanel({
   testModeConnected,
   isGenerating,
   isPlanning,
+  activeProjectId,
   onOpenFiles,
   onOpenDatabase,
   onOpenAIInsights,
@@ -37,6 +41,8 @@ export function MobileToolsPanel({
   onCheckConnection,
   onNavigateHome,
   onNavigateAnalytics,
+  onNavigateKnowledgeBase,
+  onNavigateBusinessHub,
 }: MobileToolsPanelProps) {
   const isConnected = llmConnected || testModeConnected;
 
@@ -50,6 +56,11 @@ export function MobileToolsPanel({
     { label: "Analytics", icon: BarChart3, onClick: onNavigateAnalytics, testId: "mobile-tool-analytics" },
     { label: "Settings", icon: Settings, onClick: onOpenSettings, testId: "mobile-tool-settings" },
   ];
+
+  const projectTools = activeProjectId ? [
+    { label: "Knowledge Base", icon: BookOpen, onClick: onNavigateKnowledgeBase, testId: "mobile-tool-knowledge-base", description: "Research topics for your project" },
+    { label: "Business Hub", icon: Briefcase, onClick: onNavigateBusinessHub, testId: "mobile-tool-business-hub", description: "AI executive team" },
+  ] : [];
 
   return (
     <div className="flex flex-col h-full overflow-y-auto p-4 pb-20 space-y-4" data-testid="mobile-tools-panel">
@@ -92,6 +103,38 @@ export function MobileToolsPanel({
           );
         })}
       </div>
+
+      {projectTools.length > 0 && (
+        <>
+          <div className="pt-1">
+            <h3 className="text-xs font-medium text-muted-foreground mb-2">Project Tools</h3>
+            <div className="grid grid-cols-2 gap-3">
+              {projectTools.map((tool) => {
+                const Icon = tool.icon;
+                return (
+                  <Button
+                    key={tool.label}
+                    variant="outline"
+                    className="h-auto justify-start gap-3 p-3"
+                    onClick={tool.onClick}
+                    data-testid={tool.testId}
+                  >
+                    <div className="flex items-center justify-center w-9 h-9 rounded-md bg-primary/10 shrink-0">
+                      <Icon className="h-4 w-4 text-primary" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <span className="text-sm font-medium truncate block">{tool.label}</span>
+                      {tool.description && (
+                        <p className="text-xs text-muted-foreground truncate">{tool.description}</p>
+                      )}
+                    </div>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
 
       <Button
         variant="outline"

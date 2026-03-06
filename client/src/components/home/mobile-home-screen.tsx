@@ -9,6 +9,8 @@ import {
   FileCode,
   Clock,
   MessageSquare,
+  BookOpen,
+  Briefcase,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -130,7 +132,7 @@ export function MobileHomeScreen({
           {testModeActive && (
             <Badge 
               variant="secondary" 
-              className={`${testModeConnected ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'} border text-[10px]`}
+              className={`${testModeConnected ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'} border text-xs`}
               data-testid="badge-test-mode-mobile"
             >
               <FlaskConical className="w-2.5 h-2.5 mr-0.5" />
@@ -244,6 +246,50 @@ export function MobileHomeScreen({
                   </div>
                 </Card>
               ))}
+            </div>
+          </div>
+        )}
+
+        {recentProjects.length > 0 && (
+          <div className="px-4 pb-6">
+            <h2 className="text-base font-semibold text-foreground mb-3" data-testid="text-quick-access-mobile">Quick Access</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <Card
+                className="overflow-visible cursor-pointer active-elevate-2 transition-all"
+                onClick={() => {
+                  const firstProject = recentProjects[0];
+                  if (firstProject) navigate(`/knowledge-base/${firstProject.id}`);
+                }}
+                data-testid="card-quick-knowledge-base"
+              >
+                <div className="flex flex-col items-center gap-2 p-4 text-center">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <BookOpen className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-foreground">Research</h3>
+                    <p className="text-xs text-muted-foreground">Knowledge Base</p>
+                  </div>
+                </div>
+              </Card>
+              <Card
+                className="overflow-visible cursor-pointer active-elevate-2 transition-all"
+                onClick={() => {
+                  const firstProject = recentProjects[0];
+                  if (firstProject) navigate(`/business-hub/${firstProject.id}`);
+                }}
+                data-testid="card-quick-business-hub"
+              >
+                <div className="flex flex-col items-center gap-2 p-4 text-center">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <Briefcase className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-foreground">Strategy</h3>
+                    <p className="text-xs text-muted-foreground">Business Hub</p>
+                  </div>
+                </div>
+              </Card>
             </div>
           </div>
         )}

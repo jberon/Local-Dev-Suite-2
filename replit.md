@@ -12,7 +12,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - Dual model support: Configure separate models for planning vs building phases
 - Cloud LLM provider support: OpenAI, Groq, Together AI (with API key configuration)
 - Test Mode: Built-in Replit AI Integration for testing without local LM Studio
-- Mobile-friendly: Responsive layout with bottom tab navigation (Chat/Preview/Tools) for ideation on-the-go
+- Mobile-friendly: Responsive layout with bottom tab navigation (Chat/Preview/Team/Tools) for ideation on-the-go. Mobile Tools panel includes Knowledge Base and Business Hub navigation when a project is active. Mobile home screen has Quick Access cards for Research (KB) and Strategy (Business Hub) when projects exist.
 - Progressive disclosure via experience level system (beginner/intermediate/advanced) stored in localStorage
   - Beginner: Simplified UI, basic settings tabs (Connection, Interface)
   - Intermediate: Adds Models, Hardware, Cloud tabs

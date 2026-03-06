@@ -295,6 +295,7 @@ export function MobileHomeLayout({
             testModeConnected={testModeConnected}
             isGenerating={isGenerating}
             isPlanning={isPlanning}
+            activeProjectId={activeProjectId}
             onOpenFiles={() => togglePanel('showFileExplorer')}
             onOpenDatabase={() => togglePanel('showDatabasePanel')}
             onOpenAIInsights={() => togglePanel('showAIInsights')}
@@ -305,6 +306,8 @@ export function MobileHomeLayout({
             onCheckConnection={checkConnection}
             onNavigateHome={() => setActiveProjectId(null)}
             onNavigateAnalytics={() => navigate("/analytics")}
+            onNavigateKnowledgeBase={() => navigate(`/knowledge-base/${activeProjectId}`)}
+            onNavigateBusinessHub={() => navigate(`/business-hub/${activeProjectId}`)}
           />
         )}
       </div>

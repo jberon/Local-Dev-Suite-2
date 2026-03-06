@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { FlaskConical, Zap, FolderOpen, Briefcase } from "lucide-react";
+import { FlaskConical, Zap, FolderOpen, Briefcase, Search, BookOpen, ExternalLink, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PrivacyBadge } from "@/components/privacy-badge";
@@ -134,13 +134,6 @@ export function HomeScreen({
       navigate("/agents");
       return;
     }
-    if (label === "KnowledgeBase") {
-      const activeId = projects[0]?.id;
-      if (activeId) {
-        navigate(`/knowledge-base/${activeId}`);
-      }
-      return;
-    }
     setActiveNav(label);
   };
 
@@ -205,6 +198,8 @@ export function HomeScreen({
             <AutopilotView projects={projects} onSelectProject={onSelectProject} onSessionChange={setAutopilotActive} />
           ) : activeNav === "BusinessHub" ? (
             <BusinessHubView projects={projects} />
+          ) : activeNav === "KnowledgeBase" ? (
+            <KnowledgeBaseView projects={projects} />
           ) : activeNav === "Documentation" ? (
             <DocumentationPage onBack={() => setActiveNav("Home")} />
           ) : activeNav === "GitPublishing" ? (
@@ -495,6 +490,169 @@ function BusinessHubInline({ projectId }: { projectId: string }) {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function KnowledgeBaseView({ projects }: { projects: ProjectListItem[] }) {
+  const [, navigate] = useLocation();
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projects[0]?.id || "");
+
+  if (projects.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full py-20 text-muted-foreground">
+        <FolderOpen className="h-12 w-12 mb-4 opacity-30" />
+        <p className="text-lg font-medium">No projects yet</p>
+        <p className="text-sm mt-1">Create a project first, then build your research knowledge base</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="border-b px-6 py-3 flex items-center gap-3">
+        <Search className="h-4 w-4 text-primary" />
+        <label className="text-sm text-muted-foreground">Project:</label>
+        <select
+          className="bg-background border rounded px-2 py-1 text-sm"
+          value={selectedProjectId}
+          onChange={(e) => setSelectedProjectId(e.target.value)}
+          data-testid="select-kb-project"
+        >
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>{p.name}</option>
+          ))}
+        </select>
+        <button
+          className="ml-auto text-sm text-primary hover:underline flex items-center gap-1"
+          onClick={() => navigate(`/knowledge-base/${selectedProjectId}`)}
+          data-testid="button-open-knowledge-base"
+        >
+          Open Full View
+          <ExternalLink className="h-3 w-3" />
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        <KnowledgeBaseInline projectId={selectedProjectId} />
+      </div>
+    </div>
+  );
+}
+
+function KnowledgeBaseInline({ projectId }: { projectId: string }) {
+  const [, navigate] = useLocation();
+
+  const { data: kbData, isLoading } = useQuery<{
+    knowledgeBase: any;
+    isResearching: boolean;
+    entryCount: number;
+  }>({
+    queryKey: ["/api/projects", projectId, "knowledge-base"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/knowledge-base`);
+      return res.json();
+    },
+    enabled: !!projectId,
+    refetchInterval: 10000,
+  });
+
+  const { data: entriesData } = useQuery<{ entries: any[]; total: number }>({
+    queryKey: ["/api/projects", projectId, "knowledge-base", "entries", "inline"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/knowledge-base/entries?limit=5`);
+      return res.json();
+    },
+    enabled: !!projectId && !!kbData?.knowledgeBase,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20 text-muted-foreground">
+        <Loader2 className="h-5 w-5 animate-spin mr-2" />
+        Loading...
+      </div>
+    );
+  }
+
+  const kb = kbData?.knowledgeBase;
+  const entries = entriesData?.entries || [];
+
+  if (!kb) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-center space-y-4 px-6">
+        <div className="h-14 w-14 rounded-2xl bg-primary/10 flex items-center justify-center">
+          <BookOpen className="h-7 w-7 text-primary" />
+        </div>
+        <div className="space-y-1">
+          <p className="text-sm font-medium">No Knowledge Base Yet</p>
+          <p className="text-xs text-muted-foreground max-w-sm">
+            Research topics relevant to your project. The AI will gather and structure
+            knowledge to inform code generation.
+          </p>
+        </div>
+        <button
+          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm hover:bg-primary/90 transition-colors"
+          onClick={() => navigate(`/knowledge-base/${projectId}`)}
+          data-testid="button-inline-start-kb"
+        >
+          Set Up Knowledge Base
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 space-y-4" data-testid="kb-inline-view">
+      <div className="flex items-center gap-4 text-sm">
+        <Badge variant="secondary" className="text-xs">
+          {kbData?.entryCount ?? 0} entries
+        </Badge>
+        <span className="text-xs text-muted-foreground capitalize">
+          Status: {kb.status}
+        </span>
+        {kb.lastResearchedAt && (
+          <span className="text-xs text-muted-foreground">
+            Last researched: {new Date(kb.lastResearchedAt).toLocaleDateString()}
+          </span>
+        )}
+        {kbData?.isResearching && (
+          <Badge variant="default" className="text-xs animate-pulse">
+            <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+            Researching
+          </Badge>
+        )}
+      </div>
+
+      {entries.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground font-medium">Recent Entries</p>
+          {entries.map((entry: any) => (
+            <div key={entry.id} className="p-3 rounded-lg border text-sm space-y-1" data-testid={`kb-inline-entry-${entry.id}`}>
+              <div className="font-medium text-sm truncate">{entry.title}</div>
+              <p className="text-xs text-muted-foreground line-clamp-2">
+                {entry.summary || entry.content?.substring(0, 150)}
+              </p>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-xs">{entry.category}</Badge>
+                {entry.sourceUrl && (
+                  <a href={entry.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary/70 hover:text-primary flex items-center gap-0.5">
+                    <ExternalLink className="h-2.5 w-2.5" />
+                    Source
+                  </a>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <button
+        className="w-full px-4 py-2 border rounded-lg text-sm text-muted-foreground hover:bg-muted/50 transition-colors"
+        onClick={() => navigate(`/knowledge-base/${projectId}`)}
+        data-testid="button-inline-view-all-kb"
+      >
+        View Full Knowledge Base
+      </button>
     </div>
   );
 }

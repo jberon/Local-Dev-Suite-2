@@ -2,11 +2,11 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeployButton } from "@/components/deploy-button";
-import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2, MoreHorizontal } from "lucide-react";
+import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2, MoreHorizontal, BookOpen } from "lucide-react";
 import { ProjectForkDialog } from "@/components/project-fork-dialog";
 import { IterationTimeline } from "@/components/iteration-timeline";
 import { ShareDialog } from "@/components/share-dialog";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,6 +34,7 @@ export function HomeHeader() {
   const onSelectProject = (id: string) => w.setActiveProjectId(id);
   const onOpenShortcuts = () => w.shortcutsDialog.setOpen(true);
 
+  const [, navigate] = useLocation();
   const { level, setLevel } = useExperienceLevel();
   const { toast } = useToast();
   const [showFork, setShowFork] = useState(false);
@@ -167,6 +168,15 @@ export function HomeHeader() {
                 <HelpCircle className="h-4 w-4 mr-2" />
                 Keyboard Shortcuts
               </DropdownMenuItem>
+              {activeProject && (
+                <DropdownMenuItem
+                  onClick={() => navigate(`/knowledge-base/${activeProject.id}`)}
+                  data-testid="menu-knowledge-base"
+                >
+                  <BookOpen className="h-4 w-4 mr-2" />
+                  Knowledge Base
+                </DropdownMenuItem>
+              )}
               {hasFiles && (
                 <DropdownMenuItem onClick={handleDownload} data-testid="menu-download-project">
                   <Download className="h-4 w-4 mr-2" />

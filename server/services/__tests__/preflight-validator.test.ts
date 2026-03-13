@@ -34,7 +34,7 @@ function App() {
     const result = await preflightValidatorService.validate(code);
     expect(result.passed).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
-    expect(result.errors[0].type).toBe("bundle");
+    expect(["bundle", "syntax"]).toContain(result.errors[0].type);
   });
 
   it("should handle multi-file input", async () => {

@@ -2,7 +2,6 @@ import { BaseService } from "../lib/base-service";
 import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
 import * as esbuild from "esbuild";
-import { Worker } from "worker_threads";
 
 export interface PreflightResult {
   passed: boolean;
@@ -12,53 +11,12 @@ export interface PreflightResult {
 }
 
 export interface PreflightError {
-  type: "bundle" | "render" | "runtime";
+  type: "bundle" | "import" | "syntax";
   message: string;
   file?: string;
   line?: number;
   suggestion?: string;
 }
-
-const REACT_SHIM = `
-var React = {
-  createElement: function(type, props) {
-    if (typeof type === 'function') {
-      try { type(props || {}); } catch(e) { if (e && e.message && !e.message.includes('Invalid hook call')) throw e; }
-    }
-    return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
-  },
-  Fragment: Symbol('Fragment'),
-  useState: function(init) { return [typeof init === 'function' ? init() : init, function() {}]; },
-  useEffect: function() {},
-  useCallback: function(fn) { return fn; },
-  useMemo: function(fn) { return fn(); },
-  useRef: function(init) { return { current: init }; },
-  useContext: function() { return {}; },
-  useReducer: function(reducer, init) { return [init, function() {}]; },
-  useLayoutEffect: function() {},
-  useId: function() { return 'preflight-id'; },
-  useTransition: function() { return [false, function(fn) { fn(); }]; },
-  useDeferredValue: function(v) { return v; },
-  useSyncExternalStore: function(sub, get) { return get(); },
-  createContext: function(def) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: def }; },
-  forwardRef: function(fn) { return fn; },
-  memo: function(fn) { return fn; },
-  lazy: function() { return function() { return null; }; },
-  Suspense: function(props) { return props.children; },
-  StrictMode: function(props) { return props.children; },
-  Children: { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; }, only: function(c) { return c; }, toArray: function(c) { return Array.isArray(c) ? c : [c]; } },
-  cloneElement: function(el) { return el; },
-  isValidElement: function() { return true; },
-  version: '18.0.0-preflight'
-};
-var ReactDOM = {
-  createRoot: function() { return { render: function() {}, unmount: function() {} }; },
-  render: function() {},
-  hydrate: function() {},
-  createPortal: function(children) { return children; },
-  flushSync: function(fn) { fn(); }
-};
-`;
 
 class PreflightValidatorService extends BaseService {
   private bundleTimeout = 3000;
@@ -79,17 +37,11 @@ class PreflightValidatorService extends BaseService {
       const bundleResult = await this.bundleCheck(code, files);
       errors.push(...bundleResult.errors);
       warnings.push(...bundleResult.warnings);
-
-      if (bundleResult.errors.length === 0 && bundleResult.bundledCode) {
-        const renderResult = await this.renderCheck(bundleResult.bundledCode);
-        errors.push(...renderResult.errors);
-        warnings.push(...renderResult.warnings);
-      }
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
       if (!msg.includes("timeout") && !msg.includes("cancelled")) {
         errors.push({
-          type: "runtime",
+          type: "bundle",
           message: `Preflight check error: ${msg}`,
           suggestion: "The code may have issues that prevented validation",
         });
@@ -111,7 +63,7 @@ class PreflightValidatorService extends BaseService {
   private async bundleCheck(
     code: string,
     files?: Array<{ path: string; content: string }>
-  ): Promise<{ errors: PreflightError[]; warnings: string[]; bundledCode: string | null }> {
+  ): Promise<{ errors: PreflightError[]; warnings: string[] }> {
     const errors: PreflightError[] = [];
     const warnings: string[] = [];
 
@@ -132,7 +84,7 @@ class PreflightValidatorService extends BaseService {
         message: "No entry file found (expected src/App.tsx or similar)",
         suggestion: "Ensure the code has a main App component file",
       });
-      return { errors, warnings, bundledCode: null };
+      return { errors, warnings };
     }
 
     try {
@@ -141,7 +93,7 @@ class PreflightValidatorService extends BaseService {
           entryPoints: [entryPath],
           bundle: true,
           write: false,
-          format: "iife",
+          format: "esm",
           target: "es2020",
           jsx: "transform",
           jsxFactory: "React.createElement",
@@ -161,11 +113,11 @@ class PreflightValidatorService extends BaseService {
       if (result.errors && result.errors.length > 0) {
         for (const err of result.errors) {
           errors.push({
-            type: "bundle",
+            type: "syntax",
             message: err.text,
             file: err.location?.file,
             line: err.location?.line,
-            suggestion: "Fix the bundling error before preview",
+            suggestion: this.getSuggestionForBundleError(err.text),
           });
         }
       }
@@ -176,17 +128,12 @@ class PreflightValidatorService extends BaseService {
         }
       }
 
-      const bundledCode =
-        result.outputFiles && result.outputFiles.length > 0
-          ? result.outputFiles[0].text
-          : null;
-
-      return { errors, warnings, bundledCode };
+      return { errors, warnings };
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
       if (msg === "Bundle timeout") {
-        warnings.push("Bundle check timed out, skipping render validation");
-        return { errors, warnings, bundledCode: null };
+        warnings.push("Bundle check timed out, skipping validation");
+        return { errors, warnings };
       }
 
       const esbuildErrors = this.parseEsbuildError(msg);
@@ -200,107 +147,8 @@ class PreflightValidatorService extends BaseService {
         });
       }
 
-      return { errors, warnings, bundledCode: null };
+      return { errors, warnings };
     }
-  }
-
-  private async renderCheck(bundledCode: string): Promise<{ errors: PreflightError[]; warnings: string[] }> {
-    const errors: PreflightError[] = [];
-    const warnings: string[] = [];
-
-    const workerScript = `
-const { parentPort } = require('worker_threads');
-
-async function run() {
-  const { JSDOM } = require('jsdom');
-  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="root"></div></body></html>', {
-    url: 'http://localhost',
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    beforeParse(window) {
-      window.requestAnimationFrame = function(cb) { cb(0); return 0; };
-      window.cancelAnimationFrame = function() {};
-    }
-  });
-  const window = dom.window;
-
-  const code = ${JSON.stringify(`
-${REACT_SHIM}
-var require = function(mod) {
-  var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
-  return emptyProxy;
-};
-try {
-  ${bundledCode}
-} catch (e) {
-  if (e && e.message) {
-    throw e;
-  }
-}
-`)};
-
-  try {
-    const script = new window.Function(code);
-    script();
-    parentPort.postMessage({ success: true });
-  } catch (err) {
-    parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
-  } finally {
-    dom.window.close();
-  }
-}
-
-run().catch(err => {
-  parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
-});
-`;
-
-    try {
-      const result = await new Promise<{ success: boolean; error?: string }>((resolve, reject) => {
-        const worker = new Worker(workerScript, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 32 } });
-        const timer = setTimeout(() => {
-          worker.terminate();
-          resolve({ success: false, error: "Worker timed out (possible infinite loop)" });
-        }, 5000);
-
-        worker.on("message", (msg) => {
-          clearTimeout(timer);
-          resolve(msg);
-          worker.terminate();
-        });
-        worker.on("error", (err) => {
-          clearTimeout(timer);
-          resolve({ success: false, error: err.message });
-          worker.terminate();
-        });
-        worker.on("exit", (code) => {
-          clearTimeout(timer);
-          if (code !== 0) {
-            resolve({ success: false, error: `Worker exited with code ${code}` });
-          }
-        });
-      });
-
-      if (!result.success && result.error) {
-        const msg = result.error;
-        if (this.isIgnorableRenderError(msg)) {
-          warnings.push(`Non-critical render warning: ${msg}`);
-        } else if (msg.includes("timed out") || msg.includes("Worker timed out")) {
-          warnings.push("Render check timed out (possible infinite loop)");
-        } else {
-          errors.push({
-            type: "render",
-            message: msg,
-            suggestion: this.getSuggestionForRenderError(msg),
-          });
-        }
-      }
-    } catch (err: unknown) {
-      const msg = getErrorMessage(err);
-      warnings.push(`Render check skipped: ${msg}`);
-    }
-
-    return { errors, warnings };
   }
 
   private createEntryPlugin(
@@ -374,8 +222,7 @@ run().catch(err => {
   }
 
   private createExternalPlugin(): esbuild.Plugin {
-    const shimmedPackages = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]);
-    const PACKAGE_SHIM = `
+    const REACT_STUB = `
 export default {};
 export const useState = function(init) { return [typeof init === 'function' ? init() : init, function() {}]; };
 export const useEffect = function() {};
@@ -394,7 +241,6 @@ export const Suspense = function(p) { return p.children; };
 export const StrictMode = function(p) { return p.children; };
 export const lazy = function() { return function() { return null; }; };
 export const createElement = function(type, props) {
-  if (typeof type === 'function') { try { type(props || {}); } catch(e) {} }
   return { type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
 };
 export const cloneElement = function(el) { return el; };
@@ -408,6 +254,7 @@ export const jsx = createElement;
 export const jsxs = createElement;
 export const jsxDEV = createElement;
 `;
+    const shimmedPackages = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]);
     return {
       name: "external-packages",
       setup(build) {
@@ -419,7 +266,7 @@ export const jsxDEV = createElement;
         });
 
         build.onLoad({ filter: /.*/, namespace: "shim" }, () => {
-          return { contents: PACKAGE_SHIM, loader: "js" };
+          return { contents: REACT_STUB, loader: "js" };
         });
       },
     };
@@ -459,11 +306,11 @@ export const jsxDEV = createElement;
       if (match) {
         const fileMatch = line.match(/(\S+):(\d+):(\d+)/);
         errors.push({
-          type: "bundle",
+          type: "syntax",
           message: match[1].trim(),
           file: fileMatch?.[1],
           line: fileMatch ? parseInt(fileMatch[2]) : undefined,
-          suggestion: "Fix the error in the generated code",
+          suggestion: this.getSuggestionForBundleError(match[1].trim()),
         });
       }
     }
@@ -471,35 +318,20 @@ export const jsxDEV = createElement;
     return errors;
   }
 
-  private isIgnorableRenderError(msg: string): boolean {
-    const ignorable = [
-      "Invalid hook call",
-      "Hooks can only be called",
-      "ResizeObserver",
-      "IntersectionObserver",
-      "matchMedia",
-      "before initialization",
-    ];
-    return ignorable.some((pattern) => msg.includes(pattern));
-  }
-
-  private getSuggestionForRenderError(msg: string): string {
-    if (msg.includes("is not defined")) {
-      const match = msg.match(/(\w+) is not defined/);
+  private getSuggestionForBundleError(msg: string): string {
+    if (msg.includes("Could not resolve")) {
+      const match = msg.match(/Could not resolve "([^"]+)"/);
       return match
-        ? `"${match[1]}" is referenced but not defined. Check imports or variable declarations.`
-        : "A variable or function is referenced but not defined.";
+        ? `Module "${match[1]}" could not be resolved. Check the import path.`
+        : "An import could not be resolved. Verify import paths.";
     }
-    if (msg.includes("Cannot read properties")) {
-      return "A null/undefined value is being accessed. Add null checks or default values.";
+    if (msg.includes("Expected")) {
+      return "Syntax error in the generated code. Check for missing brackets or semicolons.";
     }
-    if (msg.includes("is not a constructor")) {
-      return "Something is being called as a constructor but isn't one. Check component names.";
+    if (msg.includes("Unexpected")) {
+      return "Unexpected token found. Check for syntax issues near the error location.";
     }
-    if (msg.includes("Maximum call stack")) {
-      return "Infinite recursion detected. Check for circular component rendering.";
-    }
-    return "Review the error message and fix the runtime issue.";
+    return "Fix the bundling error before preview.";
   }
 }
 

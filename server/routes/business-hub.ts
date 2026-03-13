@@ -57,12 +57,8 @@ router.post("/:id/business-hub/start", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
 
-  if (parsed.data.serperApiKey) {
-    businessHubService.setSerperApiKey(parsed.data.serperApiKey);
-  }
-
   try {
-    const hub = await businessHubService.startSession(projectId, parsed.data.budget, parsed.data.config);
+    const hub = await businessHubService.startSession(projectId, parsed.data.budget, parsed.data.config, parsed.data.serperApiKey);
     res.json({ hub, started: true });
   } catch (err: any) {
     res.status(409).json({ error: err.message });
@@ -101,7 +97,8 @@ router.get("/:id/business-hub/activities", asyncHandler(async (req, res) => {
     return res.json({ activities: [] });
   }
 
-  const limit = parseInt(req.query.limit as string) || 50;
+  const rawLimit = parseInt(req.query.limit as string) || 50;
+  const limit = Math.max(1, Math.min(500, rawLimit));
   const activities = await storage.getHubActivities(hub.id, limit);
   res.json({ activities });
 }));
@@ -114,7 +111,9 @@ router.get("/:id/business-hub/deliverables", asyncHandler(async (req, res) => {
   }
 
   const type = req.query.type as string | undefined;
-  const deliverables = await storage.getHubDeliverables(hub.id, type);
+  const rawLimit = parseInt(req.query.limit as string) || 100;
+  const limit = Math.max(1, Math.min(500, rawLimit));
+  const deliverables = await storage.getHubDeliverables(hub.id, type, limit);
   res.json({ deliverables });
 }));
 

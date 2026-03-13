@@ -13,6 +13,7 @@ interface HubSession {
   abortController: AbortController;
   sseWriters: Set<SSEWriter>;
   phase: BusinessHubPhase;
+  lastActivityAt: number;
 }
 
 interface SSEWriter {
@@ -27,10 +28,14 @@ const PACE_DELAYS: Record<string, number> = {
   fast: 500,
 };
 
+const SESSION_TTL_MS = 30 * 60 * 1000;
+const MAX_SSE_WRITERS_PER_SESSION = 20;
+const MAX_JSON_PARSE_LENGTH = 100_000;
+
 class BusinessHubService extends BaseService {
   private static instance: BusinessHubService | undefined;
   private sessions = new Map<string, HubSession>();
-  private serperApiKey: string = "";
+  private sessionCleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   private constructor() {
     super("BusinessHubService");
@@ -48,15 +53,33 @@ class BusinessHubService extends BaseService {
       session.abortController.abort();
     }
     this.sessions.clear();
+    if (this.sessionCleanupTimer) {
+      clearInterval(this.sessionCleanupTimer);
+      this.sessionCleanupTimer = null;
+    }
   }
 
-  protected async doInitialize(): Promise<void> {}
+  protected async doInitialize(): Promise<void> {
+    this.sessionCleanupTimer = setInterval(() => this.cleanupStaleSessions(), 60_000);
+  }
   protected async doShutdown(): Promise<void> {
     this.destroy();
   }
 
-  setSerperApiKey(key: string): void {
-    this.serperApiKey = key;
+  private cleanupStaleSessions(): void {
+    const now = Date.now();
+    for (const [projectId, session] of this.sessions) {
+      if (!session.abortController.signal.aborted && (now - session.lastActivityAt) > SESSION_TTL_MS) {
+        session.abortController.abort();
+        this.sessions.delete(projectId);
+        logger.info("[business-hub] Cleaned up stale session", { projectId });
+        storage.getBusinessHub(projectId).then(hub => {
+          if (hub && hub.status === "running") {
+            storage.updateBusinessHub(hub.id, { status: "paused" });
+          }
+        }).catch(() => {});
+      }
+    }
   }
 
   getSession(projectId: string): HubSession | undefined {
@@ -66,6 +89,11 @@ class BusinessHubService extends BaseService {
   addSSEWriter(projectId: string, writer: SSEWriter): void {
     const session = this.sessions.get(projectId);
     if (session) {
+      if (session.sseWriters.size >= MAX_SSE_WRITERS_PER_SESSION) {
+        const oldest = session.sseWriters.values().next().value;
+        if (oldest) session.sseWriters.delete(oldest);
+        logger.warn("[business-hub] SSE writer limit reached, evicted oldest", { projectId });
+      }
       session.sseWriters.add(writer);
     }
   }
@@ -78,16 +106,20 @@ class BusinessHubService extends BaseService {
   }
 
   private broadcast(session: HubSession, event: string, data: unknown): void {
+    const staleWriters: SSEWriter[] = [];
     for (const writer of session.sseWriters) {
       try {
         writer.write(event, data);
       } catch {
-        session.sseWriters.delete(writer);
+        staleWriters.push(writer);
       }
+    }
+    for (const writer of staleWriters) {
+      session.sseWriters.delete(writer);
     }
   }
 
-  async startSession(projectId: string, budget: number, config?: Record<string, unknown>): Promise<BusinessHub> {
+  async startSession(projectId: string, budget: number, config?: Record<string, unknown>, serperApiKey?: string): Promise<BusinessHub> {
     if (this.sessions.has(projectId)) {
       throw new Error("Business hub session already running for this project");
     }
@@ -118,11 +150,12 @@ class BusinessHubService extends BaseService {
       abortController,
       sseWriters: new Set(),
       phase: "research",
+      lastActivityAt: Date.now(),
     };
 
     this.sessions.set(projectId, session);
 
-    this.runLoop(session).catch(err => {
+    this.runLoop(session, serperApiKey || "").catch(err => {
       if (!abortController.signal.aborted) {
         logger.error("Business hub loop error", { projectId, error: String(err) });
       }
@@ -146,7 +179,7 @@ class BusinessHubService extends BaseService {
     this.broadcast(session, "stopped", { projectId });
   }
 
-  private async runLoop(session: HubSession): Promise<void> {
+  private async runLoop(session: HubSession, serperApiKey: string): Promise<void> {
     const signal = session.abortController.signal;
     const hub = await storage.getBusinessHub(session.projectId);
     if (!hub) return;
@@ -167,6 +200,7 @@ class BusinessHubService extends BaseService {
       }
 
       iteration++;
+      session.lastActivityAt = Date.now();
       this.broadcast(session, "iteration_start", { iteration });
 
       await storage.updateBusinessHub(hub.id, { iteration, status: "running" });
@@ -176,10 +210,11 @@ class BusinessHubService extends BaseService {
         if (hub.budgetSpent >= hub.budget) break;
 
         session.phase = phase;
+        session.lastActivityAt = Date.now();
         this.broadcast(session, "phase_change", { phase, iteration });
 
         try {
-          await this.runPhase(session, hub, project, phase, iteration);
+          await this.runPhase(session, hub, project, phase, iteration, serperApiKey);
         } catch (err) {
           if (signal.aborted) break;
           logger.error("Business hub phase error", { phase, projectId: session.projectId, error: String(err) });
@@ -212,7 +247,8 @@ class BusinessHubService extends BaseService {
     hub: BusinessHub,
     project: { name: string; description?: string; generatedCode?: string | null },
     phase: BusinessHubPhase,
-    iteration: number
+    iteration: number,
+    serperApiKey: string
   ): Promise<void> {
     const executiveIds = getPhaseExecutives(phase);
     const strategy = (hub.strategy || {}) as Strategy;
@@ -236,11 +272,11 @@ class BusinessHubService extends BaseService {
       : "";
 
     let webContext = "";
-    if (phase === "research" && this.serperApiKey) {
+    if (phase === "research" && serperApiKey) {
       try {
         const queries = this.getResearchQueries(project, phase);
         const results = await Promise.all(
-          queries.map(q => searchWeb(q, this.serperApiKey))
+          queries.map(q => searchWeb(q, serperApiKey))
         );
         const validResults = results.filter(r => r.success).flatMap(r => r.results);
         if (validResults.length > 0) {
@@ -267,7 +303,9 @@ class BusinessHubService extends BaseService {
         activityContext, deliverableContext, strategyContext, webContext, iteration
       );
 
+      session.lastActivityAt = Date.now();
       const response = await this.callLLM(prompt, persona.systemPrompt, session.abortController.signal);
+      session.lastActivityAt = Date.now();
       const parsed = this.parseJSON(response);
 
       if (parsed) {
@@ -312,10 +350,10 @@ class BusinessHubService extends BaseService {
         }
 
         if (parsed.budgetSpent && parsed.budgetSpent > 0) {
-          const cappedSpend = Math.min(parsed.budgetSpent, budgetRemaining);
+          const cappedSpend = Math.round(Math.min(parsed.budgetSpent, budgetRemaining) * 100) / 100;
           if (cappedSpend <= 0) continue;
-          budgetSpent += cappedSpend;
-          budgetRemaining = budget - budgetSpent;
+          budgetSpent = Math.round((budgetSpent + cappedSpend) * 100) / 100;
+          budgetRemaining = Math.round((budget - budgetSpent) * 100) / 100;
           await storage.updateBusinessHub(hub.id, { budgetSpent });
           hub.budgetSpent = budgetSpent;
           this.broadcast(session, "budget_update", {
@@ -446,6 +484,13 @@ Important: Only include "deliverable" when you have produced a substantial, read
   }
 
   private parseJSON(text: string): Record<string, any> | null {
+    if (!text || text.length > MAX_JSON_PARSE_LENGTH) {
+      if (text && text.length > MAX_JSON_PARSE_LENGTH) {
+        logger.warn("[business-hub] LLM response too large to parse", { length: text.length });
+      }
+      return null;
+    }
+
     try {
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
@@ -453,6 +498,18 @@ Important: Only include "deliverable" when you have produced a substantial, read
       }
       return null;
     } catch {
+      try {
+        const firstBrace = text.indexOf("{");
+        const lastBrace = text.lastIndexOf("}");
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+          const candidate = text.substring(firstBrace, lastBrace + 1)
+            .replace(/,\s*}/g, "}")
+            .replace(/,\s*]/g, "]");
+          return JSON.parse(candidate);
+        }
+      } catch {
+        logger.warn("[business-hub] Failed to parse LLM JSON response", { textLength: text.length });
+      }
       return null;
     }
   }

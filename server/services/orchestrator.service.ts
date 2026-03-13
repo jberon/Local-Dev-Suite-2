@@ -1221,8 +1221,13 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
         logger.warn("Import graph has unresolved references", { missing, fileCount: files.length });
         this.emit({ type: "thinking", model: "builder", content: `Import graph warnings: ${missing.join("; ")}` });
       }
+      return files;
     }
-    return files;
+    if (files.length === 1) return files;
+    if (code && code.trim().length > 0) {
+      return [{ path: "src/App.tsx", content: code }];
+    }
+    return [];
   }
 
   async decomposeRequest(userRequest: string, existingCode?: string): Promise<DecomposedTask | null> {

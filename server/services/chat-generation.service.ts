@@ -813,55 +813,110 @@ async function performPreRefinementHealthCheck(
   }
 }
 
+function deriveTargetFiles(
+  refinement: string,
+  files: Array<{ path: string; content: string }>
+): string[] {
+  const lowerRefinement = refinement.toLowerCase();
+  const matched: string[] = [];
+
+  for (const file of files) {
+    const fileName = file.path.split("/").pop()?.replace(/\.\w+$/, "").toLowerCase() || "";
+    const dirName = file.path.split("/").slice(-2, -1)[0]?.toLowerCase() || "";
+
+    if (lowerRefinement.includes(fileName) || lowerRefinement.includes(dirName)) {
+      matched.push(file.path);
+    }
+  }
+
+  if (matched.length > 0) return matched;
+
+  const exportRegex = /export\s+(?:default\s+)?(?:function|const|class)\s+(\w+)/g;
+  for (const file of files) {
+    let match;
+    while ((match = exportRegex.exec(file.content)) !== null) {
+      const exportName = match[1].toLowerCase();
+      if (lowerRefinement.includes(exportName)) {
+        matched.push(file.path);
+        break;
+      }
+    }
+  }
+
+  return matched;
+}
+
 function buildRefineUserContent(
   projectId: string,
   refinement: string,
   project: { generatedCode?: string; generatedFiles?: unknown },
   sse: SSEWriter
 ): string {
-  let refinementUserContent = `EXISTING CODE:\n\`\`\`jsx\n${project.generatedCode}\n\`\`\`\n\nMODIFICATION REQUEST: ${refinement}`;
-
   const generatedFiles = project.generatedFiles;
-  if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
-    const files = generatedFiles.map((f: { path?: string; filename?: string; content?: string }) => ({ path: f.path || f.filename || "", content: f.content || "" }));
-    const mainFile = files.find((f: { path?: string; content?: string }) =>
-      (f.path || "").includes("App.") || (f.path || "").includes("index.") || (f.path || "").includes("main.")
-    );
-    const targetFile = mainFile?.path || files[0]?.path || "App.tsx";
+  const isMultiFile = Array.isArray(generatedFiles) && generatedFiles.length > 1;
 
-    const contextReduction = twoPassContextService.reduceContext(
-      projectId, targetFile, refinement,
-      files.map((f: { path: string; content: string }) => ({ path: f.path, content: f.content })),
-      3000
-    );
+  if (!isMultiFile) {
+    return `EXISTING CODE:\n\`\`\`jsx\n${project.generatedCode}\n\`\`\`\n\nMODIFICATION REQUEST: ${refinement}`;
+  }
 
-    if (contextReduction.reducedFiles.length > 0) {
-      const contextBlock = contextReduction.reducedFiles
-        .map((rf: any) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
-        .join("\n\n");
-      refinementUserContent = refinementUserContent + "\n\nRELATED FILES CONTEXT:\n" + contextBlock;
-      sse.write({ type: "status", message: `Context reduced: ${contextReduction.originalTokens} -> ${contextReduction.reducedTokens} tokens (${contextReduction.reducedFiles.length} files)` });
-    } else {
-      const depContext = dependencyGraphService.buildRefinementContext(
-        projectId, targetFile, files, refinement, 3000
-      );
-      if (depContext) {
-        refinementUserContent = refinementUserContent + "\n" + depContext;
-      }
+  const files = (generatedFiles as Array<{ path?: string; filename?: string; content?: string }>).map(f => ({
+    path: f.path || f.filename || "",
+    content: f.content || "",
+  }));
+
+  const targetFiles = deriveTargetFiles(refinement, files);
+  const mainFile = files.find(f =>
+    f.path.includes("App.") || f.path.includes("index.") || f.path.includes("main.")
+  );
+  const primaryTarget = targetFiles.length > 0 ? targetFiles[0] : (mainFile?.path || files[0]?.path || "App.tsx");
+
+  let refinementUserContent = "";
+
+  if (targetFiles.length > 0) {
+    const targetFileContents = files
+      .filter(f => targetFiles.includes(f.path))
+      .map(f => `[FILE: ${f.path}]\n${f.content}`)
+      .join("\n\n");
+    refinementUserContent = `TARGET FILES TO MODIFY:\n${targetFileContents}\n\nMODIFICATION REQUEST: ${refinement}`;
+
+    sse.write({ type: "status", message: `Targeting ${targetFiles.length} file(s): ${targetFiles.join(", ")}` });
+  } else {
+    refinementUserContent = `EXISTING CODE:\n\`\`\`jsx\n${project.generatedCode}\n\`\`\`\n\nMODIFICATION REQUEST: ${refinement}`;
+  }
+
+  const contextReduction = twoPassContextService.reduceContext(
+    projectId, primaryTarget, refinement,
+    files.map(f => ({ path: f.path, content: f.content })),
+    3000
+  );
+
+  if (contextReduction.reducedFiles.length > 0) {
+    const contextBlock = contextReduction.reducedFiles
+      .map((rf: any) => `// --- ${rf.path} (relevance: ${rf.relevanceScore}) ---\n${rf.summary || rf.content}`)
+      .join("\n\n");
+    refinementUserContent += "\n\nRELATED FILES CONTEXT:\n" + contextBlock;
+    sse.write({ type: "status", message: `Context reduced: ${contextReduction.originalTokens} -> ${contextReduction.reducedTokens} tokens (${contextReduction.reducedFiles.length} files)` });
+  } else {
+    const depContext = dependencyGraphService.buildRefinementContext(
+      projectId, primaryTarget, files, refinement, 3000
+    );
+    if (depContext) {
+      refinementUserContent += "\n" + depContext;
     }
   }
 
-  if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
-    refinementUserContent += `\n\n## MULTI-FILE OUTPUT INSTRUCTIONS
-If your changes affect multiple files, output each file with this format:
+  refinementUserContent += `\n\n## MULTI-FILE OUTPUT INSTRUCTIONS
+Output each changed file with this format:
 
 [FILE: path/to/file.tsx]
 // complete file content here
 
 Each [FILE: path] tag starts a new file. Content continues until the next [FILE:] tag or end of output.
 Only include files you are changing. Unchanged files will be preserved automatically.
-If changes only affect the main file, just return the complete updated code normally.`;
-  }
+If changes only affect the main file, just return the complete updated code normally.
+
+## ALL PROJECT FILES
+${files.map(f => `- ${f.path}`).join("\n")}`;
 
   return refinementUserContent;
 }

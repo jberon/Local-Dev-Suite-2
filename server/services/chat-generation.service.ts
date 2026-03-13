@@ -598,7 +598,7 @@ async function handleSuccessfulGeneration(
           wasFixed = true;
           responseMessage = "I generated the app, fixed some pre-flight issues, and it's ready! Check the preview.";
           sse.write({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
-          parsedFiles = multiFileOutput || parseMultiFileCode(finalCode);
+          parsedFiles = parseMultiFileCode(finalCode);
           isMultiFile = parsedFiles.length > 0;
         }
       }

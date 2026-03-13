@@ -510,13 +510,9 @@ export const jsxDEV = createElement;
     const ignorable = [
       "Invalid hook call",
       "Hooks can only be called",
-      "Cannot read properties of null",
-      "Cannot read properties of undefined (reading 'useState')",
-      "is not a function",
       "ResizeObserver",
       "IntersectionObserver",
       "matchMedia",
-      "Cannot access",
       "before initialization",
     ];
     return ignorable.some((pattern) => msg.includes(pattern));

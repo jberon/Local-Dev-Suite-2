@@ -123,6 +123,7 @@ export function registerTeamRoutes(router: Router): void {
 
         sse.sendData({ type: "preflight_check", status: "running" });
         try {
+          const { attemptCodeFix } = await import("./shared");
           const preflightResult = await preflightValidatorService.validate(
             finalCode,
             isMultiFile && parsedFiles.length > 0 ? parsedFiles : undefined
@@ -130,12 +131,43 @@ export function registerTeamRoutes(router: Router): void {
           if (preflightResult.passed) {
             sse.sendData({ type: "preflight_check", status: "passed", durationMs: preflightResult.durationMs });
           } else {
+            const preflightErrors = preflightResult.errors.slice(0, 5);
             sse.sendData({
               type: "preflight_check",
               status: "failed",
               durationMs: preflightResult.durationMs,
-              errors: preflightResult.errors.slice(0, 5).map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+              errors: preflightErrors.map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
             });
+
+            if (preflightErrors.length > 0 && sse.isConnected()) {
+              sse.sendData({ type: "status", message: "Pre-flight check found issues, attempting fix..." });
+              const fixResult = await attemptCodeFix(
+                finalCode,
+                preflightErrors.map(e => e.message),
+                settings,
+                "builder",
+                () => sse.isConnected()
+              );
+              if (fixResult.fixed) {
+                finalCode = fixResult.code;
+                sse.sendData({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+                if (isMultiFile) {
+                  parsedFiles = parseMultiFileCode(finalCode);
+                  if (parsedFiles.length > 0) {
+                    updatePayload.generatedFiles = parsedFiles.map(f => ({
+                      path: f.path,
+                      content: f.content,
+                      filename: f.path.split("/").pop() || f.path,
+                    }));
+                    const entry = findEntryFile(parsedFiles);
+                    if (entry) {
+                      const entryFile = parsedFiles.find(f => f.path === entry);
+                      if (entryFile) updatePayload.generatedCode = entryFile.content;
+                    }
+                  }
+                }
+              }
+            }
           }
         } catch {
           sse.sendData({ type: "preflight_check", status: "skipped" });

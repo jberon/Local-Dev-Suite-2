@@ -52,7 +52,7 @@ export function DesktopContentPanel() {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-1.5 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
+      <div className="flex items-center gap-1.5 px-3 h-11 min-h-[44px] border-b border-border/40 bg-muted/20 backdrop-blur-sm shrink-0">
         <button
           onClick={() => setCenterTab("preview")}
           className={`flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-md transition-colors ${

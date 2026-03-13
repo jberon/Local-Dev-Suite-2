@@ -117,7 +117,7 @@ export function ActivityBar() {
   const visibleMoreItems = MORE_ITEMS.filter(i => !i.feature || isFeatureVisible(i.feature));
 
   return (
-    <div className="flex flex-col w-[52px] min-w-[52px] border-r border-border/50 bg-sidebar/80 glass-subtle shrink-0">
+    <div className="flex flex-col w-[52px] min-w-[52px] border-r border-border/40 bg-sidebar/80 backdrop-blur-xl shrink-0">
       <div className="flex flex-col items-center pt-3 pb-2 gap-1.5">
         <Tooltip>
           <TooltipTrigger asChild>

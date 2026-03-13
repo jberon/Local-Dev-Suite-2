@@ -55,7 +55,7 @@ export function HomeHeader() {
   };
 
   return (
-    <header className={`flex items-center justify-between gap-3 px-4 border-b border-border/30 bg-background/80 glass-subtle shrink-0 ${isMobile ? 'h-12 min-h-[48px]' : 'h-12 min-h-[48px]'}`} data-testid="header-bar">
+    <header className={`flex items-center justify-between gap-3 px-4 border-b border-border/40 bg-background/80 backdrop-blur-xl shrink-0 ${isMobile ? 'h-12 min-h-[48px]' : 'h-12 min-h-[48px]'}`} data-testid="header-bar">
       <div className="flex items-center gap-3 min-w-0">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

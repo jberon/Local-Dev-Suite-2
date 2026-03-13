@@ -99,15 +99,15 @@ export function DesktopChatPanel({
   externalPrompt,
 }: DesktopChatPanelProps) {
   return (
-    <div className="flex flex-col h-full border-r bg-background">
-      <div className="flex items-center justify-between gap-2 px-3 h-10 min-h-[40px] border-b bg-muted/20 shrink-0">
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Chat</span>
+    <div className="flex flex-col h-full border-r border-border/40 bg-background">
+      <div className="flex items-center justify-between gap-2 px-4 h-11 min-h-[44px] border-b border-border/40 bg-muted/20 backdrop-blur-sm shrink-0">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Chat</span>
         <div className="flex items-center gap-0.5 shrink-0">
-          <Button variant="ghost" size="icon" title="History" data-testid="button-chat-history">
-            <History className="h-4 w-4" />
+          <Button variant="ghost" size="icon" title="History" data-testid="button-chat-history" className="h-7 w-7 rounded-lg text-muted-foreground/60 hover:text-foreground transition-colors duration-200">
+            <History className="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="icon" title="Copy" data-testid="button-chat-copy">
-            <Copy className="h-4 w-4" />
+          <Button variant="ghost" size="icon" title="Copy" data-testid="button-chat-copy" className="h-7 w-7 rounded-lg text-muted-foreground/60 hover:text-foreground transition-colors duration-200">
+            <Copy className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>

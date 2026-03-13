@@ -26,6 +26,28 @@ import { useWorkspace } from "@/contexts/workspace-context";
 const MemoizedFileExplorer = memo(FileExplorer);
 const MemoizedProjectTeamPanel = memo(ProjectTeamPanel);
 
+function PanelHeader({ icon: Icon, title, description }: { icon: typeof FolderTree; title: string; description: string }) {
+  return (
+    <SheetHeader className="px-4 py-3 border-b border-border/40 bg-muted/30 backdrop-blur-sm">
+      <SheetTitle className="flex items-center gap-2.5 text-sm font-semibold tracking-tight">
+        <div className="flex items-center justify-center w-6 h-6 rounded-md bg-primary/10">
+          <Icon className="h-3.5 w-3.5 text-primary" />
+        </div>
+        {title}
+      </SheetTitle>
+      <SheetDescription className="sr-only">{description}</SheetDescription>
+    </SheetHeader>
+  );
+}
+
+function PanelBody({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`h-[calc(100vh-57px)] overflow-y-auto ${className}`}>
+      {children}
+    </div>
+  );
+}
+
 export function SidePanels() {
   const w = useWorkspace();
   const {
@@ -70,16 +92,10 @@ export function SidePanels() {
     <>
       <Sheet open={showFileExplorer} onOpenChange={(v) => setPanel('showFileExplorer', v)}>
         <SheetContent side="left" className="w-80 p-0 sm:max-w-sm">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2 text-sm">
-              <FolderTree className="h-4 w-4 text-muted-foreground" />
-              Files
-            </SheetTitle>
-            <SheetDescription className="sr-only">Browse and select generated project files</SheetDescription>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto h-[calc(100vh-57px)]">
+          <PanelHeader icon={FolderTree} title="Files" description="Browse and select generated project files" />
+          <PanelBody>
             {settings.useDualModels && (
-              <div className="p-2 border-b">
+              <div className="p-2.5 border-b border-border/30">
                 <MemoizedProjectTeamPanel
                   projectId={activeProjectId}
                   llmSettings={{
@@ -100,32 +116,28 @@ export function SidePanels() {
                 className="h-full"
               />
             ) : (
-              <div className="flex flex-col items-center justify-center h-64 p-4 text-center">
-                <FolderTree className="h-8 w-8 text-muted-foreground/50 mb-2" />
-                <p className="text-sm text-muted-foreground">
+              <div className="flex flex-col items-center justify-center h-64 p-6 text-center">
+                <div className="flex items-center justify-center w-12 h-12 rounded-2xl bg-muted/50 mb-3">
+                  <FolderTree className="h-5 w-5 text-muted-foreground/40" />
+                </div>
+                <p className="text-sm font-medium text-muted-foreground">
                   No files generated yet
                 </p>
-                <p className="text-xs text-muted-foreground/70 mt-1">
+                <p className="text-xs text-muted-foreground/60 mt-1.5 max-w-[200px]">
                   Start a conversation to generate your app
                 </p>
               </div>
             )}
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showDatabasePanel} onOpenChange={(v) => setPanel('showDatabasePanel', v)}>
         <SheetContent side="right" className="w-[90vw] max-w-[1200px] sm:max-w-[1200px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Database className="h-5 w-5" />
-              Database Explorer
-            </SheetTitle>
-            <SheetDescription className="sr-only">Explore and manage your project database</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)]">
+          <PanelHeader icon={Database} title="Database Explorer" description="Explore and manage your project database" />
+          <PanelBody>
             <DatabasePanel />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
       
@@ -144,64 +156,40 @@ export function SidePanels() {
 
       <Sheet open={showSelfTesting} onOpenChange={(v) => setPanel('showSelfTesting', v)}>
         <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <TestTube className="h-5 w-5" />
-              Self-Testing
-            </SheetTitle>
-            <SheetDescription className="sr-only">Run automated tests on your generated code</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={TestTube} title="Self-Testing" description="Run automated tests on your generated code" />
+          <PanelBody className="p-4">
             <SelfTestingPanel
               projectId={activeProjectId || "default"}
               code={activeProject?.generatedCode || streamingCode || undefined}
             />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showSmartModel} onOpenChange={(v) => setPanel('showSmartModel', v)}>
         <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Router className="h-5 w-5" />
-              Smart Model Routing
-            </SheetTitle>
-            <SheetDescription className="sr-only">Configure how prompts are routed to different AI models</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={Router} title="Smart Model Routing" description="Configure how prompts are routed to different AI models" />
+          <PanelBody className="p-4">
             <SmartModelSettings />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showParallelExecution} onOpenChange={(v) => setPanel('showParallelExecution', v)}>
         <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Layers className="h-5 w-5" />
-              Parallel Execution
-            </SheetTitle>
-            <SheetDescription className="sr-only">Manage parallel task execution settings</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={Layers} title="Parallel Execution" description="Manage parallel task execution settings" />
+          <PanelBody className="p-4">
             <ParallelExecutionPanel />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showIntelligenceDashboard} onOpenChange={(v) => setPanel('showIntelligenceDashboard', v)}>
         <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Brain className="h-5 w-5" />
-              Intelligence Dashboard
-            </SheetTitle>
-            <SheetDescription className="sr-only">View AI model performance metrics and analytics</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={Brain} title="Intelligence Dashboard" description="View AI model performance metrics and analytics" />
+          <PanelBody className="p-4">
             <IntelligenceDashboardPanel />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
@@ -223,14 +211,8 @@ export function SidePanels() {
 
       <Sheet open={showComponentLibrary} onOpenChange={(v) => setPanel('showComponentLibrary', v)}>
         <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <Library className="h-5 w-5" />
-              Component Library
-            </SheetTitle>
-            <SheetDescription className="sr-only">Browse reusable components extracted from your projects</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={Library} title="Component Library" description="Browse reusable components extracted from your projects" />
+          <PanelBody className="p-4">
             <ComponentLibraryPanel
               projects={projects.map((p: any) => ({
                 id: p.id,
@@ -240,20 +222,14 @@ export function SidePanels() {
               }))}
               onUseInPrompt={handleUseComponentInPrompt}
             />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showVersionHistory} onOpenChange={(v) => setPanel('showVersionHistory', v)}>
         <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <GitCompare className="h-5 w-5" />
-              Version History
-            </SheetTitle>
-            <SheetDescription className="sr-only">View and restore previous versions of your project</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={GitCompare} title="Version History" description="View and restore previous versions of your project" />
+          <PanelBody className="p-4">
             {activeProjectId && (
               <VersionHistoryPanel
                 projectId={activeProjectId}
@@ -264,20 +240,14 @@ export function SidePanels() {
                 isGenerating={isGenerating}
               />
             )}
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 
       <Sheet open={showErrorRecovery} onOpenChange={(v) => setPanel('showErrorRecovery', v)}>
         <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
-          <SheetHeader className="px-4 py-3 border-b">
-            <SheetTitle className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5" />
-              Error Recovery
-            </SheetTitle>
-            <SheetDescription className="sr-only">Review and fix generation errors with suggested solutions</SheetDescription>
-          </SheetHeader>
-          <div className="h-[calc(100vh-60px)] overflow-y-auto p-4">
+          <PanelHeader icon={AlertCircle} title="Error Recovery" description="Review and fix generation errors with suggested solutions" />
+          <PanelBody className="p-4">
             <ErrorRecoveryPanel
               errors={errors}
               onFixError={handleFixError}
@@ -286,7 +256,7 @@ export function SidePanels() {
               isFixing={isFixingError}
               lastPrompt={activeProject?.lastPrompt}
             />
-          </div>
+          </PanelBody>
         </SheetContent>
       </Sheet>
 

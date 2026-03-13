@@ -1,5 +1,6 @@
 import { ManagedMap } from "../../lib/base-service";
 import logger from "../../lib/logger";
+import { eventBus } from "../../lib/event-bus";
 import { type RunResult, type ParsedError } from "../code-runner.service";
 import { projectMemoryService } from "../project-memory.service";
 import { runtimeFeedbackService, type RuntimeError } from "../feedback-manager.service";
@@ -489,6 +490,17 @@ export class RuntimeAutoFixEngine {
       unresolved: session.unresolvedErrors.length,
       totalTimeMs: session.totalTimeMs
     });
+
+    if (session.resolvedErrors.length > 0) {
+      eventBus.emit("autofix:completed", {
+        projectId: session.projectId,
+        errorsFound: session.originalErrors.length,
+        errorsFixed: session.resolvedErrors.length,
+        success: session.unresolvedErrors.length === 0,
+        fixType: "llm",
+        strategies: ["runtime-autofix"],
+      });
+    }
 
     return session;
   }

@@ -9,6 +9,7 @@ import { type MobileTab } from "@/components/mobile-tab-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSwipeGesture } from "@/hooks/use-swipe";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
@@ -122,7 +123,8 @@ export function useProjectWorkspace() {
   }, []);
 
   useEffect(() => {
-    const es = new EventSource("/api/autofix/events");
+    if (!activeProjectId) return;
+    const es = new EventSource(`/api/autofix/events/${activeProjectId}`);
     es.addEventListener("autofix_completed", (event) => {
       try {
         const data = JSON.parse(event.data);
@@ -130,13 +132,21 @@ export function useProjectWorkspace() {
           toast({
             title: "Fix applied",
             description: `Auto-fixed ${data.errorsFixed}/${data.errorsFound} error${data.errorsFound !== 1 ? "s" : ""} (${data.fixType === "local" ? "quick fix" : "AI fix"}).`,
+            duration: 15000,
+            action: (
+              <ToastAction
+                altText="Reload Preview"
+                onClick={() => window.dispatchEvent(new Event("reload-preview"))}
+              >
+                Reload Preview
+              </ToastAction>
+            ),
           });
-          window.dispatchEvent(new Event("reload-preview"));
         }
       } catch {}
     });
     return () => es.close();
-  }, [toast]);
+  }, [activeProjectId, toast]);
 
   const [dreamTeamExpanded, setDreamTeamExpanded] = useState(!isMobile);
   useEffect(() => {

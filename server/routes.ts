@@ -238,7 +238,8 @@ export async function registerRoutes(
   app.get("/api/autofix/history", apiRateLimiter, (req, res) => {
     const rawLimit = parseInt(req.query.limit as string) || 20;
     const limit = Math.max(1, Math.min(100, rawLimit));
-    const history = unifiedAutoFixService.getFixHistory(limit);
+    const projectId = req.query.projectId as string | undefined;
+    const history = unifiedAutoFixService.getFixHistory(limit, projectId);
     const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
     const enriched = history.map(entry => ({
       ...entry,
@@ -251,7 +252,8 @@ export async function registerRoutes(
     res.json(unifiedAutoFixService.getStats());
   });
 
-  app.get("/api/autofix/events", (req, res) => {
+  app.get("/api/autofix/events/:projectId", (req, res) => {
+    const projectId = req.params.projectId;
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
@@ -260,7 +262,9 @@ export async function registerRoutes(
     res.write("event: connected\ndata: {}\n\n");
 
     const unsubscribe = eventBus.on("autofix:completed", (payload) => {
-      res.write(`event: autofix_completed\ndata: ${JSON.stringify(payload)}\n\n`);
+      if (payload.projectId === projectId) {
+        res.write(`event: autofix_completed\ndata: ${JSON.stringify(payload)}\n\n`);
+      }
     });
 
     req.on("close", () => {

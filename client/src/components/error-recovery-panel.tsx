@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useQuery } from "@tanstack/react-query";
+import { useWorkspace } from "@/contexts/workspace-context";
 
 export interface ErrorEntry {
   id: string;
@@ -428,8 +429,12 @@ function ErrorTypeGroup({
 }
 
 function FixHistorySection() {
+  const { activeProjectId } = useWorkspace();
+  const historyUrl = activeProjectId
+    ? `/api/autofix/history?projectId=${activeProjectId}`
+    : "/api/autofix/history";
   const { data: history } = useQuery<FixHistoryEntry[]>({
-    queryKey: ["/api/autofix/history"],
+    queryKey: [historyUrl],
   });
 
   if (!history || history.length === 0) {

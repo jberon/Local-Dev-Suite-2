@@ -89,8 +89,8 @@ class UnifiedAutoFixService extends BaseService {
     options: { filePath?: string; modelUsed?: string; config?: Partial<FixConfig>; projectId?: string } = {}
   ): StaticFixResult {
     logger.info("Unified: static fix", { service: this.serviceName, filePath: options.filePath });
-    const result = this.staticEngine.validateAndFix(code, options.filePath, options.modelUsed, options.config);
-    if (result.errorsFound > 0 && options.projectId) {
+    const result = this.staticEngine.validateAndFix(code, options.filePath, options.modelUsed, options.config, options.projectId);
+    if (result.errorsFound > 0 && result.errorsFixed > 0 && options.projectId) {
       const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
       eventBus.emit("autofix:completed", {
         projectId: options.projectId,
@@ -115,6 +115,7 @@ class UnifiedAutoFixService extends BaseService {
       filePath: options.filePath,
       modelUsed: options.modelUsed,
       config: options.staticConfig,
+      projectId,
     });
 
     const runtimeSession = await this.fixRuntime(projectId, {
@@ -259,19 +260,7 @@ class UnifiedAutoFixService extends BaseService {
     config?: Partial<FixConfig>,
     projectId?: string
   ): StaticFixResult {
-    const result = this.staticEngine.validateAndFix(code, filePath, modelUsed, config);
-    if (result.errorsFound > 0 && projectId) {
-      const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
-      eventBus.emit("autofix:completed", {
-        projectId,
-        errorsFound: result.errorsFound,
-        errorsFixed: result.errorsFixed,
-        success: result.errorsFixed === result.errorsFound,
-        fixType: result.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
-        strategies: result.strategies,
-      });
-    }
-    return result;
+    return this.fixStatic(code, { filePath, modelUsed, config, projectId });
   }
 
   buildFixPrompt(
@@ -283,8 +272,8 @@ class UnifiedAutoFixService extends BaseService {
     return this.staticEngine.buildFixPrompt(code, errors, strategy, modelUsed);
   }
 
-  getFixHistory(limit: number = 50): any[] {
-    return this.staticEngine.getFixHistory(limit);
+  getFixHistory(limit: number = 50, projectId?: string): any[] {
+    return this.staticEngine.getFixHistory(limit, projectId);
   }
 
   getStatistics(): FixStatistics {

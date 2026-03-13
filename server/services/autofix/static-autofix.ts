@@ -64,6 +64,7 @@ interface FixHistoryEntry {
   timestamp: Date;
   filePath?: string;
   modelUsed?: string;
+  projectId?: string;
   errorsFound: number;
   errorsFixed: number;
   attempts: number;
@@ -211,7 +212,8 @@ export class StaticAutoFixEngine {
     code: string,
     filePath?: string,
     modelUsed?: string,
-    config?: Partial<FixConfig>
+    config?: Partial<FixConfig>,
+    projectId?: string
   ): StaticFixResult {
     const startTime = Date.now();
     const cfg = { ...this.defaultConfig, ...config };
@@ -240,7 +242,7 @@ export class StaticAutoFixEngine {
         durationMs: Date.now() - startTime,
       };
 
-      this.recordStaticSession(sessionId, result, cfg);
+      this.recordStaticSession(sessionId, result, cfg, projectId);
       return result;
     }
 
@@ -336,7 +338,7 @@ export class StaticAutoFixEngine {
       durationMs: Date.now() - startTime,
     };
 
-    this.recordStaticSession(sessionId, result, cfg);
+    this.recordStaticSession(sessionId, result, cfg, projectId);
 
     this.log("Static auto-fix completed", {
       sessionId,
@@ -410,8 +412,11 @@ export class StaticAutoFixEngine {
     return prompt;
   }
 
-  getFixHistory(limit: number = 50): FixHistoryEntry[] {
-    return this.fixHistory.slice(-limit);
+  getFixHistory(limit: number = 50, projectId?: string): FixHistoryEntry[] {
+    const filtered = projectId
+      ? this.fixHistory.filter(e => e.projectId === projectId)
+      : this.fixHistory;
+    return filtered.slice(-limit);
   }
 
   getStatistics(): FixStatistics {
@@ -618,7 +623,7 @@ export class StaticAutoFixEngine {
     return null;
   }
 
-  private recordStaticSession(sessionId: string, result: StaticFixResult, config: FixConfig): void {
+  private recordStaticSession(sessionId: string, result: StaticFixResult, config: FixConfig, projectId?: string): void {
     const strategies = result.attempts.map(a => a.strategy);
     const errorCategories = this.extractErrorCategories(result);
 
@@ -627,6 +632,7 @@ export class StaticAutoFixEngine {
       timestamp: new Date(),
       filePath: result.filePath,
       modelUsed: result.modelUsed,
+      projectId,
       errorsFound: result.errorsFound,
       errorsFixed: result.errorsFixed,
       attempts: result.totalAttempts,

@@ -41,31 +41,38 @@ const router = Router();
 const SYSTEM_PROMPT = `You are a React code generator. Output ONLY valid JavaScript/JSX code. No explanations. No markdown. No commentary.
 
 RULES:
-1. Start your response with "function App()" - nothing before it
-2. Use Tailwind CSS classes for all styling
-3. Use useState, useEffect, useRef, useCallback, useMemo directly (not React.useState)
-4. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
-5. Make the UI modern, clean, responsive, and professional
-6. Handle edge cases, loading states, empty states
-7. All state management must use React hooks
-8. Do NOT use import statements - hooks are available globally
-9. Do NOT wrap code in markdown code blocks
-10. Do NOT add explanatory text before or after the code
-11. Chart.js and Recharts are available globally if needed for charts
+1. Use Tailwind CSS classes for all styling
+2. Use useState, useEffect, useRef, useCallback, useMemo directly (not React.useState)
+3. Make the UI modern, clean, responsive, and professional
+4. Handle edge cases, loading states, empty states
+5. All state management must use React hooks
+6. Do NOT wrap code in markdown code blocks
+7. Do NOT add explanatory text before or after the code
+8. Chart.js and Recharts are available globally if needed for charts
 
-TEMPLATE:
-function App() {
-  const [state, setState] = useState(initialValue);
-  return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      {/* Your app UI here */}
-    </div>
-  );
-}
+SINGLE-FILE MODE (simple apps with one component):
+- Start your response with "function App()" - nothing before it
+- Do NOT use import statements - hooks are available globally
+- End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
+
+MULTI-FILE MODE (complex apps with multiple components, pages, or hooks):
+Split code into separate files using [FILE: path] tags:
+
+[FILE: src/App.tsx]
+import Header from './components/Header';
+export default function App() { ... }
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<App />);
 
-CRITICAL: Your entire response must be valid JavaScript. Start with "function" and end with ");". Nothing else.`;
+[FILE: src/components/Header.tsx]
+export default function Header() { ... }
+
+Multi-file rules:
+- src/App.tsx is always the entry point with the ReactDOM.createRoot render call
+- Use relative imports between files (e.g., import Header from './components/Header')
+- Each [FILE: path] tag starts a new file; content continues until the next [FILE:] or end of output
+
+CRITICAL: Output ONLY valid code. No explanations. No markdown.`;
 
 const PROMPT_ENHANCEMENT_SYSTEM = `You are a prompt enhancement specialist. Your job is to take simple, brief app descriptions and transform them into detailed, comprehensive prompts that will help an AI code generator create a better app.
 
@@ -95,14 +102,19 @@ const REFINEMENT_SYSTEM = `You are a React code modifier. You have existing code
 
 RULES:
 1. Output ONLY valid JavaScript/JSX code - no explanations, no markdown
-2. Start with "function App()" - nothing before it
-3. Keep all existing functionality unless the user asks to remove it
-4. Apply the requested changes completely
-5. Use hooks directly (useState, not React.useState)
-6. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
-7. Do NOT use import statements
+2. Keep all existing functionality unless the user asks to remove it
+3. Apply the requested changes completely
+4. Use hooks directly (useState, not React.useState)
 
-CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
+SINGLE-FILE: If the existing code is a single file, output the complete updated code. Start with "function App()" and end with the ReactDOM.createRoot render call.
+
+MULTI-FILE: If the existing code uses multiple files (indicated by [FILE: path] tags), output your changes using the same format:
+[FILE: src/components/Header.tsx]
+// complete updated file content
+
+Only include files you are changing. Unchanged files will be preserved automatically.
+
+CRITICAL: Output ONLY valid code. No explanations. No markdown.`;
 
 router.post("/status", asyncHandler(async (req, res) => {
   try {

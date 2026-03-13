@@ -65,27 +65,12 @@ import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
 import { generationMetricsService } from "./generation-metrics.service";
+import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges } from "./orchestrator/multi-file-parser";
 
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
   isConnected(): boolean;
   signal?: AbortSignal;
-}
-
-function parseMultiFileOutput(output: string): { path: string; content: string }[] {
-  const files: { path: string; content: string }[] = [];
-  const fileRegex = /\/\/\s*FILE:\s*(.+?)[\n\r]([\s\S]*?)\/\/\s*END FILE/g;
-  let match;
-  while ((match = fileRegex.exec(output)) !== null) {
-    const path = match[1].trim();
-    let content = match[2].trim();
-    content = content
-      .replace(/^```(?:jsx?|javascript|typescript|tsx)?\n?/gm, "")
-      .replace(/```$/gm, "")
-      .trim();
-    files.push({ path, content });
-  }
-  return files;
 }
 
 interface WebSearchResult {
@@ -472,7 +457,10 @@ async function handleSuccessfulGeneration(
 
   await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
 
-  await storage.updateProject(projectId, {
+  const parsedFiles = parseMultiFileCode(cleanedCode);
+  const isMultiFile = parsedFiles.length > 0;
+
+  const updatePayload: Record<string, unknown> = {
     generatedCode: cleanedCode,
     generationMetrics: {
       startTime,
@@ -483,7 +471,22 @@ async function handleSuccessfulGeneration(
       status: wasAutoFixed ? "fixed" : "success",
       retryCount,
     },
-  });
+  };
+
+  if (isMultiFile) {
+    updatePayload.generatedFiles = parsedFiles.map(f => ({
+      path: f.path,
+      content: f.content,
+      filename: f.path.split("/").pop() || f.path,
+    }));
+    sse.write({
+      type: "multi_file_update",
+      filesUpdated: parsedFiles.length,
+      files: parsedFiles.map(f => f.path),
+    });
+  }
+
+  await storage.updateProject(projectId, updatePayload);
 
   modelRouterService.recordOutcome(projectId, builderConfig.model || "unknown", true, Date.now() - generationStartTime);
 
@@ -494,7 +497,7 @@ async function handleSuccessfulGeneration(
     strategy: routingDecision?.strategy,
     durationMs: Date.now() - startTime,
     codeLines: cleanedCode.split("\n").length,
-    fileCount: 1,
+    fileCount: isMultiFile ? parsedFiles.length : 1,
     success: true,
   });
 
@@ -756,12 +759,12 @@ function buildRefineUserContent(
   if (Array.isArray(generatedFiles) && generatedFiles.length > 1) {
     refinementUserContent += `\n\n## MULTI-FILE OUTPUT INSTRUCTIONS
 If your changes affect multiple files, output each file with this format:
-\`\`\`
-// FILE: path/to/file.tsx
-[complete file content]
-// END FILE
-\`\`\`
 
+[FILE: path/to/file.tsx]
+// complete file content here
+
+Each [FILE: path] tag starts a new file. Content continues until the next [FILE:] tag or end of output.
+Only include files you are changing. Unchanged files will be preserved automatically.
 If changes only affect the main file, just return the complete updated code normally.`;
   }
 
@@ -781,26 +784,34 @@ async function processRefineResult(
   let { cleanedCode: processedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
 
   let multiFileChanges: { path: string; content: string }[] | null = null;
-  if (codeFromMarkdown.includes("// FILE:") && codeFromMarkdown.includes("// END FILE")) {
-    multiFileChanges = parseMultiFileOutput(codeFromMarkdown);
+  let isPartialFileRefinement = false;
+  if (hasMultiFileMarkers(codeFromMarkdown)) {
+    multiFileChanges = parseMultiFileCode(codeFromMarkdown);
     if (multiFileChanges && multiFileChanges.length > 0) {
       const mainFile = multiFileChanges.find(f =>
         f.path.includes("App.") || f.path.includes("index.") || f.path.includes("main.")
       );
       if (mainFile) {
         processedCode = mainFile.content;
+      } else {
+        isPartialFileRefinement = true;
+        const project = await storage.getProject(projectId);
+        if (project?.generatedCode) {
+          processedCode = project.generatedCode;
+        }
       }
     }
   }
 
   await storage.addMessage(projectId, { role: "user", content: `Refine: ${refinement}` });
 
+  const skipValidation = isPartialFileRefinement;
   if (processedCode && processedCode.length > 50) {
     const validation = validateCodeSyntax(processedCode);
     let wasAutoFixed = false;
     let retryCount = 0;
 
-    if (!validation.valid && validation.errors.length > 0 && sse.isConnected()) {
+    if (!skipValidation && !validation.valid && validation.errors.length > 0 && sse.isConnected()) {
       sse.write({ type: "status", message: "Validating refined code..." });
 
       const fixResult = await attemptCodeFix(
@@ -819,8 +830,8 @@ async function processRefineResult(
       }
     }
 
-    const finalValidation = validateCodeSyntax(processedCode);
-    const codeIsValid = finalValidation.valid || wasAutoFixed;
+    const finalValidation = skipValidation ? { valid: true, suggestions: [] as string[] } : validateCodeSyntax(processedCode);
+    const codeIsValid = finalValidation.valid || wasAutoFixed || skipValidation;
 
     if (codeIsValid || validation.valid) {
       let responseMessage = wasAutoFixed
@@ -831,26 +842,37 @@ async function processRefineResult(
         responseMessage += "\n\n**Note:** " + limitations.join(" ");
       }
 
-      if (!finalValidation.valid && !wasAutoFixed) {
+      if (!finalValidation.valid && !wasAutoFixed && !skipValidation) {
         responseMessage += "\n\n**Warning:** " + finalValidation.suggestions.join(" ");
       }
 
-      if (multiFileChanges && multiFileChanges.length > 1) {
-        responseMessage += `\n\nUpdated ${multiFileChanges.length} files: ${multiFileChanges.map(f => f.path).join(", ")}`;
+      if (multiFileChanges && multiFileChanges.length > 0) {
+        responseMessage += `\n\nUpdated ${multiFileChanges.length} file${multiFileChanges.length !== 1 ? "s" : ""}: ${multiFileChanges.map(f => f.path).join(", ")}`;
       }
 
       await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
 
-      await storage.updateProject(projectId, { generatedCode: processedCode });
+      if (!isPartialFileRefinement) {
+        await storage.updateProject(projectId, { generatedCode: processedCode });
+      }
 
-      if (multiFileChanges && multiFileChanges.length > 1) {
-        const updatedFiles = multiFileChanges.map(f => ({
+      if (multiFileChanges && multiFileChanges.length > 0) {
+        const project = await storage.getProject(projectId);
+        const existingFiles = (Array.isArray(project?.generatedFiles) ? project.generatedFiles : []) as Array<{ path: string; content: string; filename?: string }>;
+        const mergedFiles = mergeFileChanges(
+          existingFiles.map(f => ({ path: f.path, content: f.content })),
+          multiFileChanges
+        );
+        const mainEntry = mergedFiles.find(f =>
+          f.path.includes("App.") || f.path.includes("index.") || f.path.includes("main.")
+        );
+        const updatedFiles = mergedFiles.map(f => ({
           path: f.path,
           content: f.content,
           filename: f.path.split("/").pop() || f.path,
         }));
         await storage.updateProject(projectId, {
-          generatedCode: processedCode,
+          generatedCode: mainEntry?.content || processedCode,
           generatedFiles: updatedFiles,
         });
         sse.write({

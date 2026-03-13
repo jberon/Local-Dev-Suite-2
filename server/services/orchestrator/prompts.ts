@@ -56,6 +56,25 @@ TECHNICAL REQUIREMENTS:
 7. Export default the main App component
 8. Include ReactDOM.createRoot render call at the bottom
 
+MULTI-FILE OUTPUT:
+When the plan involves multiple components, pages, or hooks, split the code into separate files using this format:
+
+[FILE: src/App.tsx]
+import Header from './components/Header';
+// ... main App component code
+export default function App() { ... }
+
+[FILE: src/components/Header.tsx]
+// ... Header component code
+export default function Header() { ... }
+
+Rules for multi-file output:
+- Always include a src/App.tsx as the entry point with the ReactDOM.createRoot render call
+- Use relative imports between files (e.g., import Header from './components/Header')
+- Each [FILE: path] tag starts a new file; content continues until the next [FILE:] tag or end of output
+- Organize files logically: components in src/components/, hooks in src/hooks/, utilities in src/lib/
+- For simple single-component apps, you may output code without [FILE:] tags
+
 CONTEXT:
 {context}
 

@@ -19,6 +19,7 @@ import { getModelInstructions } from "./orchestrator/model-instructions";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import type { PlannerMode, LLMSettings, OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent } from "./orchestrator/types";
 import { PLANNING_PROMPT, BUILDING_PROMPT, FIX_PROMPT, DIAGNOSIS_PROMPT, REVIEW_PROMPT } from "./orchestrator/prompts";
+import { parseMultiFileCode } from "./orchestrator/multi-file-parser";
 import { validateCode } from "./orchestrator/validation";
 import { decomposeRequest, recordToMemory, runEnhancedAutoFix as runEnhancedAutoFixOp, runUIUXAnalysis as runUIUXAnalysisOp, runRefactoringPass as runRefactoringPassOp, getProjectContext as getProjectContextOp } from "./orchestrator/enhanced-ops";
 import { outputParserService } from "./output-parser.service";
@@ -1211,28 +1212,8 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     }
   }
 
-  /**
-   * Parse file blocks from generated code string
-   * Format: [FILE: path/to/file.ext] followed by code until next [FILE:] or end
-   */
   private parseFilesFromCode(code: string): Array<{ path: string; content: string }> {
-    const files: Array<{ path: string; content: string }> = [];
-    const filePattern = /\[FILE:\s*(.+?)\]/g;
-    const matches = Array.from(code.matchAll(filePattern));
-    
-    for (let i = 0; i < matches.length; i++) {
-      const match = matches[i];
-      const path = match[1].trim();
-      const startIndex = (match.index || 0) + match[0].length;
-      const endIndex = matches[i + 1]?.index || code.length;
-      const content = code.slice(startIndex, endIndex).trim();
-      
-      if (path && content) {
-        files.push({ path, content });
-      }
-    }
-    
-    return files;
+    return parseMultiFileCode(code);
   }
 
   async decomposeRequest(userRequest: string, existingCode?: string): Promise<DecomposedTask | null> {

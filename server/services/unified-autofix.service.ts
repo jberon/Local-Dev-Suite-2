@@ -102,8 +102,9 @@ class UnifiedAutoFixService extends BaseService {
       success: boolean;
       fixType: string;
       strategies: string[];
+      source?: string;
     }) => {
-      if (payload.fixType !== "llm") return;
+      if (payload.fixType !== "llm" || payload.source === "static") return;
       const entry: UnifiedHistoryEntry = {
         sessionId: `runtime_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date(),
@@ -146,6 +147,7 @@ class UnifiedAutoFixService extends BaseService {
         success: result.errorsFixed === result.errorsFound,
         fixType: result.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
         strategies: result.strategies,
+        source: "static",
       });
     }
     return result;

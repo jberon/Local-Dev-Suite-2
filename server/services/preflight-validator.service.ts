@@ -3,8 +3,9 @@ import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
 import * as esbuild from "esbuild";
 import { fork, type ChildProcess } from "child_process";
+import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
-import { fileURLToPath } from "url";
 
 export interface PreflightResult {
   passed: boolean;
@@ -21,11 +22,110 @@ export interface PreflightError {
   suggestion?: string;
 }
 
+interface RenderWorkerMessage {
+  success: boolean;
+  error?: string;
+}
+
+const REACT_SHIM = `
+var React = {
+  createElement: function(type, props) {
+    if (typeof type === 'function') {
+      try { type(props || {}); } catch(e) { if (e && e.message && !e.message.includes('Invalid hook call')) throw e; }
+    }
+    return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
+  },
+  Fragment: Symbol('Fragment'),
+  useState: function(init) { return [typeof init === 'function' ? init() : init, function() {}]; },
+  useEffect: function() {},
+  useCallback: function(fn) { return fn; },
+  useMemo: function(fn) { return fn(); },
+  useRef: function(init) { return { current: init }; },
+  useContext: function() { return {}; },
+  useReducer: function(reducer, init) { return [init, function() {}]; },
+  useLayoutEffect: function() {},
+  useId: function() { return 'preflight-id'; },
+  useTransition: function() { return [false, function(fn) { fn(); }]; },
+  useDeferredValue: function(v) { return v; },
+  useSyncExternalStore: function(sub, get) { return get(); },
+  createContext: function(def) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: def }; },
+  forwardRef: function(fn) { return fn; },
+  memo: function(fn) { return fn; },
+  lazy: function() { return function() { return null; }; },
+  Suspense: function(props) { return props.children; },
+  StrictMode: function(props) { return props.children; },
+  Children: { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; }, only: function(c) { return c; }, toArray: function(c) { return Array.isArray(c) ? c : [c]; } },
+  cloneElement: function(el) { return el; },
+  isValidElement: function() { return true; },
+  version: '18.0.0-preflight'
+};
+var ReactDOM = {
+  createRoot: function() { return { render: function() {}, unmount: function() {} }; },
+  render: function() {},
+  hydrate: function() {},
+  createPortal: function(children) { return children; },
+  flushSync: function(fn) { fn(); }
+};
+var require = function(mod) {
+  var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
+  return emptyProxy;
+};
+`;
+
+const WORKER_SCRIPT = `
+"use strict";
+const { JSDOM } = require("jsdom");
+
+process.on("message", function(msg) {
+  if (!msg || msg.type !== "run") return;
+
+  var dom = new JSDOM(
+    "<!DOCTYPE html><html><body><div id='root'></div></body></html>",
+    { url: "http://localhost", pretendToBeVisual: true }
+  );
+
+  var win = dom.window;
+  win.requestAnimationFrame = function(cb) { cb(0); return 0; };
+  win.cancelAnimationFrame = function() {};
+
+  try {
+    var fn = new win.Function(msg.code);
+    fn.call(Object.create(null));
+    process.send({ success: true });
+  } catch (err) {
+    process.send({ success: false, error: err && err.message ? err.message : String(err) });
+  } finally {
+    dom.window.close();
+  }
+});
+`;
+
+function isRenderWorkerMessage(msg: unknown): msg is RenderWorkerMessage {
+  return (
+    typeof msg === "object" &&
+    msg !== null &&
+    "success" in msg &&
+    typeof (msg as RenderWorkerMessage).success === "boolean"
+  );
+}
+
 class PreflightValidatorService extends BaseService {
   private bundleTimeout = 3000;
+  private workerScriptPath: string | null = null;
 
   constructor() {
     super("PreflightValidatorService");
+  }
+
+  private getWorkerScriptPath(): string {
+    if (this.workerScriptPath && fs.existsSync(this.workerScriptPath)) {
+      return this.workerScriptPath;
+    }
+    const tmpDir = os.tmpdir();
+    const workerFile = path.join(tmpDir, "localforge-preflight-worker.cjs");
+    fs.writeFileSync(workerFile, WORKER_SCRIPT, "utf-8");
+    this.workerScriptPath = workerFile;
+    return workerFile;
   }
 
   async validate(
@@ -169,77 +269,34 @@ class PreflightValidatorService extends BaseService {
     const errors: PreflightError[] = [];
     const warnings: string[] = [];
 
-    const REACT_SHIM = `
-var React = {
-  createElement: function(type, props) {
-    if (typeof type === 'function') {
-      try { type(props || {}); } catch(e) { if (e && e.message && !e.message.includes('Invalid hook call')) throw e; }
-    }
-    return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
-  },
-  Fragment: Symbol('Fragment'),
-  useState: function(init) { return [typeof init === 'function' ? init() : init, function() {}]; },
-  useEffect: function() {},
-  useCallback: function(fn) { return fn; },
-  useMemo: function(fn) { return fn(); },
-  useRef: function(init) { return { current: init }; },
-  useContext: function() { return {}; },
-  useReducer: function(reducer, init) { return [init, function() {}]; },
-  useLayoutEffect: function() {},
-  useId: function() { return 'preflight-id'; },
-  useTransition: function() { return [false, function(fn) { fn(); }]; },
-  useDeferredValue: function(v) { return v; },
-  useSyncExternalStore: function(sub, get) { return get(); },
-  createContext: function(def) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: def }; },
-  forwardRef: function(fn) { return fn; },
-  memo: function(fn) { return fn; },
-  lazy: function() { return function() { return null; }; },
-  Suspense: function(props) { return props.children; },
-  StrictMode: function(props) { return props.children; },
-  Children: { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; }, only: function(c) { return c; }, toArray: function(c) { return Array.isArray(c) ? c : [c]; } },
-  cloneElement: function(el) { return el; },
-  isValidElement: function() { return true; },
-  version: '18.0.0-preflight'
-};
-var ReactDOM = {
-  createRoot: function() { return { render: function() {}, unmount: function() {} }; },
-  render: function() {},
-  hydrate: function() {},
-  createPortal: function(children) { return children; },
-  flushSync: function(fn) { fn(); }
-};
-var require = function(mod) {
-  var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
-  return emptyProxy;
-};
-`;
-
     const wrappedCode = `${REACT_SHIM}\ntry {\n${bundledCode}\n} catch (e) { if (e && e.message) { throw e; } }`;
-    const currentDir = path.dirname(fileURLToPath(import.meta.url));
-    const workerPath = path.resolve(currentDir, "preflight-worker.cjs");
+    const workerPath = this.getWorkerScriptPath();
 
     try {
-      const result = await new Promise<{ success: boolean; error?: string }>((resolve) => {
+      const result = await new Promise<RenderWorkerMessage>((resolve) => {
         const child: ChildProcess = fork(workerPath, [], {
           stdio: ["pipe", "pipe", "pipe", "ipc"],
-          timeout: 5000,
-          env: {},
+          env: { NODE_PATH: path.resolve(process.cwd(), "node_modules") },
         });
         const timer = setTimeout(() => {
           child.kill("SIGKILL");
           resolve({ success: false, error: "Render check timed out (possible infinite loop)" });
         }, 5000);
 
-        child.on("message", (msg: any) => {
+        child.on("message", (msg: unknown) => {
           clearTimeout(timer);
-          resolve(msg);
+          if (isRenderWorkerMessage(msg)) {
+            resolve(msg);
+          } else {
+            resolve({ success: false, error: "Invalid worker response" });
+          }
           child.kill();
         });
-        child.on("error", (err) => {
+        child.on("error", (err: Error) => {
           clearTimeout(timer);
           resolve({ success: false, error: err.message });
         });
-        child.on("exit", (exitCode) => {
+        child.on("exit", (exitCode: number | null) => {
           clearTimeout(timer);
           if (exitCode !== 0 && exitCode !== null) {
             resolve({ success: false, error: `Worker exited with code ${exitCode}` });
@@ -269,37 +326,6 @@ var require = function(mod) {
     }
 
     return { errors, warnings };
-  }
-
-  private isIgnorableRenderError(msg: string): boolean {
-    const ignorable = [
-      "Invalid hook call",
-      "Hooks can only be called",
-      "ResizeObserver",
-      "IntersectionObserver",
-      "matchMedia",
-      "before initialization",
-    ];
-    return ignorable.some((pattern) => msg.includes(pattern));
-  }
-
-  private getSuggestionForRenderError(msg: string): string {
-    if (msg.includes("is not defined")) {
-      const match = msg.match(/(\w+) is not defined/);
-      return match
-        ? `"${match[1]}" is referenced but not defined. Check imports or variable declarations.`
-        : "A variable or function is referenced but not defined.";
-    }
-    if (msg.includes("Cannot read properties")) {
-      return "A null/undefined value is being accessed. Add null checks or default values.";
-    }
-    if (msg.includes("is not a constructor")) {
-      return "Something is being called as a constructor but isn't one. Check component names.";
-    }
-    if (msg.includes("Maximum call stack")) {
-      return "Infinite recursion detected. Check for circular component rendering.";
-    }
-    return "Review the error message and fix the runtime issue.";
   }
 
   private createEntryPlugin(
@@ -375,35 +401,35 @@ var require = function(mod) {
   private createExternalPlugin(): esbuild.Plugin {
     const REACT_STUB = `
 export default {};
-export const useState = function(init) { return [typeof init === 'function' ? init() : init, function() {}]; };
-export const useEffect = function() {};
-export const useCallback = function(fn) { return fn; };
-export const useMemo = function(fn) { return fn(); };
-export const useRef = function(init) { return { current: init }; };
-export const useContext = function() { return {}; };
-export const useReducer = function(r, init) { return [init, function() {}]; };
-export const useLayoutEffect = function() {};
-export const useId = function() { return 'id'; };
-export const memo = function(fn) { return fn; };
-export const forwardRef = function(fn) { return fn; };
-export const createContext = function(d) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: d }; };
-export const Fragment = Symbol('Fragment');
-export const Suspense = function(p) { return p.children; };
-export const StrictMode = function(p) { return p.children; };
-export const lazy = function() { return function() { return null; }; };
-export const createElement = function(type, props) {
-  return { type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
+export var useState = function(init) { return [typeof init === 'function' ? init() : init, function() {}]; };
+export var useEffect = function() {};
+export var useCallback = function(fn) { return fn; };
+export var useMemo = function(fn) { return fn(); };
+export var useRef = function(init) { return { current: init }; };
+export var useContext = function() { return {}; };
+export var useReducer = function(r, init) { return [init, function() {}]; };
+export var useLayoutEffect = function() {};
+export var useId = function() { return 'id'; };
+export var memo = function(fn) { return fn; };
+export var forwardRef = function(fn) { return fn; };
+export var createContext = function(d) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: d }; };
+export var Fragment = Symbol('Fragment');
+export var Suspense = function(p) { return p.children; };
+export var StrictMode = function(p) { return p.children; };
+export var lazy = function() { return function() { return null; }; };
+export var createElement = function(type, props) {
+  return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
 };
-export const cloneElement = function(el) { return el; };
-export const isValidElement = function() { return true; };
-export const Children = { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; } };
-export const createRoot = function() { return { render: function() {}, unmount: function() {} }; };
-export const render = function() {};
-export const createPortal = function(c) { return c; };
-export const flushSync = function(fn) { fn(); };
-export const jsx = createElement;
-export const jsxs = createElement;
-export const jsxDEV = createElement;
+export var cloneElement = function(el) { return el; };
+export var isValidElement = function() { return true; };
+export var Children = { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; } };
+export var createRoot = function() { return { render: function() {}, unmount: function() {} }; };
+export var render = function() {};
+export var createPortal = function(c) { return c; };
+export var flushSync = function(fn) { fn(); };
+export var jsx = createElement;
+export var jsxs = createElement;
+export var jsxDEV = createElement;
 `;
     const shimmedPackages = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]);
     return {
@@ -441,8 +467,8 @@ export const jsxDEV = createElement;
       if (files.has(p)) return p;
     }
 
-    for (const [path] of files) {
-      if (/\.(tsx|ts|jsx|js)$/.test(path)) return path;
+    for (const [filePath] of files) {
+      if (/\.(tsx|ts|jsx|js)$/.test(filePath)) return filePath;
     }
 
     return null;
@@ -467,6 +493,37 @@ export const jsxDEV = createElement;
     }
 
     return errors;
+  }
+
+  private isIgnorableRenderError(msg: string): boolean {
+    const ignorable = [
+      "Invalid hook call",
+      "Hooks can only be called",
+      "ResizeObserver",
+      "IntersectionObserver",
+      "matchMedia",
+      "before initialization",
+    ];
+    return ignorable.some((pattern) => msg.includes(pattern));
+  }
+
+  private getSuggestionForRenderError(msg: string): string {
+    if (msg.includes("is not defined")) {
+      const match = msg.match(/(\w+) is not defined/);
+      return match
+        ? `"${match[1]}" is referenced but not defined. Check imports or variable declarations.`
+        : "A variable or function is referenced but not defined.";
+    }
+    if (msg.includes("Cannot read properties")) {
+      return "A null/undefined value is being accessed. Add null checks or default values.";
+    }
+    if (msg.includes("is not a constructor")) {
+      return "Something is being called as a constructor but isn't one. Check component names.";
+    }
+    if (msg.includes("Maximum call stack")) {
+      return "Infinite recursion detected. Check for circular component rendering.";
+    }
+    return "Review the error message and fix the runtime issue.";
   }
 
   private getSuggestionForBundleError(msg: string): string {

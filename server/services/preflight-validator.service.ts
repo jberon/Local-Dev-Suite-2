@@ -2,7 +2,7 @@ import { BaseService } from "../lib/base-service";
 import logger from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
 import * as esbuild from "esbuild";
-import * as vm from "vm";
+import { Worker } from "worker_threads";
 
 export interface PreflightResult {
   passed: boolean;
@@ -125,7 +125,7 @@ class PreflightValidatorService extends BaseService {
       warnings.push(...bundleResult.warnings);
 
       if (bundleResult.errors.length === 0 && bundleResult.bundledCode) {
-        const renderResult = this.renderCheck(bundleResult.bundledCode);
+        const renderResult = await this.renderCheck(bundleResult.bundledCode);
         errors.push(...renderResult.errors);
         warnings.push(...renderResult.warnings);
       }
@@ -248,11 +248,15 @@ class PreflightValidatorService extends BaseService {
     }
   }
 
-  private renderCheck(bundledCode: string): { errors: PreflightError[]; warnings: string[] } {
+  private async renderCheck(bundledCode: string): Promise<{ errors: PreflightError[]; warnings: string[] }> {
     const errors: PreflightError[] = [];
     const warnings: string[] = [];
 
-    const wrappedCode = `
+    const workerScript = `
+const { parentPort } = require('worker_threads');
+const vm = require('vm');
+
+const code = ${JSON.stringify(`
 ${BROWSER_API_STUBS}
 ${REACT_SHIM}
 var require = function(mod) {
@@ -266,73 +270,75 @@ try {
     throw e;
   }
 }
+`)};
+
+const sandbox = {
+  console: { log(){}, warn(){}, error(){}, info(){}, debug(){} },
+  setTimeout: function(fn) { try { fn(); } catch(e) {} return 0; },
+  clearTimeout: function() {},
+  setInterval: function() { return 0; },
+  clearInterval: function() {},
+  Promise, Array, Object, Map, Set, WeakMap, WeakSet,
+  Symbol, Proxy, Reflect, JSON, Math, Date, RegExp,
+  Error, TypeError, RangeError, SyntaxError, URIError,
+  parseInt, parseFloat, isNaN, isFinite,
+  encodeURIComponent, decodeURIComponent, encodeURI, decodeURI,
+  String, Number, Boolean,
+  Uint8Array, Int32Array, Float64Array, ArrayBuffer,
+};
+
+try {
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(code, ctx, { timeout: 2000, filename: 'preflight-render.js' });
+  parentPort.postMessage({ success: true });
+} catch (err) {
+  parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
+}
 `;
 
     try {
-      const sandbox = {
-        console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
-        setTimeout: (fn: Function) => { try { fn(); } catch {} return 0; },
-        clearTimeout() {},
-        setInterval: () => 0,
-        clearInterval() {},
-        Promise,
-        Array,
-        Object,
-        Map,
-        Set,
-        WeakMap,
-        WeakSet,
-        Symbol,
-        Proxy,
-        Reflect,
-        JSON,
-        Math,
-        Date,
-        RegExp,
-        Error,
-        TypeError,
-        RangeError,
-        SyntaxError,
-        URIError,
-        parseInt,
-        parseFloat,
-        isNaN,
-        isFinite,
-        encodeURIComponent,
-        decodeURIComponent,
-        encodeURI,
-        decodeURI,
-        String,
-        Number,
-        Boolean,
-        BigInt: typeof BigInt !== "undefined" ? BigInt : undefined,
-        Uint8Array,
-        Int32Array,
-        Float64Array,
-        ArrayBuffer,
-        TextEncoder: typeof TextEncoder !== "undefined" ? TextEncoder : undefined,
-        TextDecoder: typeof TextDecoder !== "undefined" ? TextDecoder : undefined,
-        URL: typeof URL !== "undefined" ? URL : undefined,
-        URLSearchParams: typeof URLSearchParams !== "undefined" ? URLSearchParams : undefined,
-        queueMicrotask: typeof queueMicrotask !== "undefined" ? queueMicrotask : undefined,
-        structuredClone: typeof structuredClone !== "undefined" ? structuredClone : undefined,
-      };
-      const context = vm.createContext(sandbox);
-      vm.runInContext(wrappedCode, context, { timeout: 2000, filename: "preflight-render.js" });
+      const result = await new Promise<{ success: boolean; error?: string }>((resolve, reject) => {
+        const worker = new Worker(workerScript, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 } });
+        const timer = setTimeout(() => {
+          worker.terminate();
+          resolve({ success: false, error: "Worker timed out (possible infinite loop)" });
+        }, 2500);
+
+        worker.on("message", (msg) => {
+          clearTimeout(timer);
+          resolve(msg);
+          worker.terminate();
+        });
+        worker.on("error", (err) => {
+          clearTimeout(timer);
+          resolve({ success: false, error: err.message });
+          worker.terminate();
+        });
+        worker.on("exit", (code) => {
+          clearTimeout(timer);
+          if (code !== 0) {
+            resolve({ success: false, error: `Worker exited with code ${code}` });
+          }
+        });
+      });
+
+      if (!result.success && result.error) {
+        const msg = result.error;
+        if (this.isIgnorableRenderError(msg)) {
+          warnings.push(`Non-critical render warning: ${msg}`);
+        } else if (msg.includes("timed out") || msg.includes("Worker timed out")) {
+          warnings.push("Render check timed out (possible infinite loop)");
+        } else {
+          errors.push({
+            type: "render",
+            message: msg,
+            suggestion: this.getSuggestionForRenderError(msg),
+          });
+        }
+      }
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
-
-      if (this.isIgnorableRenderError(msg)) {
-        warnings.push(`Non-critical render warning: ${msg}`);
-      } else if (msg.includes("Script execution timed out")) {
-        warnings.push("Render check timed out (possible infinite loop)");
-      } else {
-        errors.push({
-          type: "render",
-          message: msg,
-          suggestion: this.getSuggestionForRenderError(msg),
-        });
-      }
+      warnings.push(`Render check skipped: ${msg}`);
     }
 
     return { errors, warnings };

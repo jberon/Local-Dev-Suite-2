@@ -26,6 +26,7 @@ interface AgentEvent {
 interface ErrorEvent {
   "error:detected": { projectId: string; error: string; code?: string; category?: string; errorId?: string; message?: string; stack?: string };
   "error:fixed": { errorId: string; fix: string };
+  "autofix:completed": { projectId: string; errorsFound: number; errorsFixed: number; success: boolean; fixType: "local" | "llm"; strategies: string[] };
 }
 
 interface ContextEvent {

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, createElement } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type AgentMode } from "@/components/plan-build-mode-toggle";
 import { useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
@@ -9,7 +9,6 @@ import { type MobileTab } from "@/components/mobile-tab-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSwipeGesture } from "@/hooks/use-swipe";
 import { useToast } from "@/hooks/use-toast";
-import { ToastAction } from "@/components/ui/toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
@@ -121,6 +120,23 @@ export function useProjectWorkspace() {
       });
     }
   }, []);
+
+  useEffect(() => {
+    const es = new EventSource("/api/autofix/events");
+    es.addEventListener("autofix_completed", (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.errorsFixed > 0) {
+          toast({
+            title: "Fix applied",
+            description: `Auto-fixed ${data.errorsFixed}/${data.errorsFound} error${data.errorsFound !== 1 ? "s" : ""} (${data.fixType === "local" ? "quick fix" : "AI fix"}).`,
+          });
+          window.dispatchEvent(new Event("reload-preview"));
+        }
+      } catch {}
+    });
+    return () => es.close();
+  }, [toast]);
 
   const [dreamTeamExpanded, setDreamTeamExpanded] = useState(!isMobile);
   useEffect(() => {
@@ -372,22 +388,10 @@ export function useProjectWorkspace() {
       const fixPrompt = `Fix this error: ${error.message}. ${suggestion}`;
       await handleSendMessage(fixPrompt);
       setAppErrors(prev => prev.filter(e => e.id !== error.id));
-      toast({
-        title: "Fix applied",
-        description: "The fix has been sent. Preview will update when code generation completes.",
-        action: createElement(
-          ToastAction,
-          {
-            altText: "Reload Preview",
-            onClick: () => window.dispatchEvent(new Event("reload-preview")),
-          },
-          "Reload Preview"
-        ) as any,
-      });
     } finally {
       setIsFixingError(false);
     }
-  }, [handleSendMessage, toast]);
+  }, [handleSendMessage]);
 
   const handleDismissError = useCallback((errorId: string) => {
     setAppErrors(prev => prev.filter(e => e.id !== errorId));

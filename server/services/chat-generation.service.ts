@@ -675,7 +675,9 @@ async function performPreRefinementHealthCheck(
       const fixResult = unifiedAutoFixService.validateAndFix(
         project.generatedCode!,
         "App.tsx",
-        builderConfig.model
+        builderConfig.model,
+        undefined,
+        projectId
       );
 
       if (fixResult.wasFixed && fixResult.errorsFixed > 0) {
@@ -881,7 +883,9 @@ async function processRefineResult(
       const selfHealResult = unifiedAutoFixService.validateAndFix(
         processedCode,
         "App.tsx",
-        builderConfig.model
+        builderConfig.model,
+        undefined,
+        projectId
       );
 
       if (selfHealResult.wasFixed && selfHealResult.errorsFixed > 0) {

@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import logger from "../lib/logger";
+import { eventBus } from "../lib/event-bus";
 import { type RunResult, type ParsedError } from "./code-runner.service";
 import { type RuntimeError } from "./feedback-manager.service";
 
@@ -85,10 +86,22 @@ class UnifiedAutoFixService extends BaseService {
 
   fixStatic(
     code: string,
-    options: { filePath?: string; modelUsed?: string; config?: Partial<FixConfig> } = {}
+    options: { filePath?: string; modelUsed?: string; config?: Partial<FixConfig>; projectId?: string } = {}
   ): StaticFixResult {
     logger.info("Unified: static fix", { service: this.serviceName, filePath: options.filePath });
-    return this.staticEngine.validateAndFix(code, options.filePath, options.modelUsed, options.config);
+    const result = this.staticEngine.validateAndFix(code, options.filePath, options.modelUsed, options.config);
+    if (result.errorsFound > 0 && options.projectId) {
+      const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
+      eventBus.emit("autofix:completed", {
+        projectId: options.projectId,
+        errorsFound: result.errorsFound,
+        errorsFixed: result.errorsFixed,
+        success: result.errorsFixed === result.errorsFound,
+        fixType: result.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
+        strategies: result.strategies,
+      });
+    }
+    return result;
   }
 
   async fixAll(
@@ -243,9 +256,22 @@ class UnifiedAutoFixService extends BaseService {
     code: string,
     filePath?: string,
     modelUsed?: string,
-    config?: Partial<FixConfig>
+    config?: Partial<FixConfig>,
+    projectId?: string
   ): StaticFixResult {
-    return this.staticEngine.validateAndFix(code, filePath, modelUsed, config);
+    const result = this.staticEngine.validateAndFix(code, filePath, modelUsed, config);
+    if (result.errorsFound > 0 && projectId) {
+      const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
+      eventBus.emit("autofix:completed", {
+        projectId,
+        errorsFound: result.errorsFound,
+        errorsFixed: result.errorsFixed,
+        success: result.errorsFixed === result.errorsFound,
+        fixType: result.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
+        strategies: result.strategies,
+      });
+    }
+    return result;
   }
 
   buildFixPrompt(

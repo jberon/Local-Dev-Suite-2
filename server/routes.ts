@@ -43,6 +43,7 @@ import { registerEventSubscribers } from "./services/event-subscribers";
 import { generationMetricsService } from "./services/generation-metrics.service";
 import { errorLearningService } from "./services/error-learning.service";
 import { unifiedAutoFixService } from "./services/unified-autofix.service";
+import { eventBus } from "./lib/event-bus";
 
 // =============================================================================
 // API Route Registry — grouped by domain
@@ -248,6 +249,23 @@ export async function registerRoutes(
 
   app.get("/api/autofix/stats", apiRateLimiter, (_req, res) => {
     res.json(unifiedAutoFixService.getStats());
+  });
+
+  app.get("/api/autofix/events", (req, res) => {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    res.write("event: connected\ndata: {}\n\n");
+
+    const unsubscribe = eventBus.on("autofix:completed", (payload) => {
+      res.write(`event: autofix_completed\ndata: ${JSON.stringify(payload)}\n\n`);
+    });
+
+    req.on("close", () => {
+      unsubscribe();
+    });
   });
 
   // --- Published Apps (served as standalone HTML) ---

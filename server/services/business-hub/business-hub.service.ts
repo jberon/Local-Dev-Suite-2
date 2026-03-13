@@ -77,7 +77,9 @@ class BusinessHubService extends BaseService {
           if (hub && hub.status === "running") {
             storage.updateBusinessHub(hub.id, { status: "paused" });
           }
-        }).catch(() => {});
+        }).catch(err => {
+          logger.debug("[business-hub] Failed to update stale session status in storage", { projectId, error: String(err) });
+        });
       }
     }
   }
@@ -495,7 +497,9 @@ Important: Only include "deliverable" when you have produced a substantial, read
     if (fencedMatch) {
       try {
         return JSON.parse(fencedMatch[1]);
-      } catch {}
+      } catch (err) {
+        logger.debug("[business-hub] Fenced JSON parse failed, trying alternatives", { error: String(err) });
+      }
     }
 
     const candidates = this.extractBalancedJSON(text);
@@ -508,7 +512,9 @@ Important: Only include "deliverable" when you have produced a substantial, read
             .replace(/,\s*}/g, "}")
             .replace(/,\s*]/g, "]");
           return JSON.parse(repaired);
-        } catch {}
+        } catch (err) {
+          logger.debug("[business-hub] JSON candidate parse failed", { candidateLength: candidate.length, error: String(err) });
+        }
       }
     }
 

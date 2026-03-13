@@ -65,4 +65,5 @@ export type OrchestratorEvent =
   | { type: "review"; summary: string; issueCount: number; severityCounts: { high: number; medium: number; low: number } }
   | { type: "complete"; code: string; summary: string; reviewSummary?: ReviewSummary }
   | { type: "status"; message: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "preflight_check"; status: "running" | "passed" | "failed" | "fixed" | "skipped"; durationMs?: number; warnings?: string[]; errors?: Array<{ type: string; message: string; suggestion?: string }>; fixCount?: number };

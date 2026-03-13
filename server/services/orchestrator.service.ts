@@ -28,6 +28,7 @@ import { conversationMemoryService } from "./conversation-memory.service";
 import { smartRetryService } from "./smart-retry.service";
 import { promptChunkingService } from "./prompt-chunking.service";
 import { getErrorMessage } from "../lib/errors";
+import { preflightValidatorService } from "./preflight-validator.service";
 import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
 import { eventBus } from "../lib/event-bus";
 
@@ -542,6 +543,10 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
         }
         
         eventBus.emit("generation:completed", { projectId: this.projectId, code: this.state.generatedCode });
+      }
+
+      if (this.state.generatedCode) {
+        await this.runPreflightValidation(this.state.generatedCode, plan);
       }
 
       this.emit({ type: "phase_change", phase: "complete", message: "Generation complete!" });
@@ -1077,6 +1082,44 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     this.emitTasksUpdated();
 
     return cleanedCode;
+  }
+
+  private async runPreflightValidation(code: string, plan: OrchestratorPlan): Promise<void> {
+    this.emit({ type: "preflight_check", status: "running" });
+    try {
+      const files = this.parseFilesFromCode(code);
+      const preflightResult = await preflightValidatorService.validate(
+        code,
+        files.length > 0 ? files : undefined
+      );
+      if (preflightResult.passed) {
+        this.emit({
+          type: "preflight_check",
+          status: "passed",
+          durationMs: preflightResult.durationMs,
+          warnings: preflightResult.warnings.length > 0 ? preflightResult.warnings.slice(0, 3) : undefined,
+        });
+      } else {
+        const preflightErrors = preflightResult.errors.slice(0, 5);
+        this.emit({
+          type: "preflight_check",
+          status: "failed",
+          durationMs: preflightResult.durationMs,
+          errors: preflightErrors.map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+        });
+        if (preflightErrors.length > 0 && this.settings) {
+          this.emit({ type: "status", message: "Pre-flight check found issues, attempting fix..." });
+          const fixedCode = await this.fixLoop(code, preflightErrors.map(e => e.message));
+          if (fixedCode !== code) {
+            this.state.generatedCode = fixedCode;
+            this.emit({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+          }
+        }
+      }
+    } catch (err: unknown) {
+      logger.warn("[orchestrator][preflight] Validation error (non-blocking)", { message: getErrorMessage(err) });
+      this.emit({ type: "preflight_check", status: "skipped" });
+    }
   }
 
   private validateCode(code: string): { valid: boolean; errors: string[]; analysisScore?: number } {

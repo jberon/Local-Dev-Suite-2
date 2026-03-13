@@ -96,22 +96,16 @@ export function registerTeamRoutes(router: Router): void {
       const result = await orchestrator.run(content, project.generatedCode || undefined);
 
       if (result.success && result.code) {
-        const updatePayload: Record<string, unknown> = {
-          generatedCode: result.code,
-          generationMetrics: {
-            startTime,
-            endTime: Date.now(),
-            durationMs: Date.now() - startTime,
-            promptLength: content.length,
-            responseLength: result.code.length,
-            status: "success",
-            retryCount: 0,
-          },
-        };
+        let finalCode = result.code;
+        const updatePayload: Record<string, unknown> = {};
 
         const { parseMultiFileCode, hasMultiFileMarkers, findEntryFile } = await import("../../services/orchestrator/multi-file-parser");
-        if (hasMultiFileMarkers(result.code)) {
-          const parsedFiles = parseMultiFileCode(result.code);
+        const { preflightValidatorService } = await import("../../services/preflight-validator.service");
+        let parsedFiles: Array<{ path: string; content: string }> = [];
+        const isMultiFile = hasMultiFileMarkers(finalCode);
+
+        if (isMultiFile) {
+          parsedFiles = parseMultiFileCode(finalCode);
           if (parsedFiles.length > 0) {
             updatePayload.generatedFiles = parsedFiles.map(f => ({
               path: f.path,
@@ -126,6 +120,39 @@ export function registerTeamRoutes(router: Router): void {
             sse.sendData({ type: "multi_file_update", filesUpdated: parsedFiles.length, files: parsedFiles.map(f => f.path) });
           }
         }
+
+        sse.sendData({ type: "preflight_check", status: "running" });
+        try {
+          const preflightResult = await preflightValidatorService.validate(
+            finalCode,
+            isMultiFile && parsedFiles.length > 0 ? parsedFiles : undefined
+          );
+          if (preflightResult.passed) {
+            sse.sendData({ type: "preflight_check", status: "passed", durationMs: preflightResult.durationMs });
+          } else {
+            sse.sendData({
+              type: "preflight_check",
+              status: "failed",
+              durationMs: preflightResult.durationMs,
+              errors: preflightResult.errors.slice(0, 5).map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+            });
+          }
+        } catch {
+          sse.sendData({ type: "preflight_check", status: "skipped" });
+        }
+
+        if (!updatePayload.generatedCode) {
+          updatePayload.generatedCode = finalCode;
+        }
+        updatePayload.generationMetrics = {
+          startTime,
+          endTime: Date.now(),
+          durationMs: Date.now() - startTime,
+          promptLength: content.length,
+          responseLength: finalCode.length,
+          status: "success",
+          retryCount: 0,
+        };
 
         await storage.updateProject(projectId, updatePayload);
 

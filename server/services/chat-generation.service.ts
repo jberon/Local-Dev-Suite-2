@@ -65,6 +65,7 @@ import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
 import { generationMetricsService } from "./generation-metrics.service";
+import { preflightValidatorService } from "./preflight-validator.service";
 import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
 
 export interface SSEWriter {
@@ -513,10 +514,14 @@ async function handleSuccessfulGeneration(
   isCloud: boolean,
   sse: SSEWriter,
   routingDecision?: { strategy: string; complexity: string } | null,
-  multiFileOutput?: Array<{ path: string; content: string }>
+  multiFileOutput?: Array<{ path: string; content: string }>,
+  settings?: LLMSettings
 ): Promise<void> {
+  let finalCode = cleanedCode;
+  let wasFixed = wasAutoFixed;
+
   if (refinementClassification && refinementClassification.suggestedApproach !== 'full-rewrite' && existingCode) {
-    const refinementResult = iterativeRefinementService.applyRefinement(existingCode, cleanedCode);
+    const refinementResult = iterativeRefinementService.applyRefinement(existingCode, finalCode);
     iterativeRefinementService.recordRefinement(projectId, content, refinementClassification, refinementResult.linesModified + refinementResult.linesAdded, true);
 
     sse.write({ type: "refinement_result", changes: { linesModified: refinementResult.linesModified, linesAdded: refinementResult.linesAdded, linesRemoved: refinementResult.linesRemoved, changeCount: refinementResult.changesApplied.length } });
@@ -526,20 +531,20 @@ async function handleSuccessfulGeneration(
   smartFallbackService.recordLocalResult(projectId, qualityReport.overallScore, true);
 
   let responseMessage = "I've generated the app for you. Check the preview panel to see it in action!";
-  if (wasAutoFixed) {
+  if (wasFixed) {
     responseMessage = "I generated the app and automatically fixed some issues. Check the preview!";
   }
   if (limitations.length > 0) {
     responseMessage += "\n\n**Note:** " + limitations.join(" ");
   }
 
-  const finalValidation = validateCodeSyntax(cleanedCode);
-  if (!finalValidation.valid && !wasAutoFixed) {
+  const finalValidation = validateCodeSyntax(finalCode);
+  if (!finalValidation.valid && !wasFixed) {
     responseMessage += "\n\n**Warning:** The code may have some issues. " + finalValidation.suggestions.join(" ");
   }
 
   const fallbackDecision = smartFallbackService.evaluateQuality(
-    projectId, qualityReport.overallScore, wasAutoFixed, retryCount
+    projectId, qualityReport.overallScore, wasFixed, retryCount
   );
   if (fallbackDecision.shouldFallback && !isCloud) {
     sse.write({
@@ -550,20 +555,70 @@ async function handleSuccessfulGeneration(
     });
   }
 
+  let parsedFiles = multiFileOutput || parseMultiFileCode(finalCode);
+  let isMultiFile = parsedFiles.length > 0;
+
+  if (sse.isConnected()) {
+    sse.write({ type: "preflight_check", status: "running" });
+  }
+
+  try {
+    const preflightResult = await preflightValidatorService.validate(
+      finalCode,
+      isMultiFile ? parsedFiles : undefined
+    );
+
+    if (preflightResult.passed) {
+      sse.write({
+        type: "preflight_check",
+        status: "passed",
+        durationMs: preflightResult.durationMs,
+        warnings: preflightResult.warnings.length > 0 ? preflightResult.warnings.slice(0, 3) : undefined,
+      });
+    } else {
+      const preflightErrors = preflightResult.errors.slice(0, 5);
+      sse.write({
+        type: "preflight_check",
+        status: "failed",
+        durationMs: preflightResult.durationMs,
+        errors: preflightErrors.map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+      });
+
+      if (settings && preflightErrors.length > 0 && sse.isConnected()) {
+        sse.write({ type: "status", message: "Pre-flight check found issues, attempting fix..." });
+        const fixResult = await attemptCodeFix(
+          finalCode,
+          preflightErrors.map(e => e.message),
+          settings,
+          "builder",
+          () => sse.isConnected()
+        );
+        if (fixResult.fixed) {
+          finalCode = fixResult.code;
+          wasFixed = true;
+          responseMessage = "I generated the app, fixed some pre-flight issues, and it's ready! Check the preview.";
+          sse.write({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+          parsedFiles = multiFileOutput || parseMultiFileCode(finalCode);
+          isMultiFile = parsedFiles.length > 0;
+        }
+      }
+    }
+  } catch (preflightErr: unknown) {
+    logger.warn("[preflight] Validation error (non-blocking)", { message: getErrorMessage(preflightErr) });
+    sse.write({ type: "preflight_check", status: "skipped" });
+  }
+
   await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
 
-  const parsedFiles = multiFileOutput || parseMultiFileCode(cleanedCode);
-  const isMultiFile = parsedFiles.length > 0;
-
   const updatePayload: Record<string, unknown> = {
-    generatedCode: cleanedCode,
+    generatedCode: finalCode,
     generationMetrics: {
       startTime,
       endTime: Date.now(),
       durationMs: Date.now() - startTime,
       promptLength: content.length,
       responseLength: fullContent.length,
-      status: wasAutoFixed ? "fixed" : "success",
+      status: wasFixed ? "fixed" : "success",
       retryCount,
     },
   };
@@ -591,21 +646,21 @@ async function handleSuccessfulGeneration(
     model: builderConfig.model || undefined,
     strategy: routingDecision?.strategy,
     durationMs: Date.now() - startTime,
-    codeLines: cleanedCode.split("\n").length,
+    codeLines: finalCode.split("\n").length,
     fileCount: isMultiFile ? parsedFiles.length : 1,
     success: true,
   });
 
   try {
-    const detectedFeatures = projectStateService.detectFeaturesFromCode(cleanedCode);
-    projectStateService.recordGeneration(projectId, content, cleanedCode, detectedFeatures, true);
-    initializerService.markFeaturesByCode(projectId, cleanedCode);
+    const detectedFeatures = projectStateService.detectFeaturesFromCode(finalCode);
+    projectStateService.recordGeneration(projectId, content, finalCode, detectedFeatures, true);
+    initializerService.markFeaturesByCode(projectId, finalCode);
 
     if (buildPipelineId) {
       const firstStep = sequentialBuildService.getNextStep(buildPipelineId);
       if (firstStep) {
         sequentialBuildService.completeStep(buildPipelineId, firstStep.step.id, {
-          code: cleanedCode,
+          code: finalCode,
           qualityScore: qualityReport.overallScore,
           healthPassed: true,
         });
@@ -671,7 +726,7 @@ async function handleSuccessfulGeneration(
 
   try {
     const hookResults = await hooksService.fireHooks(projectId, "post-generation", {
-      code: cleanedCode,
+      code: finalCode,
       prompt: content,
       qualityScore: qualityReport.overallScore,
     });
@@ -1411,7 +1466,7 @@ export class ChatGenerationService extends BaseService {
         startTime, generationStartTime, builderConfig, processingResult.qualityReport,
         processingResult.wasAutoFixed, processingResult.retryCount, processingResult.limitations,
         refinementClassification, project.generatedCode, buildPipelineId,
-        openai, isCloud, sse, routingDecision, processingResult.multiFileOutput
+        openai, isCloud, sse, routingDecision, processingResult.multiFileOutput, settings
       );
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);

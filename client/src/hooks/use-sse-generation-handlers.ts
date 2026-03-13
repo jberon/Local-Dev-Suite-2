@@ -128,6 +128,16 @@ export async function processOrchestratorStream(
               }));
             } else if (data.type === "search_result") {
               setGenerationPhase(`Found ${data.results?.length || 0} results for: ${data.query}`);
+            } else if (data.type === "preflight_check") {
+              if (data.status === "running") {
+                setGenerationPhase("Running pre-flight checks...");
+              } else if (data.status === "passed") {
+                setGenerationPhase("Pre-flight checks passed");
+              } else if (data.status === "failed") {
+                setGenerationPhase("Pre-flight check found issues");
+              } else if (data.status === "skipped") {
+                setGenerationPhase("Finalizing...");
+              }
             } else if (data.type === "done") {
               setCurrentActions([]);
               await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
@@ -361,6 +371,18 @@ export async function processChatStream(
               }
             } else if (data.type === "pipeline_step_start") {
               setGenerationPhase(`Building step ${data.stepNumber}/${data.totalSteps}: ${data.description?.substring(0, 50) || ''}...`);
+            } else if (data.type === "preflight_check") {
+              if (data.status === "running") {
+                setGenerationPhase("Running pre-flight checks...");
+              } else if (data.status === "passed") {
+                setGenerationPhase("Pre-flight checks passed");
+              } else if (data.status === "failed") {
+                setGenerationPhase("Pre-flight check found issues, fixing...");
+              } else if (data.status === "fixed") {
+                setGenerationPhase("Pre-flight issues fixed");
+              } else if (data.status === "skipped") {
+                setGenerationPhase("Finalizing...");
+              }
             } else if (data.type === "status") {
               setGenerationPhase(data.message);
             } else if (data.type === "error") {

@@ -34,6 +34,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Platform Self-Edit System:** Allows modifying LocalForge's source code via natural language with safety guardrails.
 - **Developer Experience:** Includes Live Preview, Version History, Component Library, Share/Export, Error Recovery, Guided Prompt Enhancer, Command Palette, and multi-agent collaboration (Dream Team).
 - **Multi-File Project Architecture:** Handles `[FILE: path]` and `// FILE: path` formats for complex projects, with unified parsing, refinement merging, and auto-detection for `generatedFiles`.
+- **Pre-flight Validation:** `PreflightValidatorService` uses esbuild virtual-file bundling + `new Function()` render check to catch syntax/runtime errors before preview. Integrated into both chat generation and Dream Team pipelines. Emits `preflight_check` SSE events (running/passed/failed/fixed/skipped). Errors feed into the auto-fix loop when LLM settings are available. Non-blocking — failures are reported but don't prevent project save.
 - **Architectural Patterns:** Employs `BaseService` singletons, `lazyService()` proxies, SSE connection management, `CorrelationLogger` for tracing, and progressive disclosure for UI complexity.
 - **Design System Tokens:** Standardized radius for UI elements (`rounded-2xl`, `rounded-xl`, `rounded-lg`), glass utilities (`.glass`, `.glass-subtle`, `.glass-strong`), layered shadows, and consistent `transition-all duration-200` for animations.
 

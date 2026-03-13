@@ -54,9 +54,9 @@ export interface IStorage {
   getBusinessHub(projectId: string): Promise<BusinessHub | undefined>;
   createBusinessHub(data: InsertBusinessHub): Promise<BusinessHub>;
   updateBusinessHub(id: string, updates: Partial<BusinessHub>): Promise<BusinessHub | undefined>;
-  getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]>;
+  getHubActivities(hubId: string, limit?: number, offset?: number): Promise<HubActivity[]>;
   createHubActivity(data: InsertHubActivity): Promise<HubActivity>;
-  getHubDeliverables(hubId: string, type?: string, limit?: number): Promise<HubDeliverable[]>;
+  getHubDeliverables(hubId: string, type?: string, limit?: number, offset?: number): Promise<HubDeliverable[]>;
   createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable>;
   updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined>;
 
@@ -358,21 +358,24 @@ export class MemoryStorage implements IStorage {
     this.memBusinessHubs.set(id, updated);
     return updated;
   }
-  async getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]> {
+  async getHubActivities(hubId: string, limit?: number, offset?: number): Promise<HubActivity[]> {
     const all = Array.from(this.memHubActivities.values()).filter(a => a.hubId === hubId).sort((a, b) => b.createdAt - a.createdAt);
-    return limit ? all.slice(0, limit) : all;
+    const start = offset || 0;
+    const effectiveLimit = limit || 500;
+    return all.slice(start, start + effectiveLimit);
   }
   async createHubActivity(data: InsertHubActivity): Promise<HubActivity> {
     const activity: HubActivity = { id: randomUUID(), ...data, budgetAllocated: data.budgetAllocated ?? 0, budgetSpent: data.budgetSpent ?? 0, category: data.category ?? null, result: data.result ?? null, createdAt: Date.now() };
     this.memHubActivities.set(activity.id, activity);
     return activity;
   }
-  async getHubDeliverables(hubId: string, type?: string, limit?: number): Promise<HubDeliverable[]> {
+  async getHubDeliverables(hubId: string, type?: string, limit?: number, offset?: number): Promise<HubDeliverable[]> {
     let all = Array.from(this.memHubDeliverables.values()).filter(d => d.hubId === hubId);
     if (type) all = all.filter(d => d.type === type);
     const sorted = all.sort((a, b) => b.createdAt - a.createdAt);
+    const start = offset || 0;
     const effectiveLimit = limit || 500;
-    return sorted.slice(0, effectiveLimit);
+    return sorted.slice(start, start + effectiveLimit);
   }
   async createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable> {
     const now = Date.now();
@@ -989,14 +992,14 @@ export class DatabaseStorage implements IStorage {
     return row ?? undefined;
   }
 
-  async getHubActivities(hubId: string, limit?: number): Promise<HubActivity[]> {
-    let query = db!.select().from(businessHubActivities)
+  async getHubActivities(hubId: string, limit?: number, offset?: number): Promise<HubActivity[]> {
+    const effectiveLimit = limit || 500;
+    const effectiveOffset = offset || 0;
+    return db!.select().from(businessHubActivities)
       .where(eq(businessHubActivities.hubId, hubId))
-      .orderBy(desc(businessHubActivities.createdAt));
-    if (limit) {
-      return (query as any).limit(limit);
-    }
-    return query;
+      .orderBy(desc(businessHubActivities.createdAt))
+      .limit(effectiveLimit)
+      .offset(effectiveOffset);
   }
 
   async createHubActivity(data: InsertHubActivity): Promise<HubActivity> {
@@ -1008,18 +1011,21 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getHubDeliverables(hubId: string, type?: string, limit?: number): Promise<HubDeliverable[]> {
+  async getHubDeliverables(hubId: string, type?: string, limit?: number, offset?: number): Promise<HubDeliverable[]> {
     const effectiveLimit = limit || 500;
+    const effectiveOffset = offset || 0;
     if (type) {
       return db!.select().from(businessHubDeliverables)
         .where(and(eq(businessHubDeliverables.hubId, hubId), eq(businessHubDeliverables.type, type)))
         .orderBy(desc(businessHubDeliverables.createdAt))
-        .limit(effectiveLimit);
+        .limit(effectiveLimit)
+        .offset(effectiveOffset);
     }
     return db!.select().from(businessHubDeliverables)
       .where(eq(businessHubDeliverables.hubId, hubId))
       .orderBy(desc(businessHubDeliverables.createdAt))
-      .limit(effectiveLimit);
+      .limit(effectiveLimit)
+      .offset(effectiveOffset);
   }
 
   async createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable> {

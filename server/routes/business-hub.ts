@@ -99,7 +99,9 @@ router.get("/:id/business-hub/activities", asyncHandler(async (req, res) => {
 
   const rawLimit = parseInt(req.query.limit as string) || 50;
   const limit = Math.max(1, Math.min(500, rawLimit));
-  const activities = await storage.getHubActivities(hub.id, limit);
+  const rawOffset = parseInt(req.query.offset as string) || 0;
+  const offset = Math.max(0, rawOffset);
+  const activities = await storage.getHubActivities(hub.id, limit, offset);
   res.json({ activities });
 }));
 
@@ -113,7 +115,9 @@ router.get("/:id/business-hub/deliverables", asyncHandler(async (req, res) => {
   const type = req.query.type as string | undefined;
   const rawLimit = parseInt(req.query.limit as string) || 100;
   const limit = Math.max(1, Math.min(500, rawLimit));
-  const deliverables = await storage.getHubDeliverables(hub.id, type, limit);
+  const rawOffset = parseInt(req.query.offset as string) || 0;
+  const offset = Math.max(0, rawOffset);
+  const deliverables = await storage.getHubDeliverables(hub.id, type, limit, offset);
   res.json({ deliverables });
 }));
 

@@ -491,27 +491,61 @@ Important: Only include "deliverable" when you have produced a substantial, read
       return null;
     }
 
-    try {
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-      return null;
-    } catch {
+    const fencedMatch = text.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
+    if (fencedMatch) {
       try {
-        const firstBrace = text.indexOf("{");
-        const lastBrace = text.lastIndexOf("}");
-        if (firstBrace !== -1 && lastBrace > firstBrace) {
-          const candidate = text.substring(firstBrace, lastBrace + 1)
+        return JSON.parse(fencedMatch[1]);
+      } catch {}
+    }
+
+    const candidates = this.extractBalancedJSON(text);
+    for (const candidate of candidates) {
+      try {
+        return JSON.parse(candidate);
+      } catch {
+        try {
+          const repaired = candidate
             .replace(/,\s*}/g, "}")
             .replace(/,\s*]/g, "]");
-          return JSON.parse(candidate);
-        }
-      } catch {
-        logger.warn("[business-hub] Failed to parse LLM JSON response", { textLength: text.length });
+          return JSON.parse(repaired);
+        } catch {}
       }
-      return null;
     }
+
+    logger.warn("[business-hub] Failed to parse LLM JSON response", { textLength: text.length });
+    return null;
+  }
+
+  private extractBalancedJSON(text: string): string[] {
+    const results: string[] = [];
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "{") {
+        let depth = 0;
+        let inString = false;
+        let escape = false;
+        let j = i;
+        for (; j < text.length; j++) {
+          const ch = text[j];
+          if (escape) { escape = false; continue; }
+          if (ch === "\\") { escape = true; continue; }
+          if (ch === '"') { inString = !inString; continue; }
+          if (inString) continue;
+          if (ch === "{") depth++;
+          else if (ch === "}") {
+            depth--;
+            if (depth === 0) {
+              results.push(text.substring(i, j + 1));
+              break;
+            }
+          }
+        }
+        i = j + 1;
+      } else {
+        i++;
+      }
+    }
+    return results;
   }
 
   private sleep(ms: number, signal: AbortSignal): Promise<void> {

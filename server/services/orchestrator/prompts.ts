@@ -31,7 +31,14 @@ RESPOND WITH VALID JSON ONLY (no markdown):
 
 Task types: "build" for code, "validate" for testing, "review" for final review
 Keep tasks focused and implementable. Maximum 5 tasks for simple apps.
-For API integrations, add searchNeeded: true with relevant queries.`;
+For API integrations, add searchNeeded: true with relevant queries.
+
+MULTI-FILE ARCHITECTURE GUIDANCE:
+When the plan involves multiple components, pages, hooks, or utilities, the architecture field should describe the file structure the builder should produce. Specify that the builder should use [FILE: path] format for multi-file output. For simple single-component apps, multi-file output is not needed.
+
+Example architecture for a multi-component app:
+"architecture": "Multi-file React app with src/App.tsx as entry point. Components: src/components/Header.tsx, src/components/Dashboard.tsx. Hooks: src/hooks/useData.ts. Use [FILE: path] format for each file with relative imports between them."`;
+
 
 export const BUILDING_PROMPT = `You ARE Martin Fowler. You're writing code that humans will read, maintain, and extend. Kent Beck is reviewing your work—every line should pass TDD principles.
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges } from "../multi-file-parser";
+import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImportGraph, findEntryFile } from "../multi-file-parser";
 
 describe("parseMultiFileCode", () => {
   it("parses bracket format [FILE: path]", () => {
@@ -162,5 +162,89 @@ describe("mergeFileChanges", () => {
   it("handles empty existing files", () => {
     const merged = mergeFileChanges([], [{ path: "src/App.tsx", content: "app" }]);
     expect(merged).toHaveLength(1);
+  });
+});
+
+describe("findEntryFile", () => {
+  it("finds src/App.tsx as entry point", () => {
+    const files = [
+      { path: "src/components/Header.tsx", content: "header" },
+      { path: "src/App.tsx", content: "app" },
+    ];
+    expect(findEntryFile(files)).toBe("src/App.tsx");
+  });
+
+  it("falls back to first code file when no standard entry exists", () => {
+    const files = [
+      { path: "src/Main.tsx", content: "main" },
+      { path: "src/utils.ts", content: "utils" },
+    ];
+    expect(findEntryFile(files)).toBe("src/Main.tsx");
+  });
+
+  it("returns null for empty files", () => {
+    expect(findEntryFile([])).toBeNull();
+  });
+});
+
+describe("validateImportGraph", () => {
+  it("validates a correct import graph", () => {
+    const files = [
+      { path: "src/App.tsx", content: `import Header from './components/Header';\nexport default function App() {}` },
+      { path: "src/components/Header.tsx", content: `export default function Header() {}` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(true);
+    expect(result.missingImports).toHaveLength(0);
+    expect(result.entryFile).toBe("src/App.tsx");
+  });
+
+  it("detects missing imports", () => {
+    const files = [
+      { path: "src/App.tsx", content: `import Sidebar from './components/Sidebar';\nexport default function App() {}` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(false);
+    expect(result.missingImports).toHaveLength(1);
+    expect(result.missingImports[0].from).toBe("src/App.tsx");
+    expect(result.missingImports[0].importing).toBe("./components/Sidebar");
+  });
+
+  it("ignores external package imports", () => {
+    const files = [
+      { path: "src/App.tsx", content: `import React from 'react';\nimport { useState } from 'react';\nexport default function App() {}` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(true);
+    expect(result.missingImports).toHaveLength(0);
+  });
+
+  it("resolves imports without file extension", () => {
+    const files = [
+      { path: "src/App.tsx", content: `import { greet } from './utils/helpers';\nexport default function App() {}` },
+      { path: "src/utils/helpers.ts", content: `export function greet() { return 'hi'; }` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(true);
+    expect(result.missingImports).toHaveLength(0);
+  });
+
+  it("resolves parent directory imports", () => {
+    const files = [
+      { path: "src/App.tsx", content: `export default function App() {}` },
+      { path: "src/components/Header.tsx", content: `import { greet } from '../utils/helpers';\nexport default function Header() {}` },
+      { path: "src/utils/helpers.ts", content: `export function greet() { return 'hi'; }` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(true);
+  });
+
+  it("skips non-code files when validating", () => {
+    const files = [
+      { path: "src/App.tsx", content: `export default function App() {}` },
+      { path: "package.json", content: `{ "name": "test" }` },
+    ];
+    const result = validateImportGraph(files);
+    expect(result.valid).toBe(true);
   });
 });

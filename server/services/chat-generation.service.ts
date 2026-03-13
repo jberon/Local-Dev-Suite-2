@@ -65,7 +65,7 @@ import type { LLMSettings } from "@shared/schema";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
 import { generationMetricsService } from "./generation-metrics.service";
-import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges } from "./orchestrator/multi-file-parser";
+import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
 
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
@@ -303,6 +303,7 @@ interface CodeProcessingResult {
   wasAutoFixed: boolean;
   retryCount: number;
   isValid: boolean;
+  multiFileOutput?: Array<{ path: string; content: string }>;
 }
 
 async function processAndValidateCode(
@@ -310,6 +311,10 @@ async function processAndValidateCode(
   settings: LLMSettings,
   sse: SSEWriter
 ): Promise<CodeProcessingResult | null> {
+  if (hasMultiFileMarkers(rawCode)) {
+    return processMultiFileCode(rawCode, settings, sse);
+  }
+
   let codeFromMarkdown = extractCodeFromLLMResponse(rawCode);
 
   if (!codeFromMarkdown) {
@@ -319,6 +324,95 @@ async function processAndValidateCode(
   }
 
   let { cleanedCode, limitations } = extractLLMLimitations(codeFromMarkdown);
+
+  if (!cleanedCode || cleanedCode.length <= 50) {
+    return null;
+  }
+
+  return processSingleFileCode(cleanedCode, limitations, settings, sse);
+}
+
+async function processMultiFileCode(
+  rawCode: string,
+  settings: LLMSettings,
+  sse: SSEWriter
+): Promise<CodeProcessingResult | null> {
+  const files = parseMultiFileCode(rawCode);
+  if (files.length === 0) {
+    return processSingleFileCode(rawCode, [], settings, sse);
+  }
+
+  sse.write({ type: "status", message: `Parsed ${files.length} files, validating...` });
+
+  const graphResult = validateImportGraph(files);
+  if (!graphResult.valid && graphResult.missingImports.length > 0) {
+    const missingList = graphResult.missingImports.slice(0, 5).map(m => `${m.from} -> ${m.importing}`);
+    sse.write({
+      type: "status",
+      message: `Import warnings: ${missingList.join("; ")}`,
+    });
+  }
+
+  const entryPath = graphResult.entryFile || findEntryFile(files);
+  const entryFile = entryPath ? files.find(f => f.path === entryPath) : null;
+  const entryCode = entryFile?.content || files[0]?.content || "";
+
+  const { limitations } = extractLLMLimitations(entryCode);
+
+  sse.write({ type: "status", message: "Running quality checks on entry file..." });
+
+  const qualityReport = await codeQualityPipelineService.analyzeAndFix(entryCode);
+  let cleanedEntryCode = qualityReport.totalIssuesFixed > 0 ? qualityReport.fixedCode : entryCode;
+  let wasAutoFixed = qualityReport.totalIssuesFixed > 0;
+
+  if (wasAutoFixed) {
+    sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) in entry file` });
+  }
+
+  const validation = validateCodeSyntax(cleanedEntryCode);
+  let retryCount = 0;
+
+  if (!validation.valid && validation.errors.length > 0 && sse.isConnected()) {
+    sse.write({ type: "status", message: "Fixing entry file issues..." });
+    const fixResult = await attemptCodeFix(
+      cleanedEntryCode, validation.errors, settings, "builder", () => sse.isConnected()
+    );
+    retryCount = fixResult.retryCount;
+    if (fixResult.fixed) {
+      cleanedEntryCode = fixResult.code;
+      wasAutoFixed = true;
+      sse.write({ type: "status", message: `Entry file fixed after ${retryCount} attempt(s)!` });
+    }
+  }
+
+  const finalFiles = files.map(f => {
+    if (entryFile && f.path === entryFile.path) {
+      return { path: f.path, content: cleanedEntryCode };
+    }
+    return f;
+  });
+
+  const finalValidation = validateCodeSyntax(cleanedEntryCode);
+  const isValid = finalValidation.valid || wasAutoFixed;
+
+  return {
+    cleanedCode: cleanedEntryCode,
+    limitations,
+    qualityReport,
+    wasAutoFixed,
+    retryCount,
+    isValid,
+    multiFileOutput: finalFiles,
+  };
+}
+
+async function processSingleFileCode(
+  code: string,
+  limitations: string[],
+  settings: LLMSettings,
+  sse: SSEWriter
+): Promise<CodeProcessingResult | null> {
+  let cleanedCode = code;
 
   if (!cleanedCode || cleanedCode.length <= 50) {
     return null;
@@ -418,7 +512,8 @@ async function handleSuccessfulGeneration(
   openai: any,
   isCloud: boolean,
   sse: SSEWriter,
-  routingDecision?: { strategy: string; complexity: string } | null
+  routingDecision?: { strategy: string; complexity: string } | null,
+  multiFileOutput?: Array<{ path: string; content: string }>
 ): Promise<void> {
   if (refinementClassification && refinementClassification.suggestedApproach !== 'full-rewrite' && existingCode) {
     const refinementResult = iterativeRefinementService.applyRefinement(existingCode, cleanedCode);
@@ -457,7 +552,7 @@ async function handleSuccessfulGeneration(
 
   await storage.addMessage(projectId, { role: "assistant", content: responseMessage });
 
-  const parsedFiles = parseMultiFileCode(cleanedCode);
+  const parsedFiles = multiFileOutput || parseMultiFileCode(cleanedCode);
   const isMultiFile = parsedFiles.length > 0;
 
   const updatePayload: Record<string, unknown> = {
@@ -1261,7 +1356,7 @@ export class ChatGenerationService extends BaseService {
         startTime, generationStartTime, builderConfig, processingResult.qualityReport,
         processingResult.wasAutoFixed, processingResult.retryCount, processingResult.limitations,
         refinementClassification, project.generatedCode, buildPipelineId,
-        openai, isCloud, sse, routingDecision
+        openai, isCloud, sse, routingDecision, processingResult.multiFileOutput
       );
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);

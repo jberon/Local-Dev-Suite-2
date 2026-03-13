@@ -136,7 +136,11 @@ export function useProjectWorkspace() {
             action: (
               <ToastAction
                 altText="Reload Preview"
-                onClick={() => window.dispatchEvent(new Event("reload-preview"))}
+                onClick={() => {
+                  queryClient.invalidateQueries({ queryKey: ["/api/projects", data.projectId] });
+                  queryClient.invalidateQueries({ queryKey: ["/api/autofix/history"] });
+                  window.dispatchEvent(new Event("reload-preview"));
+                }}
               >
                 Reload Preview
               </ToastAction>

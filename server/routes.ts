@@ -240,12 +240,7 @@ export async function registerRoutes(
     const limit = Math.max(1, Math.min(100, rawLimit));
     const projectId = req.query.projectId as string | undefined;
     const history = unifiedAutoFixService.getFixHistory(limit, projectId);
-    const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
-    const enriched = history.map(entry => ({
-      ...entry,
-      fixType: entry.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
-    }));
-    res.json(enriched);
+    res.json(history);
   });
 
   app.get("/api/autofix/stats", apiRateLimiter, (_req, res) => {

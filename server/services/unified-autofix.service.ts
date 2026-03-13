@@ -66,14 +66,61 @@ export interface UnifiedStats {
   static: FixStatistics;
 }
 
+interface UnifiedHistoryEntry {
+  sessionId: string;
+  timestamp: Date;
+  filePath?: string;
+  modelUsed?: string;
+  projectId?: string;
+  errorsFound: number;
+  errorsFixed: number;
+  attempts: number;
+  success: boolean;
+  strategies: string[];
+  errorCategories: string[];
+  fixType: "local" | "llm";
+}
+
 class UnifiedAutoFixService extends BaseService {
   private runtimeEngine: RuntimeAutoFixEngine;
   private staticEngine: StaticAutoFixEngine;
+  private runtimeHistory: UnifiedHistoryEntry[] = [];
+  private maxRuntimeHistory = 200;
 
   constructor() {
     super("UnifiedAutoFixService");
     this.runtimeEngine = new RuntimeAutoFixEngine();
     this.staticEngine = new StaticAutoFixEngine();
+    this.listenForRuntimeCompletions();
+  }
+
+  private listenForRuntimeCompletions(): void {
+    eventBus.on("autofix:completed", (payload: {
+      projectId: string;
+      errorsFound: number;
+      errorsFixed: number;
+      success: boolean;
+      fixType: string;
+      strategies: string[];
+    }) => {
+      if (payload.fixType !== "llm") return;
+      const entry: UnifiedHistoryEntry = {
+        sessionId: `runtime_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        timestamp: new Date(),
+        projectId: payload.projectId,
+        errorsFound: payload.errorsFound,
+        errorsFixed: payload.errorsFixed,
+        attempts: 1,
+        success: payload.success,
+        strategies: payload.strategies,
+        errorCategories: [],
+        fixType: "llm",
+      };
+      this.runtimeHistory.push(entry);
+      if (this.runtimeHistory.length > this.maxRuntimeHistory) {
+        this.runtimeHistory.shift();
+      }
+    });
   }
 
   async fixRuntime(
@@ -272,8 +319,21 @@ class UnifiedAutoFixService extends BaseService {
     return this.staticEngine.buildFixPrompt(code, errors, strategy, modelUsed);
   }
 
-  getFixHistory(limit: number = 50, projectId?: string): any[] {
-    return this.staticEngine.getFixHistory(limit, projectId);
+  getFixHistory(limit: number = 50, projectId?: string): UnifiedHistoryEntry[] {
+    const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
+    const staticHistory = this.staticEngine.getFixHistory(500, projectId).map(entry => ({
+      ...entry,
+      fixType: (entry.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm") as "local" | "llm",
+      errorCategories: entry.errorCategories || [],
+    }));
+
+    const runtimeFiltered = projectId
+      ? this.runtimeHistory.filter(e => e.projectId === projectId)
+      : this.runtimeHistory;
+
+    const combined = [...staticHistory, ...runtimeFiltered];
+    combined.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    return combined.slice(-limit);
   }
 
   getStatistics(): FixStatistics {

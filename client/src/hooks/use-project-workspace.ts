@@ -371,10 +371,14 @@ export function useProjectWorkspace() {
       const fixPrompt = `Fix this error: ${error.message}. ${suggestion}`;
       await handleSendMessage(fixPrompt);
       setAppErrors(prev => prev.filter(e => e.id !== error.id));
+      toast({
+        title: "Fix applied",
+        description: "The fix has been sent. Preview will update automatically when code generation completes.",
+      });
     } finally {
       setIsFixingError(false);
     }
-  }, [handleSendMessage]);
+  }, [handleSendMessage, toast]);
 
   const handleDismissError = useCallback((errorId: string) => {
     setAppErrors(prev => prev.filter(e => e.id !== errorId));

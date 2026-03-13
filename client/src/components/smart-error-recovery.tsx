@@ -4,9 +4,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
   AlertTriangle, RefreshCw, WifiOff, Bug, Lightbulb,
-  ChevronDown, ChevronUp, Copy, Check,
+  ChevronDown, ChevronUp, Copy, Check, Zap, Brain, ShieldCheck,
 } from "lucide-react";
 import { classifyError } from "@/lib/error-classifier";
+import { useQuery } from "@tanstack/react-query";
 
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   "wifi-off": WifiOff,
@@ -15,6 +16,14 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
   "alert": AlertTriangle,
 };
 
+interface FixConfidence {
+  confidence: "high" | "medium" | "low" | "unknown";
+  fixRate: number;
+  hasAutoFix: boolean;
+  fixType: "local" | "llm" | "unknown";
+  autoFix?: string;
+}
+
 interface SmartErrorRecoveryProps {
   error: string | null;
   errorType?: "connection" | "generation" | "validation" | "timeout" | "unknown";
@@ -22,6 +31,38 @@ interface SmartErrorRecoveryProps {
   onReconnect?: () => void;
   onDismiss?: () => void;
   isRetrying?: boolean;
+}
+
+function ConfidenceIndicator({ confidence, fixRate, fixType }: { confidence: string; fixRate: number; fixType: string }) {
+  if (confidence === "unknown") return null;
+
+  const config = {
+    high: { label: "High confidence fix", className: "text-emerald-600" },
+    medium: { label: "Moderate confidence fix", className: "text-amber-600" },
+    low: { label: "Experimental fix", className: "text-red-500" },
+  }[confidence] || { label: "", className: "" };
+
+  return (
+    <div className="flex items-center gap-2 flex-wrap" data-testid="indicator-fix-confidence">
+      <div className={`flex items-center gap-1 text-xs ${config.className}`}>
+        <ShieldCheck className="h-3 w-3" />
+        <span>{config.label}</span>
+        {fixRate > 0 && <span className="text-muted-foreground">({fixRate}% success rate)</span>}
+      </div>
+      {fixType === "local" && (
+        <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
+          <Zap className="h-2.5 w-2.5 mr-1" />
+          Quick fix
+        </Badge>
+      )}
+      {fixType === "llm" && (
+        <Badge variant="outline" className="text-xs bg-purple-500/10 text-purple-600 border-purple-500/20">
+          <Brain className="h-2.5 w-2.5 mr-1" />
+          AI-powered
+        </Badge>
+      )}
+    </div>
+  );
 }
 
 export function SmartErrorRecovery({
@@ -40,6 +81,12 @@ export function SmartErrorRecovery({
   const { type, suggestions } = classified;
   const ErrorIcon = iconMap[classified.icon] || AlertTriangle;
 
+  const confidenceUrl = `/api/error-learning/fix-confidence?message=${encodeURIComponent(error)}`;
+  const { data: fixInfo } = useQuery<FixConfidence>({
+    queryKey: [confidenceUrl],
+    enabled: !!error,
+  });
+
   const handleCopy = () => {
     navigator.clipboard.writeText(error);
     setCopied(true);
@@ -51,13 +98,13 @@ export function SmartErrorRecovery({
       <div className="p-3 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-8 h-8 rounded-md bg-destructive/10">
+            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-destructive/10">
               <ErrorIcon className="h-4 w-4 text-destructive" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-foreground" data-testid="text-error-type">{type}</span>
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/20">
+                <Badge variant="secondary" className="text-xs px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/20">
                   Failed
                 </Badge>
               </div>
@@ -67,11 +114,19 @@ export function SmartErrorRecovery({
             </div>
           </div>
           {onDismiss && (
-            <Button variant="ghost" size="icon" onClick={onDismiss} data-testid="button-dismiss-error">
+            <Button variant="ghost" size="icon" onClick={onDismiss} data-testid="button-dismiss-error" className="h-7 w-7">
               <ChevronUp className="h-3.5 w-3.5" />
             </Button>
           )}
         </div>
+
+        {fixInfo && fixInfo.confidence !== "unknown" && (
+          <ConfidenceIndicator
+            confidence={fixInfo.confidence}
+            fixRate={fixInfo.fixRate}
+            fixType={fixInfo.fixType}
+          />
+        )}
 
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -97,8 +152,22 @@ export function SmartErrorRecovery({
               disabled={isRetrying}
               data-testid="button-retry-error"
             >
-              <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isRetrying ? "animate-spin" : ""}`} />
-              {isRetrying ? "Retrying..." : "Try Again"}
+              {isRetrying ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  Retrying...
+                </>
+              ) : fixInfo?.fixType === "local" ? (
+                <>
+                  <Zap className="h-3.5 w-3.5 mr-1.5" />
+                  Quick Fix
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                  Try Again
+                </>
+              )}
             </Button>
           )}
           {onReconnect && (
@@ -126,13 +195,13 @@ export function SmartErrorRecovery({
 
         {expanded && (
           <div className="relative">
-            <pre className="p-2 bg-muted rounded-md text-[10px] overflow-x-auto max-h-32 text-muted-foreground" data-testid="text-error-full">
+            <pre className="p-2 bg-muted rounded-lg text-xs overflow-x-auto max-h-32 text-muted-foreground" data-testid="text-error-full">
               {error}
             </pre>
             <Button
               variant="ghost"
               size="icon"
-              className="absolute top-1 right-1"
+              className="absolute top-1 right-1 h-6 w-6"
               onClick={handleCopy}
               data-testid="button-copy-error"
             >

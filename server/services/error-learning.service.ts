@@ -514,6 +514,66 @@ class ErrorLearningService extends BaseService {
     };
   }
 
+  getConfidenceForMessage(message: string): {
+    confidence: "high" | "medium" | "low" | "unknown";
+    fixRate: number;
+    hasAutoFix: boolean;
+    fixType: "local" | "llm";
+    autoFix?: string;
+    patternId?: string;
+  } {
+    const autoFix = this.getAutoFix(message);
+
+    for (const [patternId, pattern] of Array.from(this.errorPatterns.entries())) {
+      if (pattern.regex.test(message)) {
+        const tracking = this.fixSuccessTracking.get(patternId);
+        if (tracking && tracking.attempts >= 3) {
+          const fixRate = tracking.successes / tracking.attempts;
+          let confidence: "high" | "medium" | "low" = "low";
+          if (fixRate >= 0.7) confidence = "high";
+          else if (fixRate >= 0.4) confidence = "medium";
+          return {
+            confidence,
+            fixRate,
+            hasAutoFix: !!pattern.autoFix,
+            fixType: pattern.autoFix ? "local" : "llm",
+            autoFix: pattern.autoFix,
+            patternId,
+          };
+        }
+        if (pattern.autoFix) {
+          return {
+            confidence: "high",
+            fixRate: 0.9,
+            hasAutoFix: true,
+            fixType: "local",
+            autoFix: pattern.autoFix,
+            patternId,
+          };
+        }
+        return {
+          confidence: "unknown",
+          fixRate: 0,
+          hasAutoFix: false,
+          fixType: "llm",
+          patternId,
+        };
+      }
+    }
+
+    if (autoFix) {
+      return {
+        confidence: "high",
+        fixRate: 0.9,
+        hasAutoFix: true,
+        fixType: "local",
+        autoFix,
+      };
+    }
+
+    return { confidence: "unknown", fixRate: 0, hasAutoFix: false, fixType: "llm" };
+  }
+
   getModelReport(modelName: string): {
     model: string;
     totalErrors: number;

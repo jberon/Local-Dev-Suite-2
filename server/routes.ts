@@ -41,6 +41,8 @@ import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
 import { registerEventSubscribers } from "./services/event-subscribers";
 import { generationMetricsService } from "./services/generation-metrics.service";
+import { errorLearningService } from "./services/error-learning.service";
+import { unifiedAutoFixService } from "./services/unified-autofix.service";
 
 // =============================================================================
 // API Route Registry — grouped by domain
@@ -209,6 +211,38 @@ export async function registerRoutes(
   app.get("/api/generation-metrics/:projectId", apiRateLimiter, async (req, res) => {
     const metrics = await generationMetricsService.getByProject(req.params.projectId, 50);
     res.json(metrics);
+  });
+
+  // --- Error Recovery & Learning ---
+  app.get("/api/error-learning/stats", apiRateLimiter, (_req, res) => {
+    res.json(errorLearningService.getStats());
+  });
+
+  app.get("/api/error-learning/fix-confidence", apiRateLimiter, (req, res) => {
+    const message = req.query.message as string;
+    if (!message) {
+      res.json({ confidence: "unknown", fixRate: 0, hasAutoFix: false, fixType: "unknown" });
+      return;
+    }
+    const result = errorLearningService.getConfidenceForMessage(message);
+    res.json({
+      confidence: result.confidence,
+      fixRate: Math.round(result.fixRate * 100),
+      hasAutoFix: result.hasAutoFix,
+      fixType: result.fixType,
+      autoFix: result.autoFix,
+    });
+  });
+
+  app.get("/api/autofix/history", apiRateLimiter, (req, res) => {
+    const rawLimit = parseInt(req.query.limit as string) || 20;
+    const limit = Math.max(1, Math.min(100, rawLimit));
+    const history = unifiedAutoFixService.getFixHistory(limit);
+    res.json(history);
+  });
+
+  app.get("/api/autofix/stats", apiRateLimiter, (_req, res) => {
+    res.json(unifiedAutoFixService.getStats());
   });
 
   // --- Published Apps (served as standalone HTML) ---

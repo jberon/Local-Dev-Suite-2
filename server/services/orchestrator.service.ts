@@ -1112,7 +1112,21 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
           const fixedCode = await this.fixLoop(code, preflightErrors.map(e => e.message));
           if (fixedCode !== code) {
             this.state.generatedCode = fixedCode;
-            this.emit({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+            const revalidFiles = this.parseFilesFromCode(fixedCode);
+            const revalidResult = await preflightValidatorService.validate(
+              fixedCode,
+              revalidFiles.length > 0 ? revalidFiles : undefined
+            );
+            if (revalidResult.passed) {
+              this.emit({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+            } else {
+              this.emit({
+                type: "preflight_check",
+                status: "failed",
+                durationMs: revalidResult.durationMs,
+                errors: revalidResult.errors.slice(0, 3).map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+              });
+            }
           }
         }
       }

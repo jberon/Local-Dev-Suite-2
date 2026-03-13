@@ -595,11 +595,24 @@ async function handleSuccessfulGeneration(
         );
         if (fixResult.fixed) {
           finalCode = fixResult.code;
-          wasFixed = true;
-          responseMessage = "I generated the app, fixed some pre-flight issues, and it's ready! Check the preview.";
-          sse.write({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
           parsedFiles = parseMultiFileCode(finalCode);
           isMultiFile = parsedFiles.length > 0;
+          const revalidResult = await preflightValidatorService.validate(
+            finalCode,
+            isMultiFile ? parsedFiles : undefined
+          );
+          if (revalidResult.passed) {
+            wasFixed = true;
+            responseMessage = "I generated the app, fixed some pre-flight issues, and it's ready! Check the preview.";
+            sse.write({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
+          } else {
+            sse.write({
+              type: "preflight_check",
+              status: "failed",
+              durationMs: revalidResult.durationMs,
+              errors: revalidResult.errors.slice(0, 3).map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
+            });
+          }
         }
       }
     }

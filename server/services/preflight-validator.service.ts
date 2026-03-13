@@ -19,50 +19,6 @@ export interface PreflightError {
   suggestion?: string;
 }
 
-const BROWSER_API_STUBS = `
-var window = typeof window !== 'undefined' ? window : {
-  innerWidth: 1024, innerHeight: 768,
-  addEventListener: function() {}, removeEventListener: function() {},
-  matchMedia: function() { return { matches: false, addListener: function() {}, removeListener: function() {}, addEventListener: function() {}, removeEventListener: function() {} }; },
-  getComputedStyle: function() { return {}; },
-  scrollTo: function() {}, scrollBy: function() {},
-  requestAnimationFrame: function(cb) { return setTimeout(cb, 16); },
-  cancelAnimationFrame: function(id) { clearTimeout(id); },
-  location: { href: 'http://localhost', pathname: '/', search: '', hash: '', origin: 'http://localhost', host: 'localhost' },
-  history: { pushState: function() {}, replaceState: function() {}, back: function() {}, forward: function() {} },
-  navigator: { userAgent: 'LocalForge/Preflight', language: 'en-US', onLine: true, clipboard: { writeText: function() { return Promise.resolve(); } } },
-  document: typeof document !== 'undefined' ? document : { createElement: function() { return {}; }, getElementById: function() { return null; }, querySelector: function() { return null; }, querySelectorAll: function() { return []; }, body: { appendChild: function() {}, removeChild: function() {} } },
-  localStorage: { getItem: function() { return null; }, setItem: function() {}, removeItem: function() {}, clear: function() {} },
-  sessionStorage: { getItem: function() { return null; }, setItem: function() {}, removeItem: function() {}, clear: function() {} },
-  fetch: function() { return Promise.resolve({ ok: true, json: function() { return Promise.resolve({}); }, text: function() { return Promise.resolve(''); } }); },
-  URL: typeof URL !== 'undefined' ? URL : function(u) { return { href: u, pathname: '/', search: '', hash: '' }; },
-  setTimeout: typeof setTimeout !== 'undefined' ? setTimeout : function() {},
-  clearTimeout: typeof clearTimeout !== 'undefined' ? clearTimeout : function() {},
-  setInterval: typeof setInterval !== 'undefined' ? setInterval : function() { return 0; },
-  clearInterval: typeof clearInterval !== 'undefined' ? clearInterval : function() {},
-  ResizeObserver: function() { return { observe: function() {}, unobserve: function() {}, disconnect: function() {} }; },
-  IntersectionObserver: function() { return { observe: function() {}, unobserve: function() {}, disconnect: function() {} }; },
-  MutationObserver: function() { return { observe: function() {}, disconnect: function() {} }; },
-  CustomEvent: typeof CustomEvent !== 'undefined' ? CustomEvent : function(type) { return { type: type }; },
-  dispatchEvent: function() { return true; },
-  alert: function() {}, confirm: function() { return true; }, prompt: function() { return ''; }
-};
-if (typeof globalThis !== 'undefined') {
-  if (!globalThis.window) globalThis.window = window;
-  if (!globalThis.document) globalThis.document = window.document;
-  if (!globalThis.localStorage) globalThis.localStorage = window.localStorage;
-  if (!globalThis.sessionStorage) globalThis.sessionStorage = window.sessionStorage;
-  if (!globalThis.navigator) globalThis.navigator = window.navigator;
-  if (!globalThis.fetch) globalThis.fetch = window.fetch;
-  if (!globalThis.ResizeObserver) globalThis.ResizeObserver = window.ResizeObserver;
-  if (!globalThis.IntersectionObserver) globalThis.IntersectionObserver = window.IntersectionObserver;
-  if (!globalThis.MutationObserver) globalThis.MutationObserver = window.MutationObserver;
-  if (!globalThis.requestAnimationFrame) globalThis.requestAnimationFrame = window.requestAnimationFrame;
-  if (!globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame = window.cancelAnimationFrame;
-  if (!globalThis.matchMedia) globalThis.matchMedia = window.matchMedia;
-}
-`;
-
 const REACT_SHIM = `
 var React = {
   createElement: function(type, props) {
@@ -254,10 +210,21 @@ class PreflightValidatorService extends BaseService {
 
     const workerScript = `
 const { parentPort } = require('worker_threads');
-const vm = require('vm');
 
-const code = ${JSON.stringify(`
-${BROWSER_API_STUBS}
+async function run() {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="root"></div></body></html>', {
+    url: 'http://localhost',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    beforeParse(window) {
+      window.requestAnimationFrame = function(cb) { cb(0); return 0; };
+      window.cancelAnimationFrame = function() {};
+    }
+  });
+  const window = dom.window;
+
+  const code = ${JSON.stringify(`
 ${REACT_SHIM}
 var require = function(mod) {
   var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
@@ -272,37 +239,29 @@ try {
 }
 `)};
 
-const sandbox = {
-  console: { log(){}, warn(){}, error(){}, info(){}, debug(){} },
-  setTimeout: function(fn) { try { fn(); } catch(e) {} return 0; },
-  clearTimeout: function() {},
-  setInterval: function() { return 0; },
-  clearInterval: function() {},
-  Promise, Array, Object, Map, Set, WeakMap, WeakSet,
-  Symbol, Proxy, Reflect, JSON, Math, Date, RegExp,
-  Error, TypeError, RangeError, SyntaxError, URIError,
-  parseInt, parseFloat, isNaN, isFinite,
-  encodeURIComponent, decodeURIComponent, encodeURI, decodeURI,
-  String, Number, Boolean,
-  Uint8Array, Int32Array, Float64Array, ArrayBuffer,
-};
-
-try {
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(code, ctx, { timeout: 2000, filename: 'preflight-render.js' });
-  parentPort.postMessage({ success: true });
-} catch (err) {
-  parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
+  try {
+    const script = new window.Function(code);
+    script();
+    parentPort.postMessage({ success: true });
+  } catch (err) {
+    parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
+  } finally {
+    dom.window.close();
+  }
 }
+
+run().catch(err => {
+  parentPort.postMessage({ success: false, error: err && err.message ? err.message : String(err) });
+});
 `;
 
     try {
       const result = await new Promise<{ success: boolean; error?: string }>((resolve, reject) => {
-        const worker = new Worker(workerScript, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16 } });
+        const worker = new Worker(workerScript, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 32 } });
         const timer = setTimeout(() => {
           worker.terminate();
           resolve({ success: false, error: "Worker timed out (possible infinite loop)" });
-        }, 2500);
+        }, 5000);
 
         worker.on("message", (msg) => {
           clearTimeout(timer);

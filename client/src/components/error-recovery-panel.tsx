@@ -57,6 +57,7 @@ interface FixHistoryEntry {
   success: boolean;
   strategies: string[];
   errorCategories: string[];
+  fixType: "local" | "llm";
 }
 
 export interface ErrorRecoveryPanelProps {
@@ -465,6 +466,21 @@ function FixHistorySection() {
               <span className="text-sm font-medium">
                 {entry.errorsFixed}/{entry.errorsFound} fixed
               </span>
+              <Badge
+                variant="outline"
+                className={`text-xs ${
+                  entry.fixType === "local"
+                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                    : "bg-purple-500/10 text-purple-600 border-purple-500/20"
+                }`}
+                data-testid={`badge-fix-type-${entry.fixType}`}
+              >
+                {entry.fixType === "local" ? (
+                  <><Zap className="h-2.5 w-2.5 mr-1" />Local fix</>
+                ) : (
+                  <><Brain className="h-2.5 w-2.5 mr-1" />AI fix</>
+                )}
+              </Badge>
               {entry.strategies.map((s, i) => {
                 const strategyLabels: Record<string, string> = {
                   "syntax-targeted": "Syntax",
@@ -474,8 +490,7 @@ function FixHistorySection() {
                   "full-rewrite-section": "Rewrite",
                 };
                 return (
-                  <Badge key={i} variant="outline" className="text-xs">
-                    <Zap className="h-2.5 w-2.5 mr-1" />
+                  <Badge key={i} variant="secondary" className="text-xs">
                     {strategyLabels[s] || s}
                   </Badge>
                 );

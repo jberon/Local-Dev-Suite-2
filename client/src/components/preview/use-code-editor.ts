@@ -39,6 +39,12 @@ export function useCodeEditor({
   } | null>(null);
   const [showAssistant, setShowAssistant] = useState(false);
 
+  useEffect(() => {
+    const handler = () => setIframeKey(k => k + 1);
+    window.addEventListener("reload-preview", handler);
+    return () => window.removeEventListener("reload-preview", handler);
+  }, []);
+
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 

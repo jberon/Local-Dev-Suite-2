@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, createElement } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type AgentMode } from "@/components/plan-build-mode-toggle";
 import { useKeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
@@ -9,6 +9,7 @@ import { type MobileTab } from "@/components/mobile-tab-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSwipeGesture } from "@/hooks/use-swipe";
 import { useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import { useTheme } from "@/hooks/use-theme";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
@@ -373,7 +374,15 @@ export function useProjectWorkspace() {
       setAppErrors(prev => prev.filter(e => e.id !== error.id));
       toast({
         title: "Fix applied",
-        description: "The fix has been sent. Preview will update automatically when code generation completes.",
+        description: "The fix has been sent. Preview will update when code generation completes.",
+        action: createElement(
+          ToastAction,
+          {
+            altText: "Reload Preview",
+            onClick: () => window.dispatchEvent(new Event("reload-preview")),
+          },
+          "Reload Preview"
+        ) as any,
       });
     } finally {
       setIsFixingError(false);

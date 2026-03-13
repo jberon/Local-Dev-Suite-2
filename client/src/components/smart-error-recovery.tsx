@@ -34,21 +34,21 @@ interface SmartErrorRecoveryProps {
 }
 
 function ConfidenceIndicator({ confidence, fixRate, fixType }: { confidence: string; fixRate: number; fixType: string }) {
-  if (confidence === "unknown") return null;
-
-  const config = {
+  const config = confidence !== "unknown" ? ({
     high: { label: "High confidence fix", className: "text-emerald-600" },
     medium: { label: "Moderate confidence fix", className: "text-amber-600" },
     low: { label: "Experimental fix", className: "text-red-500" },
-  }[confidence] || { label: "", className: "" };
+  }[confidence] || null) : null;
 
   return (
     <div className="flex items-center gap-2 flex-wrap" data-testid="indicator-fix-confidence">
-      <div className={`flex items-center gap-1 text-xs ${config.className}`}>
-        <ShieldCheck className="h-3 w-3" />
-        <span>{config.label}</span>
-        {fixRate > 0 && <span className="text-muted-foreground">({fixRate}% success rate)</span>}
-      </div>
+      {config && (
+        <div className={`flex items-center gap-1 text-xs ${config.className}`}>
+          <ShieldCheck className="h-3 w-3" />
+          <span>{config.label}</span>
+          {fixRate > 0 && <span className="text-muted-foreground">({fixRate}% success rate)</span>}
+        </div>
+      )}
       {fixType === "local" && (
         <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
           <Zap className="h-2.5 w-2.5 mr-1" />
@@ -120,7 +120,7 @@ export function SmartErrorRecovery({
           )}
         </div>
 
-        {fixInfo && fixInfo.confidence !== "unknown" && (
+        {fixInfo && (fixInfo.confidence !== "unknown" || fixInfo.fixType !== "unknown") && (
           <ConfidenceIndicator
             confidence={fixInfo.confidence}
             fixRate={fixInfo.fixRate}

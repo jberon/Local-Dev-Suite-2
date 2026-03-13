@@ -94,6 +94,50 @@ export default App;
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
 
+  it("should catch runtime errors in wrapped default exports like memo(App)", async () => {
+    const code = `
+import React, { memo } from 'react';
+
+function App() {
+  const items = null;
+  return <ul>{items.map(i => <li key={i}>{i}</li>)}</ul>;
+}
+
+export default memo(App);
+`;
+    const result = await preflightValidatorService.validate(code);
+    expect(result.passed).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors.some(e => e.type === "render")).toBe(true);
+  });
+
+  it("should catch runtime errors inside component render", async () => {
+    const code = `
+import React from 'react';
+
+function App() {
+  const data = null;
+  return <div>{data.name}</div>;
+}
+
+export default App;
+`;
+    const result = await preflightValidatorService.validate(code);
+    expect(result.passed).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors.some(e => e.type === "render")).toBe(true);
+  });
+
+  it("should catch unresolved relative imports in multi-file input", async () => {
+    const code = "";
+    const files = [
+      { path: "App.tsx", content: `import React from 'react';\nimport { Header } from './components/Header';\nfunction App() { return <Header />; }\nexport default App;` },
+    ];
+    const result = await preflightValidatorService.validate(code, files);
+    expect(result.passed).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
   it("should complete within the timeout budget", async () => {
     const code = `
 import React from 'react';

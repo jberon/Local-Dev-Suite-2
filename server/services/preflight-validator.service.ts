@@ -27,50 +27,6 @@ interface RenderWorkerMessage {
   error?: string;
 }
 
-const REACT_SHIM = `
-var React = {
-  createElement: function(type, props) {
-    if (typeof type === 'function') {
-      try { type(props || {}); } catch(e) { if (e && e.message && !e.message.includes('Invalid hook call')) throw e; }
-    }
-    return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
-  },
-  Fragment: Symbol('Fragment'),
-  useState: function(init) { return [typeof init === 'function' ? init() : init, function() {}]; },
-  useEffect: function() {},
-  useCallback: function(fn) { return fn; },
-  useMemo: function(fn) { return fn(); },
-  useRef: function(init) { return { current: init }; },
-  useContext: function() { return {}; },
-  useReducer: function(reducer, init) { return [init, function() {}]; },
-  useLayoutEffect: function() {},
-  useId: function() { return 'preflight-id'; },
-  useTransition: function() { return [false, function(fn) { fn(); }]; },
-  useDeferredValue: function(v) { return v; },
-  useSyncExternalStore: function(sub, get) { return get(); },
-  createContext: function(def) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: def }; },
-  forwardRef: function(fn) { return fn; },
-  memo: function(fn) { return fn; },
-  lazy: function() { return function() { return null; }; },
-  Suspense: function(props) { return props.children; },
-  StrictMode: function(props) { return props.children; },
-  Children: { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; }, only: function(c) { return c; }, toArray: function(c) { return Array.isArray(c) ? c : [c]; } },
-  cloneElement: function(el) { return el; },
-  isValidElement: function() { return true; },
-  version: '18.0.0-preflight'
-};
-var ReactDOM = {
-  createRoot: function() { return { render: function() {}, unmount: function() {} }; },
-  render: function() {},
-  hydrate: function() {},
-  createPortal: function(children) { return children; },
-  flushSync: function(fn) { fn(); }
-};
-var require = function(mod) {
-  var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
-  return emptyProxy;
-};
-`;
 
 const WORKER_SCRIPT = `
 "use strict";
@@ -208,6 +164,7 @@ class PreflightValidatorService extends BaseService {
           jsxFactory: "React.createElement",
           jsxFragment: "React.Fragment",
           platform: "browser",
+          globalName: "__preflight_exports__",
           logLevel: "silent",
           plugins: [
             this.createEntryPlugin(virtualFiles),
@@ -269,7 +226,27 @@ class PreflightValidatorService extends BaseService {
     const errors: PreflightError[] = [];
     const warnings: string[] = [];
 
-    const wrappedCode = `${REACT_SHIM}\ntry {\n${bundledCode}\n} catch (e) { if (e && e.message) { throw e; } }`;
+    const requireShim = `var require = function(mod) {
+  var emptyProxy = new Proxy(function(){return null;}, { get: function(t,k) { if (k === '__esModule') return true; return function(){return null;}; }, apply: function() { return null; } });
+  return emptyProxy;
+};`;
+    const entryInvocation = `
+;(function() {
+  if (typeof __preflight_exports__ === 'undefined') return;
+  var _exp = __preflight_exports__.default || __preflight_exports__;
+  if (typeof _exp === 'function') {
+    try { _exp({}); } catch(e) { throw e; }
+  } else if (_exp && typeof _exp === 'object') {
+    var keys = Object.keys(_exp);
+    for (var i = 0; i < keys.length; i++) {
+      if (typeof _exp[keys[i]] === 'function') {
+        try { _exp[keys[i]]({}); } catch(e) { throw e; }
+        break;
+      }
+    }
+  }
+})();`;
+    const wrappedCode = `${requireShim}\ntry {\n${bundledCode}\n${entryInvocation}\n} catch (e) { if (e && e.message) { throw e; } }`;
     const workerPath = this.getWorkerScriptPath();
 
     try {
@@ -400,36 +377,41 @@ class PreflightValidatorService extends BaseService {
 
   private createExternalPlugin(): esbuild.Plugin {
     const REACT_STUB = `
-export default {};
-export var useState = function(init) { return [typeof init === 'function' ? init() : init, function() {}]; };
-export var useEffect = function() {};
-export var useCallback = function(fn) { return fn; };
-export var useMemo = function(fn) { return fn(); };
-export var useRef = function(init) { return { current: init }; };
-export var useContext = function() { return {}; };
-export var useReducer = function(r, init) { return [init, function() {}]; };
-export var useLayoutEffect = function() {};
-export var useId = function() { return 'id'; };
-export var memo = function(fn) { return fn; };
-export var forwardRef = function(fn) { return fn; };
-export var createContext = function(d) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: d }; };
-export var Fragment = Symbol('Fragment');
-export var Suspense = function(p) { return p.children; };
-export var StrictMode = function(p) { return p.children; };
-export var lazy = function() { return function() { return null; }; };
-export var createElement = function(type, props) {
+var useState = function(init) { return [typeof init === 'function' ? init() : init, function() {}]; };
+var useEffect = function() {};
+var useCallback = function(fn) { return fn; };
+var useMemo = function(fn) { return fn(); };
+var useRef = function(init) { return { current: init }; };
+var useContext = function() { return {}; };
+var useReducer = function(r, init) { return [init, function() {}]; };
+var useLayoutEffect = function() {};
+var useId = function() { return 'id'; };
+var memo = function(fn) { return fn; };
+var forwardRef = function(fn) { return fn; };
+var createContext = function(d) { return { Provider: function(p) { return p.children; }, Consumer: function() { return null; }, _currentValue: d }; };
+var Fragment = Symbol('Fragment');
+var Suspense = function(p) { return p.children; };
+var StrictMode = function(p) { return p.children; };
+var lazy = function() { return function() { return null; }; };
+var createElement = function(type, props) {
+  if (typeof type === 'function') {
+    try { type(props || {}); } catch(e) { if (e && e.message && !e.message.includes('Invalid hook call')) throw e; }
+  }
   return { type: type, props: props || {}, children: Array.prototype.slice.call(arguments, 2) };
 };
-export var cloneElement = function(el) { return el; };
-export var isValidElement = function() { return true; };
-export var Children = { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; } };
-export var createRoot = function() { return { render: function() {}, unmount: function() {} }; };
-export var render = function() {};
-export var createPortal = function(c) { return c; };
-export var flushSync = function(fn) { fn(); };
-export var jsx = createElement;
-export var jsxs = createElement;
-export var jsxDEV = createElement;
+var cloneElement = function(el) { return el; };
+var isValidElement = function() { return true; };
+var Children = { map: function(c, fn) { return Array.isArray(c) ? c.map(fn) : c ? [fn(c)] : []; }, forEach: function() {}, count: function(c) { return Array.isArray(c) ? c.length : c ? 1 : 0; } };
+var createRoot = function() { return { render: function() {}, unmount: function() {} }; };
+var render = function() {};
+var createPortal = function(c) { return c; };
+var flushSync = function(fn) { fn(); };
+var jsx = createElement;
+var jsxs = createElement;
+var jsxDEV = createElement;
+var _reactShim = { useState: useState, useEffect: useEffect, useCallback: useCallback, useMemo: useMemo, useRef: useRef, useContext: useContext, useReducer: useReducer, useLayoutEffect: useLayoutEffect, useId: useId, memo: memo, forwardRef: forwardRef, createContext: createContext, Fragment: Fragment, Suspense: Suspense, StrictMode: StrictMode, lazy: lazy, createElement: createElement, cloneElement: cloneElement, isValidElement: isValidElement, Children: Children, createRoot: createRoot, render: render, createPortal: createPortal, flushSync: flushSync, jsx: jsx, jsxs: jsxs, jsxDEV: jsxDEV };
+export default _reactShim;
+export { useState, useEffect, useCallback, useMemo, useRef, useContext, useReducer, useLayoutEffect, useId, memo, forwardRef, createContext, Fragment, Suspense, StrictMode, lazy, createElement, cloneElement, isValidElement, Children, createRoot, render, createPortal, flushSync, jsx, jsxs, jsxDEV };
 `;
     const shimmedPackages = new Set(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]);
     return {

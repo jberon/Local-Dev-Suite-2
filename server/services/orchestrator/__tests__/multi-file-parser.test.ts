@@ -248,3 +248,44 @@ describe("validateImportGraph", () => {
     expect(result.valid).toBe(true);
   });
 });
+
+describe("refinement merge integration", () => {
+  it("updates only target file and preserves others via mergeFileChanges", () => {
+    const existing = [
+      { path: "src/App.tsx", content: `import Header from './components/Header';\nexport default function App() { return <Header />; }` },
+      { path: "src/components/Header.tsx", content: `export default function Header() { return <h1>Old Header</h1>; }` },
+      { path: "src/components/Footer.tsx", content: `export default function Footer() { return <footer>Footer</footer>; }` },
+    ];
+    const refinementOutput = `[FILE: src/components/Header.tsx]\nexport default function Header() { return <h1>New Header</h1>; }`;
+    const changed = parseMultiFileCode(refinementOutput);
+    expect(changed).toHaveLength(1);
+    expect(changed[0].path).toBe("src/components/Header.tsx");
+
+    const merged = mergeFileChanges(existing, changed);
+    expect(merged).toHaveLength(3);
+    expect(merged.find(f => f.path === "src/components/Header.tsx")?.content).toContain("New Header");
+    expect(merged.find(f => f.path === "src/App.tsx")?.content).toContain("import Header");
+    expect(merged.find(f => f.path === "src/components/Footer.tsx")?.content).toContain("Footer");
+
+    const graphResult = validateImportGraph(merged);
+    expect(graphResult.valid).toBe(true);
+    expect(graphResult.entryFile).toBe("src/App.tsx");
+  });
+
+  it("preserves generatedFiles structure for version snapshot", () => {
+    const files = [
+      { path: "src/App.tsx", content: `import Dashboard from './components/Dashboard';\nexport default function App() { return <Dashboard />; }` },
+      { path: "src/components/Dashboard.tsx", content: `export default function Dashboard() { return <div>Dashboard</div>; }` },
+    ];
+
+    const snapshotFiles = files.map(f => ({ path: f.path, content: f.content, filename: f.path.split("/").pop() || f.path }));
+    expect(snapshotFiles).toHaveLength(2);
+    expect(snapshotFiles[0].filename).toBe("App.tsx");
+    expect(snapshotFiles[1].filename).toBe("Dashboard.tsx");
+
+    const entryFile = findEntryFile(files);
+    expect(entryFile).toBe("src/App.tsx");
+    const entryContent = files.find(f => f.path === entryFile)?.content;
+    expect(entryContent).toContain("import Dashboard");
+  });
+});

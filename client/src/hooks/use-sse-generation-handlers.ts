@@ -134,7 +134,9 @@ export async function processOrchestratorStream(
               } else if (data.status === "passed") {
                 setGenerationPhase("Pre-flight checks passed");
               } else if (data.status === "failed") {
-                setGenerationPhase("Pre-flight check found issues");
+                setGenerationPhase("Pre-flight check found issues, fixing...");
+              } else if (data.status === "fixed") {
+                setGenerationPhase("Pre-flight issues fixed");
               } else if (data.status === "skipped") {
                 setGenerationPhase("Finalizing...");
               }

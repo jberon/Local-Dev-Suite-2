@@ -81,6 +81,9 @@ export function registerTeamRoutes(router: Router): void {
           case "status":
             sse.sendData({ type: "status", message: event.message });
             break;
+          case "preflight_check":
+            sse.sendData(event);
+            break;
           case "complete":
             break;
           case "error":
@@ -100,7 +103,6 @@ export function registerTeamRoutes(router: Router): void {
         const updatePayload: Record<string, unknown> = {};
 
         const { parseMultiFileCode, hasMultiFileMarkers, findEntryFile } = await import("../../services/orchestrator/multi-file-parser");
-        const { preflightValidatorService } = await import("../../services/preflight-validator.service");
         let parsedFiles: Array<{ path: string; content: string }> = [];
         const isMultiFile = hasMultiFileMarkers(finalCode);
 
@@ -119,58 +121,6 @@ export function registerTeamRoutes(router: Router): void {
             }
             sse.sendData({ type: "multi_file_update", filesUpdated: parsedFiles.length, files: parsedFiles.map(f => f.path) });
           }
-        }
-
-        sse.sendData({ type: "preflight_check", status: "running" });
-        try {
-          const { attemptCodeFix } = await import("./shared");
-          const preflightResult = await preflightValidatorService.validate(
-            finalCode,
-            isMultiFile && parsedFiles.length > 0 ? parsedFiles : undefined
-          );
-          if (preflightResult.passed) {
-            sse.sendData({ type: "preflight_check", status: "passed", durationMs: preflightResult.durationMs });
-          } else {
-            const preflightErrors = preflightResult.errors.slice(0, 5);
-            sse.sendData({
-              type: "preflight_check",
-              status: "failed",
-              durationMs: preflightResult.durationMs,
-              errors: preflightErrors.map(e => ({ type: e.type, message: e.message, suggestion: e.suggestion })),
-            });
-
-            if (preflightErrors.length > 0 && sse.isConnected()) {
-              sse.sendData({ type: "status", message: "Pre-flight check found issues, attempting fix..." });
-              const fixResult = await attemptCodeFix(
-                finalCode,
-                preflightErrors.map(e => e.message),
-                settings,
-                "builder",
-                () => sse.isConnected()
-              );
-              if (fixResult.fixed) {
-                finalCode = fixResult.code;
-                sse.sendData({ type: "preflight_check", status: "fixed", fixCount: preflightErrors.length });
-                if (isMultiFile) {
-                  parsedFiles = parseMultiFileCode(finalCode);
-                  if (parsedFiles.length > 0) {
-                    updatePayload.generatedFiles = parsedFiles.map(f => ({
-                      path: f.path,
-                      content: f.content,
-                      filename: f.path.split("/").pop() || f.path,
-                    }));
-                    const entry = findEntryFile(parsedFiles);
-                    if (entry) {
-                      const entryFile = parsedFiles.find(f => f.path === entry);
-                      if (entryFile) updatePayload.generatedCode = entryFile.content;
-                    }
-                  }
-                }
-              }
-            }
-          }
-        } catch {
-          sse.sendData({ type: "preflight_check", status: "skipped" });
         }
 
         if (!updatePayload.generatedCode) {

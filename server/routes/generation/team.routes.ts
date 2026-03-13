@@ -96,7 +96,7 @@ export function registerTeamRoutes(router: Router): void {
       const result = await orchestrator.run(content, project.generatedCode || undefined);
 
       if (result.success && result.code) {
-        await storage.updateProject(projectId, {
+        const updatePayload: Record<string, unknown> = {
           generatedCode: result.code,
           generationMetrics: {
             startTime,
@@ -107,7 +107,27 @@ export function registerTeamRoutes(router: Router): void {
             status: "success",
             retryCount: 0,
           },
-        });
+        };
+
+        const { parseMultiFileCode, hasMultiFileMarkers, findEntryFile } = await import("../../services/orchestrator/multi-file-parser");
+        if (hasMultiFileMarkers(result.code)) {
+          const parsedFiles = parseMultiFileCode(result.code);
+          if (parsedFiles.length > 0) {
+            updatePayload.generatedFiles = parsedFiles.map(f => ({
+              path: f.path,
+              content: f.content,
+              filename: f.path.split("/").pop() || f.path,
+            }));
+            const entry = findEntryFile(parsedFiles);
+            if (entry) {
+              const entryFile = parsedFiles.find(f => f.path === entry);
+              if (entryFile) updatePayload.generatedCode = entryFile.content;
+            }
+            sse.sendData({ type: "multi_file_update", filesUpdated: parsedFiles.length, files: parsedFiles.map(f => f.path) });
+          }
+        }
+
+        await storage.updateProject(projectId, updatePayload);
 
         await storage.addMessage(projectId, {
           role: "assistant",

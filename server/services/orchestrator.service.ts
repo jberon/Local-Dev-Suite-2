@@ -19,7 +19,7 @@ import { getModelInstructions } from "./orchestrator/model-instructions";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import type { PlannerMode, LLMSettings, OrchestratorTask, QualityProfile, OrchestratorPlan, ReviewSummary, OrchestratorState, OrchestratorEvent } from "./orchestrator/types";
 import { PLANNING_PROMPT, BUILDING_PROMPT, FIX_PROMPT, DIAGNOSIS_PROMPT, REVIEW_PROMPT } from "./orchestrator/prompts";
-import { parseMultiFileCode } from "./orchestrator/multi-file-parser";
+import { parseMultiFileCode, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
 import { validateCode } from "./orchestrator/validation";
 import { decomposeRequest, recordToMemory, runEnhancedAutoFix as runEnhancedAutoFixOp, runUIUXAnalysis as runUIUXAnalysisOp, runRefactoringPass as runRefactoringPassOp, getProjectContext as getProjectContextOp } from "./orchestrator/enhanced-ops";
 import { outputParserService } from "./output-parser.service";
@@ -1213,7 +1213,16 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
   }
 
   private parseFilesFromCode(code: string): Array<{ path: string; content: string }> {
-    return parseMultiFileCode(code);
+    const files = parseMultiFileCode(code);
+    if (files.length > 1) {
+      const graphResult = validateImportGraph(files);
+      if (!graphResult.valid) {
+        const missing = graphResult.missingImports.slice(0, 5).map(m => `${m.from} -> ${m.importing}`);
+        logger.warn("Import graph has unresolved references", { missing, fileCount: files.length });
+        this.emit({ type: "thinking", model: "builder", content: `Import graph warnings: ${missing.join("; ")}` });
+      }
+    }
+    return files;
   }
 
   async decomposeRequest(userRequest: string, existingCode?: string): Promise<DecomposedTask | null> {

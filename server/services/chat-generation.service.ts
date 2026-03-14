@@ -1418,6 +1418,84 @@ export class ChatGenerationService extends BaseService {
 
     const effectiveUserPrompt = decomposedPrompt || content;
 
+    if (isRefinement && project.generatedCode) {
+      try {
+        const generatedFiles = project.generatedFiles;
+        const files = Array.isArray(generatedFiles) && generatedFiles.length > 0
+          ? (generatedFiles as Array<{ path?: string; filename?: string; content?: string }>).map(f => ({
+              path: f.path || f.filename || "App.tsx",
+              content: f.content || "",
+            }))
+          : undefined;
+
+        const scope = changeScopeAnalyzerService.analyzeScope(content, project.generatedCode, files);
+        sse.write({
+          type: "scope_analysis",
+          strategy: scope.strategy,
+          reason: scope.reason,
+          affectedFiles: scope.affectedFiles.map(f => f.path),
+          estimatedChangeRatio: scope.estimatedChangeRatio,
+        });
+        logger.info("[handleChat][scope-analysis] Result", {
+          strategy: scope.strategy,
+          affectedFiles: scope.affectedFiles.length,
+          changeRatio: scope.estimatedChangeRatio,
+        });
+
+        if (scope.strategy === "targeted-patch" && scope.affectedFiles.length > 0) {
+          sse.write({ type: "status", message: "Using surgical patch mode for targeted changes..." });
+
+          const patchPrompt = diffGenerationService.buildTargetedPatchPrompt(content, scope);
+          const patchResponse = await collectLLMResponse(
+            openai, isCloud, builderConfig.model,
+            [
+              { role: "system", content: patchPrompt },
+              { role: "user", content },
+            ],
+            0.2,
+            sse
+          );
+
+          const patchResult = diffGenerationService.applyTargetedPatch(scope, patchResponse);
+
+          if (patchResult && patchResult.success) {
+            const changes = patchResult.fileChanges.map(c => ({
+              path: c.path,
+              originalCode: c.originalCode,
+              patchedCode: c.patchedCode,
+              explanations: c.diffs.map(d => d.explanation || ""),
+            }));
+
+            pendingPatchStore.set(projectId, {
+              changes,
+              files: files || undefined,
+              originalCode: project.generatedCode,
+              refinement: content,
+            });
+
+            sse.write({
+              type: "targeted_patch",
+              status: "preview",
+              changes,
+              totalDiffs: patchResult.totalDiffs,
+              appliedDiffs: patchResult.appliedDiffs,
+            });
+
+            await storage.addMessage(projectId, { role: "user", content });
+
+            generationTracker.complete(projectId);
+            sse.write({ type: "done", project: await storage.getProject(projectId) });
+            return;
+          }
+
+          logger.warn("[handleChat][targeted-patch] Patch failed, falling back to full generation");
+          sse.write({ type: "status", message: "Targeted patch could not be applied, using full generation..." });
+        }
+      } catch (scopeErr: unknown) {
+        logger.error("[handleChat][scope-analysis] Failed, using standard generation", { message: getErrorMessage(scopeErr) });
+      }
+    }
+
     if (!isRefinement && routingDecision?.useBestOfN && routingDecision.bestOfN_count > 1) {
       sse.write({ type: "status", message: `Using best-of-${routingDecision.bestOfN_count} generation for higher quality...` });
 

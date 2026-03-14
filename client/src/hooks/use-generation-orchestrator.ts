@@ -159,6 +159,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     pendingContent?: string;
   } | null>(null);
   const [isDiscussionGenerating, setIsDiscussionGenerating] = useState(false);
+  const [targetedPatch, setTargetedPatch] = useState<import("@/hooks/use-sse-generation-handlers").TargetedPatchData | null>(null);
 
   const sseHandlerDeps = {
     settings,
@@ -174,6 +175,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     setPreviewReady,
     handleMobileTabChange,
     toast,
+    setTargetedPatch,
   };
 
   const startDreamTeamDiscussion = useCallback(async (topic: string, context: string) => {
@@ -465,5 +467,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     setWebSearchPermissionPending,
     isDiscussionGenerating,
     generationRequestRef,
+    targetedPatch,
+    setTargetedPatch,
   };
 }

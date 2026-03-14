@@ -289,6 +289,8 @@ export function useProjectWorkspace() {
     setWebSearchPermissionPending,
     isDiscussionGenerating,
     generationRequestRef,
+    targetedPatch,
+    setTargetedPatch,
   } = useGenerationOrchestrator({
     activeProjectId,
     setActiveProjectId,
@@ -529,6 +531,8 @@ export function useProjectWorkspace() {
     currentActions,
     webSearchPermissionPending,
     setWebSearchPermissionPending,
+    targetedPatch,
+    setTargetedPatch,
 
     handleIntelligentGenerate,
     handleDownload,

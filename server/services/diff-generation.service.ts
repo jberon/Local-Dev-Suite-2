@@ -1,5 +1,6 @@
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import type { ChangeScope, CodeSection } from "./change-scope-analyzer.service";
 
 interface CodeDiff {
   type: "add" | "remove" | "replace";
@@ -199,7 +200,7 @@ Now generate the minimal diffs needed to implement the user's request. Return ON
       const validDiffs = parsed.filter((diff: any) => {
         const hasType = ["add", "remove", "replace"].includes(diff.type);
         const hasLocation = typeof diff.location === "string" && diff.location.length > 0;
-        const hasNewCode = typeof diff.newCode === "string" && diff.newCode.length > 0;
+        const hasNewCode = diff.type === "remove" || (typeof diff.newCode === "string" && diff.newCode.length > 0);
         const hasExplanation = typeof diff.explanation === "string" && diff.explanation.length > 0;
 
         return hasType && hasLocation && hasNewCode && hasExplanation;
@@ -391,6 +392,205 @@ Now generate the minimal diffs needed to implement the user's request. Return ON
 
     return result;
   }
+
+  buildTargetedPatchPrompt(
+    userPrompt: string,
+    scope: ChangeScope
+  ): string {
+    const fileSections: string[] = [];
+
+    for (const file of scope.affectedFiles) {
+      const parts: string[] = [];
+      parts.push(`### File: ${file.path}`);
+
+      if (file.contextSections.length > 0) {
+        parts.push("\nCONTEXT (read-only, do not modify):");
+        for (const sec of file.contextSections) {
+          parts.push(`// ${sec.type}: ${sec.name}`);
+          parts.push(sec.code);
+        }
+      }
+
+      parts.push("\nSECTIONS TO MODIFY:");
+      for (const sec of file.affectedSections) {
+        parts.push(`// ${sec.type}: ${sec.name} (lines ${sec.startLine + 1}-${sec.endLine + 1})`);
+        parts.push(sec.code);
+      }
+
+      fileSections.push(parts.join("\n"));
+    }
+
+    return `You are a precise code editor. Make ONLY the specific changes requested. Do NOT rewrite unrelated code.
+
+USER REQUEST: ${userPrompt}
+
+AFFECTED CODE:
+${fileSections.join("\n\n")}
+
+INSTRUCTIONS:
+1. Output ONLY a JSON array of diff operations.
+2. Each operation modifies a specific section shown above.
+3. Use "replace" to change existing code, "add" to insert new code, "remove" to delete code.
+4. The "originalCode" field must contain the EXACT code snippet to find (copy from above).
+5. Make the minimum changes needed to fulfill the request.
+6. Preserve all surrounding code, imports, and logic not related to the change.
+
+RESPONSE FORMAT:
+\`\`\`json
+[
+  {
+    "type": "replace",
+    "location": "in ComponentName function",
+    "originalCode": "exact code to find",
+    "newCode": "replacement code",
+    "explanation": "what was changed and why"
+  }
+]
+\`\`\`
+
+Return ONLY the JSON array.`;
+  }
+
+  applyTargetedPatch(
+    scope: ChangeScope,
+    llmOutput: string
+  ): TargetedPatchResult | null {
+    const diffs = this.parseDiffs(llmOutput);
+    if (!diffs || diffs.length === 0) {
+      this.logWarn("applyTargetedPatch: no diffs parsed");
+      return null;
+    }
+
+    this.log(`Applying ${diffs.length} targeted patches`);
+
+    const fileResults: TargetedPatchResult["fileChanges"] = [];
+
+    let totalApplied = 0;
+    for (const file of scope.affectedFiles) {
+      const result = this.applyDiffs(file.fullContent, diffs);
+      const appliedCount = diffs.length - result.warnings.length;
+
+      if (result.resultCode !== file.fullContent && appliedCount > 0) {
+        totalApplied += appliedCount;
+        fileResults.push({
+          path: file.path,
+          originalCode: file.fullContent,
+          patchedCode: result.resultCode,
+          diffs: result.diffs,
+          warnings: result.warnings,
+        });
+      }
+    }
+
+    if (fileResults.length === 0) {
+      this.logWarn("applyTargetedPatch: no files were modified");
+      return null;
+    }
+
+    return {
+      success: true,
+      fileChanges: fileResults,
+      totalDiffs: diffs.length,
+      appliedDiffs: totalApplied,
+    };
+  }
+
+  computeLineDiff(
+    original: string,
+    modified: string
+  ): Array<{ type: "unchanged" | "added" | "removed"; content: string; lineNumber: number }> {
+    const origLines = original.split("\n");
+    const modLines = modified.split("\n");
+    const result: Array<{ type: "unchanged" | "added" | "removed"; content: string; lineNumber: number }> = [];
+
+    const lcs = this.longestCommonSubsequence(origLines, modLines);
+    let oi = 0;
+    let mi = 0;
+    let li = 0;
+    let lineNum = 1;
+
+    while (oi < origLines.length || mi < modLines.length) {
+      if (li < lcs.length && oi < origLines.length && mi < modLines.length && origLines[oi] === lcs[li] && modLines[mi] === lcs[li]) {
+        result.push({ type: "unchanged", content: origLines[oi], lineNumber: lineNum++ });
+        oi++;
+        mi++;
+        li++;
+      } else if (oi < origLines.length && (li >= lcs.length || origLines[oi] !== lcs[li])) {
+        result.push({ type: "removed", content: origLines[oi], lineNumber: lineNum++ });
+        oi++;
+      } else if (mi < modLines.length && (li >= lcs.length || modLines[mi] !== lcs[li])) {
+        result.push({ type: "added", content: modLines[mi], lineNumber: lineNum++ });
+        mi++;
+      } else {
+        break;
+      }
+    }
+
+    return result;
+  }
+
+  private longestCommonSubsequence(a: string[], b: string[]): string[] {
+    const m = a.length;
+    const n = b.length;
+
+    if (m > 500 || n > 500) {
+      return this.simpleLCS(a, b);
+    }
+
+    const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        if (a[i - 1] === b[j - 1]) {
+          dp[i][j] = dp[i - 1][j - 1] + 1;
+        } else {
+          dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+    }
+
+    const result: string[] = [];
+    let i = m;
+    let j = n;
+    while (i > 0 && j > 0) {
+      if (a[i - 1] === b[j - 1]) {
+        result.unshift(a[i - 1]);
+        i--;
+        j--;
+      } else if (dp[i - 1][j] > dp[i][j - 1]) {
+        i--;
+      } else {
+        j--;
+      }
+    }
+
+    return result;
+  }
+
+  private simpleLCS(a: string[], b: string[]): string[] {
+    const result: string[] = [];
+    let bStart = 0;
+    for (const line of a) {
+      const idx = b.indexOf(line, bStart);
+      if (idx !== -1) {
+        result.push(line);
+        bStart = idx + 1;
+      }
+    }
+    return result;
+  }
+}
+
+export interface TargetedPatchResult {
+  success: boolean;
+  fileChanges: Array<{
+    path: string;
+    originalCode: string;
+    patchedCode: string;
+    diffs: CodeDiff[];
+    warnings: string[];
+  }>;
+  totalDiffs: number;
+  appliedDiffs: number;
 }
 
 export const diffGenerationService = DiffGenerationService.getInstance();

@@ -5,6 +5,7 @@ import { PlanReviewPanel } from "@/components/plan-review-panel";
 import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
 import { LivePreviewIndicator } from "@/components/live-preview-indicator";
 import { PlanModeInfo, DiscussModeInfo } from "@/components/plan-build-mode-toggle";
+import { TargetedPatchPreview } from "@/components/chat/targeted-patch-preview";
 import { Terminal, Loader2, Users } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useWorkspace } from "@/contexts/workspace-context";
@@ -44,6 +45,8 @@ export function DesktopContentPanel() {
     streamingCode,
     livePreviewEnabled,
     setLivePreviewEnabled: onToggleLivePreview,
+    targetedPatch,
+    setTargetedPatch,
   } = w;
 
   const isEmpty = !displayCode && !isGenerating && !isPlanning && (!activeProject?.messages || activeProject.messages.length === 0) && !activeProject?.plan && (!activeProject?.generatedFiles || activeProject.generatedFiles.length === 0);
@@ -149,6 +152,38 @@ export function DesktopContentPanel() {
                 livePreviewEnabled={livePreviewEnabled}
                 onToggleLivePreview={onToggleLivePreview}
               />
+            )}
+            {targetedPatch && targetedPatch.changes.length > 0 && (
+              <div className="absolute inset-0 z-20 bg-background/80 backdrop-blur-sm overflow-auto p-6">
+                <div className="max-w-3xl mx-auto">
+                  <TargetedPatchPreview
+                    changes={targetedPatch.changes}
+                    onAccept={async () => {
+                      if (activeProjectId) {
+                        try {
+                          await fetch(`/api/projects/${activeProjectId}/patch/accept`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                          });
+                          queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+                        } catch {}
+                      }
+                      setTargetedPatch(null);
+                    }}
+                    onReject={async () => {
+                      if (activeProjectId) {
+                        try {
+                          await fetch(`/api/projects/${activeProjectId}/patch/reject`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                          });
+                        } catch {}
+                      }
+                      setTargetedPatch(null);
+                    }}
+                  />
+                </div>
+              </div>
             )}
           <MemoizedPreviewPanel
             code={displayCode}

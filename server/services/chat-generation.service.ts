@@ -67,12 +67,30 @@ import { LLM } from "../lib/constants";
 import { generationMetricsService } from "./generation-metrics.service";
 import { preflightValidatorService } from "./preflight-validator.service";
 import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
+import { changeScopeAnalyzerService } from "./change-scope-analyzer.service";
+import { diffGenerationService } from "./diff-generation.service";
+import type { ChangeScope } from "./change-scope-analyzer.service";
+import type { TargetedPatchResult } from "./diff-generation.service";
 
 export interface SSEWriter {
   write(data: Record<string, unknown>): void;
   isConnected(): boolean;
   signal?: AbortSignal;
 }
+
+interface PendingPatch {
+  changes: Array<{
+    path: string;
+    originalCode: string;
+    patchedCode: string;
+    explanations: string[];
+  }>;
+  files?: Array<{ path: string; content: string }>;
+  originalCode: string;
+  refinement: string;
+}
+
+export const pendingPatchStore = new Map<string, PendingPatch>();
 
 interface WebSearchResult {
   webSearchContext: string;
@@ -295,6 +313,50 @@ async function streamLLMResponse(
   }
 
   return chunks.join("");
+}
+
+async function collectLLMResponse(
+  openai: any,
+  isCloud: boolean,
+  model: string,
+  messages: Array<{ role: string; content: string }>,
+  temperature: number,
+  sse: SSEWriter,
+  maxTokensOverride?: number
+): Promise<string> {
+  const effectiveModel = isCloud ? (model || "gpt-4o-mini") : (model || "local-model");
+
+  const requestOptions: Record<string, any> = {};
+  if (sse.signal && !sse.signal.aborted) {
+    requestOptions.signal = sse.signal;
+  }
+
+  const stream = await openai.chat.completions.create({
+    model: effectiveModel,
+    messages,
+    temperature,
+    max_tokens: maxTokensOverride || LLM_DEFAULTS.maxTokens.quickApp,
+    stream: true,
+  }, Object.keys(requestOptions).length > 0 ? requestOptions : undefined);
+
+  const chunks: string[] = [];
+
+  for await (const chunk of stream) {
+    if (!sse.isConnected()) break;
+
+    const delta = chunk.choices[0]?.delta?.content || "";
+    if (delta) {
+      chunks.push(delta);
+    }
+  }
+
+  return chunks.join("");
+}
+
+function isEntryFile(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/");
+  const filename = normalized.split("/").pop() || "";
+  return /^(App|main|index)\.(tsx?|jsx?)$/.test(filename);
 }
 
 interface CodeProcessingResult {
@@ -1563,6 +1625,84 @@ export class ChatGenerationService extends BaseService {
       model: builderConfig.model,
       temperature: builderConfig.temperature,
     });
+
+    const generatedFiles = project.generatedFiles;
+    const files = Array.isArray(generatedFiles) && generatedFiles.length > 0
+      ? (generatedFiles as Array<{ path?: string; filename?: string; content?: string }>).map(f => ({
+          path: f.path || f.filename || "App.tsx",
+          content: f.content || "",
+        }))
+      : undefined;
+
+    let scope: ChangeScope | null = null;
+    try {
+      scope = changeScopeAnalyzerService.analyzeScope(refinement, project.generatedCode!, files);
+      sse.write({
+        type: "scope_analysis",
+        strategy: scope.strategy,
+        reason: scope.reason,
+        affectedFiles: scope.affectedFiles.map(f => f.path),
+        estimatedChangeRatio: scope.estimatedChangeRatio,
+      });
+      logger.info("[scope-analysis] Result", {
+        strategy: scope.strategy,
+        affectedFiles: scope.affectedFiles.length,
+        changeRatio: scope.estimatedChangeRatio,
+      });
+    } catch (scopeErr: unknown) {
+      logger.error("[scope-analysis] Failed, using standard refinement", { message: getErrorMessage(scopeErr) });
+    }
+
+    if (scope && scope.strategy === "targeted-patch" && scope.affectedFiles.length > 0) {
+      sse.write({ type: "status", message: "Using surgical patch mode for targeted changes..." });
+
+      const patchPrompt = diffGenerationService.buildTargetedPatchPrompt(refinement, scope);
+
+      const patchResponse = await collectLLMResponse(
+        openai, isCloud, builderConfig.model,
+        [
+          { role: "system", content: patchPrompt },
+          { role: "user", content: refinement },
+        ],
+        0.2,
+        sse
+      );
+
+      const patchResult = diffGenerationService.applyTargetedPatch(scope, patchResponse);
+
+      if (patchResult && patchResult.success) {
+        const changes = patchResult.fileChanges.map(c => ({
+          path: c.path,
+          originalCode: c.originalCode,
+          patchedCode: c.patchedCode,
+          explanations: c.diffs.map(d => d.explanation || ""),
+        }));
+
+        pendingPatchStore.set(projectId, {
+          changes,
+          files: files || undefined,
+          originalCode: project.generatedCode!,
+          refinement,
+        });
+
+        sse.write({
+          type: "targeted_patch",
+          status: "preview",
+          changes,
+          totalDiffs: patchResult.totalDiffs,
+          appliedDiffs: patchResult.appliedDiffs,
+        });
+
+        await storage.addMessage(projectId, { role: "user", content: refinement });
+
+        generationTracker.complete(projectId);
+        sse.write({ type: "done", project: await storage.getProject(projectId) });
+        return;
+      }
+
+      logger.warn("[targeted-patch] Patch failed, falling back to standard refinement");
+      sse.write({ type: "status", message: "Targeted patch could not be applied, using full refinement..." });
+    }
 
     const refinementUserContent = buildRefineUserContent(projectId, refinement, project, sse);
 

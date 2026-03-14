@@ -6,6 +6,20 @@ import type { MobileTab } from "@/components/mobile-tab-bar";
 import type { TaskItem } from "@/components/task-progress-panel";
 import type { LLMSettings } from "@shared/schema";
 
+export interface PatchChange {
+  path: string;
+  originalCode: string;
+  patchedCode: string;
+  explanations: string[];
+}
+
+export interface TargetedPatchData {
+  status: string;
+  changes: PatchChange[];
+  totalDiffs: number;
+  appliedDiffs: number;
+}
+
 export interface SSEHandlerDeps {
   settings: LLMSettings;
   isMobile: boolean;
@@ -21,6 +35,7 @@ export interface SSEHandlerDeps {
   handleMobileTabChange: (tab: MobileTab) => void;
   toast: (opts: { title: string; description: string; variant?: "default" | "destructive" }) => void;
   setWebSearchPermissionPending?: (v: { message: string; needsApiKey: boolean; pendingContent?: string } | null) => void;
+  setTargetedPatch?: (v: TargetedPatchData | null) => void;
 }
 
 export async function processOrchestratorStream(
@@ -310,7 +325,7 @@ export async function processChatStream(
   content: string,
   deps: SSEHandlerDeps,
 ) {
-  const { setGenerationPhase, setStreamingCode, setWebSearchPermissionPending, toast } = deps;
+  const { setGenerationPhase, setStreamingCode, setWebSearchPermissionPending, setTargetedPatch, toast } = deps;
 
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
@@ -384,6 +399,25 @@ export async function processChatStream(
                 setGenerationPhase("Pre-flight issues fixed");
               } else if (data.status === "skipped") {
                 setGenerationPhase("Finalizing...");
+              }
+            } else if (data.type === "scope_analysis") {
+              const strategyLabel = data.strategy === "targeted-patch"
+                ? "Surgical patch"
+                : data.strategy === "section-rewrite"
+                ? "Section rewrite"
+                : "Full regeneration";
+              setGenerationPhase(`${strategyLabel}: ${data.reason}`);
+            } else if (data.type === "targeted_patch") {
+              if ((data.status === "preview" || data.status === "applied") && setTargetedPatch) {
+                setTargetedPatch({
+                  status: data.status,
+                  changes: data.changes || [],
+                  totalDiffs: data.totalDiffs || 0,
+                  appliedDiffs: data.appliedDiffs || 0,
+                });
+                setGenerationPhase(data.status === "preview"
+                  ? `Review ${data.appliedDiffs} targeted change(s)`
+                  : `Applied ${data.appliedDiffs} targeted change(s)`);
               }
             } else if (data.type === "status") {
               setGenerationPhase(data.message);

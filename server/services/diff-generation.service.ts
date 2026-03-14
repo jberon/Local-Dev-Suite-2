@@ -1,11 +1,34 @@
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { z } from "zod";
 import type { ChangeScope, CodeSection } from "./change-scope-analyzer.service";
+
+const codeDiffSchema = z.object({
+  type: z.enum(["add", "remove", "replace"]),
+  location: z.string().min(1),
+  filePath: z.string().optional(),
+  originalCode: z.string().optional(),
+  anchorCode: z.string().optional(),
+  insertPosition: z.enum(["before", "after"]).optional(),
+  newCode: z.string().optional(),
+  explanation: z.string().min(1),
+}).refine(
+  (d) => {
+    if (d.type === "remove") return !!d.originalCode;
+    if (d.type === "replace") return !!d.originalCode && !!d.newCode;
+    if (d.type === "add") return !!d.newCode && !!d.anchorCode;
+    return false;
+  },
+  { message: "Diff missing required fields for its type" }
+);
 
 interface CodeDiff {
   type: "add" | "remove" | "replace";
   location: string;
+  filePath?: string;
   originalCode?: string;
+  anchorCode?: string;
+  insertPosition?: "before" | "after";
   newCode: string;
   explanation: string;
 }
@@ -197,21 +220,40 @@ Now generate the minimal diffs needed to implement the user's request. Return ON
       }
 
       // Validate each diff has required fields
-      const validDiffs = parsed.filter((diff: any) => {
-        const hasType = ["add", "remove", "replace"].includes(diff.type);
-        const hasLocation = typeof diff.location === "string" && diff.location.length > 0;
-        const hasNewCode = diff.type === "remove" || (typeof diff.newCode === "string" && diff.newCode.length > 0);
-        const hasExplanation = typeof diff.explanation === "string" && diff.explanation.length > 0;
+      const validDiffs: CodeDiff[] = [];
+      for (const raw of parsed) {
+        const result = codeDiffSchema.safeParse(raw);
+        if (result.success) {
+          validDiffs.push(result.data as CodeDiff);
+        } else {
+          const hasType = ["add", "remove", "replace"].includes(raw?.type);
+          const hasLocation = typeof raw?.location === "string" && raw.location.length > 0;
+          const hasExplanation = typeof raw?.explanation === "string" && raw.explanation.length > 0;
+          const hasNewCode = raw?.type === "remove" || (typeof raw?.newCode === "string" && raw.newCode.length > 0);
 
-        return hasType && hasLocation && hasNewCode && hasExplanation;
-      });
+          if (hasType && hasLocation && hasExplanation && hasNewCode) {
+            validDiffs.push({
+              type: raw.type,
+              location: raw.location,
+              filePath: raw.filePath,
+              originalCode: raw.originalCode,
+              anchorCode: raw.anchorCode || raw.originalCode,
+              insertPosition: raw.insertPosition || "after",
+              newCode: raw.newCode || "",
+              explanation: raw.explanation,
+            });
+          } else {
+            this.logWarn("parseDiffs: skipping invalid diff", { errors: result.error.issues.map((i: z.ZodIssue) => i.message) });
+          }
+        }
+      }
 
       if (validDiffs.length === 0) {
         this.logWarn("parseDiffs: no valid diffs found");
         return null;
       }
 
-      return validDiffs as CodeDiff[];
+      return validDiffs;
     } catch (error: any) {
       this.logError("parseDiffs: JSON parse error", {
         error: error.message,
@@ -290,19 +332,24 @@ Now generate the minimal diffs needed to implement the user's request. Return ON
       try {
         switch (diff.type) {
           case "add": {
-            // Find the location and insert after it
-            const locationIndex = this.findCodeLocation(resultCode, diff.location);
-            if (locationIndex === -1) {
-              warnings.push(`Could not find location "${diff.location}" for add operation`);
+            const anchor = diff.anchorCode || diff.location;
+            const anchorIndex = this.findCodeLocation(resultCode, anchor);
+            if (anchorIndex === -1) {
+              warnings.push(`Could not find anchor code for add operation: "${anchor.substring(0, 50)}..."`);
               break;
             }
 
-            // Find end of that line
-            const lineEndIndex = resultCode.indexOf("\n", locationIndex);
-            const insertIndex = lineEndIndex === -1 ? resultCode.length : lineEndIndex + 1;
-
-            resultCode = resultCode.slice(0, insertIndex) + diff.newCode + "\n" + resultCode.slice(insertIndex);
-            this.log(`Applied add diff at location: ${diff.location}`);
+            if (diff.insertPosition === "before") {
+              const lineStartIndex = resultCode.lastIndexOf("\n", anchorIndex - 1);
+              const insertAt = lineStartIndex === -1 ? 0 : lineStartIndex + 1;
+              resultCode = resultCode.slice(0, insertAt) + diff.newCode + "\n" + resultCode.slice(insertAt);
+            } else {
+              const anchorEnd = anchorIndex + anchor.length;
+              const lineEndIndex = resultCode.indexOf("\n", anchorEnd);
+              const insertAt = lineEndIndex === -1 ? resultCode.length : lineEndIndex + 1;
+              resultCode = resultCode.slice(0, insertAt) + diff.newCode + "\n" + resultCode.slice(insertAt);
+            }
+            this.log(`Applied add diff: ${diff.explanation}`);
             break;
           }
 
@@ -420,6 +467,8 @@ Now generate the minimal diffs needed to implement the user's request. Return ON
       fileSections.push(parts.join("\n"));
     }
 
+    const isMultiFile = scope.affectedFiles.length > 1;
+
     return `You are a precise code editor. Make ONLY the specific changes requested. Do NOT rewrite unrelated code.
 
 USER REQUEST: ${userPrompt}
@@ -429,21 +478,30 @@ ${fileSections.join("\n\n")}
 
 INSTRUCTIONS:
 1. Output ONLY a JSON array of diff operations.
-2. Each operation modifies a specific section shown above.
+2. Each operation targets a specific section shown above.
 3. Use "replace" to change existing code, "add" to insert new code, "remove" to delete code.
-4. The "originalCode" field must contain the EXACT code snippet to find (copy from above).
-5. Make the minimum changes needed to fulfill the request.
-6. Preserve all surrounding code, imports, and logic not related to the change.
+4. For "replace" and "remove": "originalCode" must contain the EXACT code snippet to find (copy verbatim from above).
+5. For "add": "anchorCode" must contain an EXACT code snippet near where the new code should go, and "insertPosition" must be "before" or "after".
+${isMultiFile ? '6. REQUIRED: Every diff MUST include "filePath" matching one of the file paths shown above.\n' : ""}7. Make the minimum changes needed to fulfill the request.
+8. Preserve all surrounding code, imports, and logic not related to the change.
 
 RESPONSE FORMAT:
 \`\`\`json
 [
   {
-    "type": "replace",
+    "type": "replace",${isMultiFile ? '\n    "filePath": "path/to/file.tsx",' : ""}
     "location": "in ComponentName function",
-    "originalCode": "exact code to find",
+    "originalCode": "exact code to find (copied verbatim)",
     "newCode": "replacement code",
     "explanation": "what was changed and why"
+  },
+  {
+    "type": "add",${isMultiFile ? '\n    "filePath": "path/to/file.tsx",' : ""}
+    "location": "after imports",
+    "anchorCode": "exact code line to anchor near",
+    "insertPosition": "after",
+    "newCode": "new code to insert",
+    "explanation": "what was added and why"
   }
 ]
 \`\`\`
@@ -467,8 +525,21 @@ Return ONLY the JSON array.`;
 
     let totalApplied = 0;
     for (const file of scope.affectedFiles) {
-      const result = this.applyDiffs(file.fullContent, diffs);
-      const appliedCount = diffs.length - result.warnings.length;
+      const fileDiffs = diffs.filter(d => {
+        if (d.filePath) {
+          const diffFile = d.filePath.replace(/\\/g, "/");
+          const scopeFile = file.path.replace(/\\/g, "/");
+          return diffFile === scopeFile
+            || diffFile.endsWith("/" + scopeFile)
+            || scopeFile.endsWith("/" + diffFile);
+        }
+        return scope.affectedFiles.length === 1;
+      });
+
+      if (fileDiffs.length === 0) continue;
+
+      const result = this.applyDiffs(file.fullContent, fileDiffs);
+      const appliedCount = fileDiffs.length - result.warnings.length;
 
       if (result.resultCode !== file.fullContent && appliedCount > 0) {
         totalApplied += appliedCount;
@@ -476,7 +547,7 @@ Return ONLY the JSON array.`;
           path: file.path,
           originalCode: file.fullContent,
           patchedCode: result.resultCode,
-          diffs: result.diffs,
+          diffs: fileDiffs,
           warnings: result.warnings,
         });
       }

@@ -36,6 +36,7 @@ import competitiveFeaturesRoutes from "./routes/competitive-features";
 import selfEditRoutes from "./routes/self-edit";
 import continuousWorkRoutes from "./routes/continuous-work";
 import knowledgeBaseRoutes from "./routes/knowledge-base";
+import componentMemoryRoutes from "./routes/component-memory";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -194,6 +195,9 @@ export async function registerRoutes(
   // --- Integration ---
   app.use("/api", apiRateLimiter, templateRoutes);
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
+
+  // --- Component Memory ---
+  app.use("/api/component-memory", apiRateLimiter, componentMemoryRoutes);
 
   // --- Competitive Features (13 new services) ---
   app.use("/api/features", apiRateLimiter, competitiveFeaturesRoutes);

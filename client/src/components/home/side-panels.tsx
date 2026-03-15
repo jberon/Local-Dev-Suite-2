@@ -221,6 +221,8 @@ export function SidePanels() {
                 generatedCode: p.generatedCode,
               }))}
               onUseInPrompt={handleUseComponentInPrompt}
+              currentProjectDescription={activeProject?.description || activeProject?.name || ""}
+              currentProjectId={activeProjectId || undefined}
             />
           </PanelBody>
         </SheetContent>

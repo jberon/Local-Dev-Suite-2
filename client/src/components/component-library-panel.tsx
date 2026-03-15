@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -19,6 +21,9 @@ import {
   FunctionSquare,
   Wrench,
   Layers,
+  Star,
+  Sparkles,
+  TrendingUp,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -30,6 +35,8 @@ interface ComponentLibraryPanelProps {
     generatedCode?: string;
   }>;
   onUseInPrompt: (componentRef: string) => void;
+  currentProjectDescription?: string;
+  currentProjectId?: string;
 }
 
 interface ExtractedComponent {
@@ -40,6 +47,21 @@ interface ExtractedComponent {
   code: string;
   lineCount: number;
   type: "page" | "component" | "hook" | "util";
+}
+
+interface MemoryComponent {
+  id: string;
+  name: string;
+  filePath: string;
+  sourceProjectId: string;
+  sourceProjectName: string;
+  code: string;
+  category: string;
+  tags: string[];
+  successScore: number;
+  starred: boolean;
+  relevanceScore?: number;
+  reason?: string;
 }
 
 type ComponentType = "all" | "page" | "component" | "hook" | "util";
@@ -107,11 +129,9 @@ function extractComponents(projects: ComponentLibraryPanelProps["projects"]): Ex
       const code = file.content;
       const lines = code.split("\n");
 
-      // Try to extract component name
       const componentName = extractComponentName(code, file.path);
       if (!componentName) continue;
 
-      // Skip if it looks like a test file or config
       if (file.path.includes(".test.") || file.path.includes(".config.") || file.path.includes("node_modules")) {
         continue;
       }
@@ -148,6 +168,101 @@ function CodeSnippet({ code, maxHeight = "max-h-48" }: { code: string; maxHeight
   );
 }
 
+function RecommendedCard({
+  component,
+  onUseInPrompt,
+  onToggleStar,
+  starLoading,
+}: {
+  component: MemoryComponent;
+  onUseInPrompt: (ref: string) => void;
+  onToggleStar: (id: string) => void;
+  starLoading: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <Card className="hover-elevate rounded-md transition-all border-primary/20" data-testid={`card-recommended-${component.name}`}>
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <Sparkles className="h-4 w-4 text-primary flex-shrink-0" />
+              <h3 className="font-semibold text-sm truncate" data-testid={`text-rec-name-${component.name}`}>
+                {component.name}
+              </h3>
+            </div>
+            <p className="text-xs text-muted-foreground truncate">
+              from {component.sourceProjectName}
+            </p>
+          </div>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 w-7 p-0"
+              onClick={() => onToggleStar(component.id)}
+              disabled={starLoading}
+              data-testid={`button-star-${component.name}`}
+            >
+              <Star className={`h-4 w-4 ${component.starred ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground"}`} />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-2 flex-wrap">
+          {component.successScore > 0 && (
+            <Badge variant="outline" className="text-xs gap-1">
+              <TrendingUp className="h-3 w-3" />
+              {(component.successScore * 100).toFixed(0)}%
+            </Badge>
+          )}
+          {component.reason && (
+            <span className="text-xs text-muted-foreground truncate">{component.reason}</span>
+          )}
+        </div>
+
+        {expanded && (
+          <div className="mb-3 border-t pt-3">
+            <CodeSnippet code={component.code} maxHeight="max-h-48" />
+          </div>
+        )}
+
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setExpanded(!expanded)}
+            className="flex-shrink-0"
+            data-testid={`button-view-rec-${component.name}`}
+          >
+            {expanded ? (
+              <>
+                <ChevronDown className="h-3.5 w-3.5 mr-1" />
+                Hide
+              </>
+            ) : (
+              <>
+                <ChevronRight className="h-3.5 w-3.5 mr-1" />
+                View
+              </>
+            )}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => onUseInPrompt(`Use ${component.name} pattern from ${component.sourceProjectName}: ${component.filePath}`)}
+            className="flex-shrink-0"
+            data-testid={`button-use-rec-${component.name}`}
+          >
+            <Code className="h-3.5 w-3.5 mr-1" />
+            Use
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function ComponentCard({
   component,
   copied,
@@ -155,6 +270,11 @@ function ComponentCard({
   onUseInPrompt,
   onExpandCode,
   expandedComponentId,
+  memoryId,
+  starred,
+  successScore,
+  onToggleStar,
+  starLoading,
 }: {
   component: ExtractedComponent;
   copied: string | null;
@@ -162,6 +282,11 @@ function ComponentCard({
   onUseInPrompt: (componentRef: string) => void;
   onExpandCode: (id: string) => void;
   expandedComponentId: string | null;
+  memoryId?: string;
+  starred?: boolean;
+  successScore?: number;
+  onToggleStar?: (id: string) => void;
+  starLoading?: boolean;
 }) {
   const isExpanded = expandedComponentId === component.name + component.filePath;
   const TypeIcon = TYPE_ICONS[component.type];
@@ -169,7 +294,6 @@ function ComponentCard({
   return (
     <Card className="hover-elevate rounded-md transition-all" data-testid={`card-component-${component.name}`}>
       <div className="p-4">
-        {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
@@ -182,12 +306,25 @@ function ComponentCard({
               {component.filePath}
             </p>
           </div>
-          <Badge variant="outline" className="text-xs flex-shrink-0 whitespace-nowrap">
-            {component.lineCount} lines
-          </Badge>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            {memoryId && onToggleStar && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 w-7 p-0"
+                onClick={() => onToggleStar(memoryId)}
+                disabled={starLoading}
+                data-testid={`button-star-${component.name}`}
+              >
+                <Star className={`h-4 w-4 ${starred ? "fill-yellow-400 text-yellow-400" : "text-muted-foreground"}`} />
+              </Button>
+            )}
+            <Badge variant="outline" className="text-xs whitespace-nowrap">
+              {component.lineCount} lines
+            </Badge>
+          </div>
         </div>
 
-        {/* Project and Type */}
         <div className="flex items-center gap-2 mb-3 flex-wrap">
           <Badge variant="secondary" className="text-xs">
             {component.projectName}
@@ -195,16 +332,20 @@ function ComponentCard({
           <Badge variant="secondary" className="text-xs">
             {TYPE_LABELS[component.type]}
           </Badge>
+          {successScore !== undefined && successScore > 0 && (
+            <Badge variant="outline" className="text-xs gap-1">
+              <TrendingUp className="h-3 w-3" />
+              {(successScore * 100).toFixed(0)}%
+            </Badge>
+          )}
         </div>
 
-        {/* Code Snippet (expanded) */}
         {isExpanded && (
           <div className="mb-3 border-t pt-3">
             <CodeSnippet code={component.code} maxHeight="max-h-48" />
           </div>
         )}
 
-        {/* Actions */}
         <div className="flex gap-2 flex-wrap">
           <Button
             size="sm"
@@ -259,7 +400,7 @@ function ComponentCard({
   );
 }
 
-export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibraryPanelProps) {
+export function ComponentLibraryPanel({ projects, onUseInPrompt, currentProjectDescription, currentProjectId }: ComponentLibraryPanelProps) {
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<ComponentType>("all");
@@ -267,6 +408,42 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
   const [copied, setCopied] = useState<string | null>(null);
 
   const components = useMemo(() => extractComponents(projects), [projects]);
+
+  const { data: memoryComponents = [] } = useQuery<MemoryComponent[]>({
+    queryKey: ["/api/component-memory"],
+  });
+
+  const recommendationPrompt = currentProjectDescription || "";
+  const { data: recommendations = [] } = useQuery<MemoryComponent[]>({
+    queryKey: ["/api/component-memory/recommendations", recommendationPrompt, currentProjectId],
+    queryFn: async () => {
+      if (!recommendationPrompt.trim()) return [];
+      const params = new URLSearchParams({ prompt: recommendationPrompt, limit: "5" });
+      if (currentProjectId) params.set("projectId", currentProjectId);
+      const res = await fetch(`/api/component-memory/recommendations?${params.toString()}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: recommendationPrompt.trim().length > 0,
+  });
+
+  const starMutation = useMutation({
+    mutationFn: async (componentId: string) => {
+      await apiRequest("POST", `/api/component-memory/${componentId}/star`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/component-memory"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/component-memory/recommendations"] });
+    },
+  });
+
+  const memoryMap = useMemo(() => {
+    const map = new Map<string, MemoryComponent>();
+    for (const mc of memoryComponents) {
+      map.set(`${mc.name}:${mc.sourceProjectId}:${mc.filePath}`, mc);
+    }
+    return map;
+  }, [memoryComponents]);
 
   const filteredComponents = useMemo(() => {
     return components.filter((component) => {
@@ -298,11 +475,22 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
     });
   };
 
-  const isEmpty = components.length === 0;
+  const handleToggleStar = (id: string) => {
+    starMutation.mutate(id, {
+      onSuccess: () => {
+        toast({
+          title: "Updated",
+          description: "Component star toggled",
+        });
+      },
+    });
+  };
+
+  const isEmpty = components.length === 0 && recommendations.length === 0;
+  const hasRecommendations = recommendations.length > 0;
 
   return (
     <div className="flex flex-col h-full bg-background rounded-md border" data-testid="panel-component-library">
-      {/* Header */}
       <div className="p-4 border-b space-y-3">
         <div className="flex items-center gap-2" data-testid="text-library-header">
           <Library className="h-5 w-5 text-primary" />
@@ -312,7 +500,6 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
           </Badge>
         </div>
 
-        {/* Search */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -324,7 +511,6 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
           />
         </div>
 
-        {/* Type Filters */}
         <div className="flex gap-2 flex-wrap">
           {(["all", "page", "component", "hook", "util"] as ComponentType[]).map((type) => (
             <Button
@@ -341,7 +527,6 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
         </div>
       </div>
 
-      {/* Content */}
       <div className="flex-1 overflow-hidden">
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-8">
@@ -353,30 +538,72 @@ export function ComponentLibraryPanel({ projects, onUseInPrompt }: ComponentLibr
               Generate some projects to start building your component library
             </p>
           </div>
-        ) : filteredComponents.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-center p-8">
-            <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
-              <Search className="h-6 w-6 text-muted-foreground" />
-            </div>
-            <h3 className="font-medium mb-1">No Components Found</h3>
-            <p className="text-sm text-muted-foreground max-w-xs">
-              Try adjusting your search or filter criteria
-            </p>
-          </div>
         ) : (
           <ScrollArea className="h-full">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4">
-              {filteredComponents.map((component) => (
-                <ComponentCard
-                  key={component.name + component.filePath}
-                  component={component}
-                  copied={copied}
-                  onCopyToClipboard={handleCopyToClipboard}
-                  onUseInPrompt={handleUseInPrompt}
-                  onExpandCode={setExpandedComponentId}
-                  expandedComponentId={expandedComponentId}
-                />
-              ))}
+            <div className="p-4 space-y-4">
+              {hasRecommendations && (
+                <div data-testid="section-recommended">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Sparkles className="h-4 w-4 text-primary" />
+                    <h3 className="text-sm font-semibold">Recommended</h3>
+                    <Badge variant="secondary" className="text-xs">{recommendations.length}</Badge>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {recommendations.map((rec) => (
+                      <RecommendedCard
+                        key={rec.id}
+                        component={rec}
+                        onUseInPrompt={handleUseInPrompt}
+                        onToggleStar={handleToggleStar}
+                        starLoading={starMutation.isPending}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {filteredComponents.length === 0 && !hasRecommendations ? (
+                <div className="flex flex-col items-center justify-center text-center py-8">
+                  <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-3">
+                    <Search className="h-6 w-6 text-muted-foreground" />
+                  </div>
+                  <h3 className="font-medium mb-1">No Components Found</h3>
+                  <p className="text-sm text-muted-foreground max-w-xs">
+                    Try adjusting your search or filter criteria
+                  </p>
+                </div>
+              ) : filteredComponents.length > 0 ? (
+                <div>
+                  {hasRecommendations && (
+                    <div className="flex items-center gap-2 mb-3">
+                      <Library className="h-4 w-4 text-muted-foreground" />
+                      <h3 className="text-sm font-semibold">All Components</h3>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {filteredComponents.map((component) => {
+                      const memKey = `${component.name}:${component.projectId}:${component.filePath}`;
+                      const mem = memoryMap.get(memKey);
+                      return (
+                        <ComponentCard
+                          key={component.name + component.filePath}
+                          component={component}
+                          copied={copied}
+                          onCopyToClipboard={handleCopyToClipboard}
+                          onUseInPrompt={handleUseInPrompt}
+                          onExpandCode={setExpandedComponentId}
+                          expandedComponentId={expandedComponentId}
+                          memoryId={mem?.id}
+                          starred={mem?.starred}
+                          successScore={mem?.successScore}
+                          onToggleStar={handleToggleStar}
+                          starLoading={starMutation.isPending}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </ScrollArea>
         )}

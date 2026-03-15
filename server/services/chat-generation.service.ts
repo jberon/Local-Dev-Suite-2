@@ -69,6 +69,7 @@ import { preflightValidatorService } from "./preflight-validator.service";
 import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
 import { changeScopeAnalyzerService } from "./change-scope-analyzer.service";
 import { diffGenerationService } from "./diff-generation.service";
+import { componentMemoryService } from "./component-memory.service";
 import type { ChangeScope } from "./change-scope-analyzer.service";
 import type { TargetedPatchResult } from "./diff-generation.service";
 
@@ -712,6 +713,16 @@ async function handleSuccessfulGeneration(
   }
 
   await storage.updateProject(projectId, updatePayload);
+
+  try {
+    const project = await storage.getProject(projectId);
+    const filesToTrack = isMultiFile
+      ? parsedFiles.map(f => ({ path: f.path, content: f.content }))
+      : [{ path: "App.tsx", content: finalCode }];
+    componentMemoryService.trackProjectComponents(projectId, project?.name || "Unknown", filesToTrack);
+  } catch (trackErr: unknown) {
+    logger.warn("[component-memory] Tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });
+  }
 
   modelRouterService.recordOutcome(projectId, builderConfig.model || "unknown", true, Date.now() - generationStartTime);
 
@@ -1379,6 +1390,28 @@ export class ChatGenerationService extends BaseService {
       }
     } catch (enhanceError: unknown) {
       logger.error("[intelligence] Prompt enhancement failed", { message: getErrorMessage(enhanceError) });
+    }
+
+    try {
+      const recommendations = await componentMemoryService.getRecommendations(content, projectId, 3);
+      if (recommendations.length > 0) {
+        const recContext = componentMemoryService.buildContextForGeneration(recommendations);
+        baseSystemMessage += `\n\n${recContext}`;
+        sse.write({
+          type: "component_recommendations",
+          count: recommendations.length,
+          components: recommendations.map(r => ({
+            name: r.name,
+            sourceProject: r.sourceProjectName,
+            relevanceScore: r.relevanceScore,
+            successScore: r.successScore,
+            starred: r.starred,
+            reason: r.reason,
+          })),
+        });
+      }
+    } catch (recErr: unknown) {
+      logger.warn("[component-memory] Recommendations failed (non-blocking)", { message: getErrorMessage(recErr) });
     }
 
     const { systemMessage, refinementClassification } = buildRefinementContext(

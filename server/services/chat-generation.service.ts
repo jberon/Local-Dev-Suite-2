@@ -92,6 +92,7 @@ interface PendingPatch {
 }
 
 export const pendingPatchStore = new Map<string, PendingPatch>();
+export const pendingRecommendationStore = new Map<string, string[]>();
 
 interface WebSearchResult {
   webSearchContext: string;
@@ -1399,6 +1400,13 @@ export class ChatGenerationService extends BaseService {
     }
 
     let injectedRecommendationIds: string[] = [];
+    if (project.generatedCode && pendingRecommendationStore.has(projectId)) {
+      const previousRecIds = pendingRecommendationStore.get(projectId)!;
+      pendingRecommendationStore.delete(projectId);
+      for (const recId of previousRecIds) {
+        componentMemoryService.recordCrossProjectReuse(recId, "modified").catch(() => {});
+      }
+    }
     try {
       const recommendations = await componentMemoryService.getRecommendations(content, projectId, 3);
       if (recommendations.length > 0) {
@@ -1665,9 +1673,7 @@ export class ChatGenerationService extends BaseService {
       );
 
       if (injectedRecommendationIds.length > 0) {
-        for (const recId of injectedRecommendationIds) {
-          componentMemoryService.recordCrossProjectReuse(recId, "kept").catch(() => {});
-        }
+        pendingRecommendationStore.set(projectId, injectedRecommendationIds);
       }
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);
@@ -1734,6 +1740,14 @@ export class ChatGenerationService extends BaseService {
     const project = await storage.getProject(projectId);
     if (!project) {
       throw new Error("Project not found");
+    }
+
+    if (pendingRecommendationStore.has(projectId)) {
+      const previousRecIds = pendingRecommendationStore.get(projectId)!;
+      pendingRecommendationStore.delete(projectId);
+      for (const recId of previousRecIds) {
+        componentMemoryService.recordCrossProjectReuse(recId, "modified").catch(() => {});
+      }
     }
 
     if (!project.generatedCode) {

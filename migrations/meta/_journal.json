@@ -8,6 +8,13 @@
       "when": 1770733357012,
       "tag": "0000_hesitant_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1773540890893,
+      "tag": "0001_panoramic_true_believers",
+      "breakpoints": true
     }
   ]
 }

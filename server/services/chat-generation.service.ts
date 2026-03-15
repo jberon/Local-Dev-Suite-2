@@ -1876,15 +1876,21 @@ export class ChatGenerationService extends BaseService {
 
       if (postRefineProject?.generatedFiles && Array.isArray(postRefineProject.generatedFiles)) {
         try {
-          const filesToTrack = (postRefineProject.generatedFiles as Array<{ path?: string; filename?: string; content?: string }>)
+          const newFiles = (postRefineProject.generatedFiles as Array<{ path?: string; filename?: string; content?: string }>)
             .map(f => ({ path: f.path || f.filename || "App.tsx", content: f.content || "" }));
-          componentMemoryService.trackProjectComponents(projectId, postRefineProject.name || "Unknown", filesToTrack);
+          componentMemoryService.trackProjectComponents(projectId, postRefineProject.name || "Unknown", newFiles);
 
-          for (const file of filesToTrack) {
-            const componentName = file.path.split("/").pop()?.replace(/\.(tsx?|jsx?)$/, "");
-            if (componentName) {
-              componentMemoryService.recordProjectOutcome(projectId, componentName, true).catch(() => {});
+          const oldContentMap = new Map<string, string>();
+          if (files) {
+            for (const f of files) {
+              oldContentMap.set(f.path, f.content);
             }
+          }
+
+          for (const file of newFiles) {
+            const oldContent = oldContentMap.get(file.path);
+            const wasModified = oldContent === undefined || oldContent !== file.content;
+            componentMemoryService.recordProjectOutcome(projectId, file.path, wasModified).catch(() => {});
           }
         } catch (trackErr: unknown) {
           logger.warn("[component-memory] Refinement tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });

@@ -147,7 +147,7 @@ class ComponentMemoryService extends BaseService {
 
   async recordOutcome(
     projectId: string,
-    componentName: string,
+    filePath: string,
     outcome: "kept" | "modified"
   ): Promise<void> {
     if (!db) return;
@@ -157,7 +157,7 @@ class ComponentMemoryService extends BaseService {
       .from(componentMemories)
       .where(
         and(
-          eq(componentMemories.name, componentName),
+          eq(componentMemories.filePath, filePath),
           eq(componentMemories.sourceProjectId, projectId)
         )
       )
@@ -182,7 +182,7 @@ class ComponentMemoryService extends BaseService {
       })
       .where(eq(componentMemories.id, row.id));
 
-    this.log("Outcome recorded", { componentName, outcome, successScore });
+    this.log("Outcome recorded", { filePath, outcome, successScore });
   }
 
   async getRecommendations(
@@ -325,10 +325,10 @@ class ComponentMemoryService extends BaseService {
 
   async recordProjectOutcome(
     projectId: string,
-    componentName: string,
+    filePath: string,
     wasModified: boolean
   ): Promise<void> {
-    await this.recordOutcome(projectId, componentName, wasModified ? "modified" : "kept");
+    await this.recordOutcome(projectId, filePath, wasModified ? "modified" : "kept");
   }
 
   buildContextForGeneration(recommendations: RecommendedComponent[]): string {

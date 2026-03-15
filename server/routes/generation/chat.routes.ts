@@ -135,10 +135,9 @@ export function registerChatRoutes(router: Router): void {
         : [{ path: "App.tsx", content: patchedCode }];
 
       for (const file of allFiles) {
-        const componentName = file.path.split("/").pop()?.replace(/\.(tsx?|jsx?)$/, "");
-        if (componentName) {
+        if (file.path) {
           const wasModified = affectedPaths.has(file.path);
-          componentMemoryService.recordProjectOutcome(projectId, componentName, wasModified).catch(() => {});
+          componentMemoryService.recordProjectOutcome(projectId, file.path, wasModified).catch(() => {});
         }
       }
     } catch (outcomeErr) {

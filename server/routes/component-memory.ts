@@ -72,12 +72,12 @@ router.post("/track", async (req, res) => {
 
 router.post("/outcome", async (req, res) => {
   try {
-    const { projectId, componentName, wasModified } = req.body;
-    if (!projectId || !componentName || typeof wasModified !== "boolean") {
-      return res.status(400).json({ error: "Missing projectId, componentName, or wasModified" });
+    const { projectId, filePath, wasModified } = req.body;
+    if (!projectId || !filePath || typeof wasModified !== "boolean") {
+      return res.status(400).json({ error: "Missing projectId, filePath, or wasModified" });
     }
 
-    await componentMemoryService.recordProjectOutcome(projectId, componentName, wasModified);
+    await componentMemoryService.recordProjectOutcome(projectId, filePath, wasModified);
     res.json({ success: true });
   } catch (error: any) {
     logger.error("[component-memory] Failed to record outcome", { error: error.message });

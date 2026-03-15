@@ -5,6 +5,7 @@ import { llmSettingsSchema } from "@shared/schema";
 import { chatRequestSchema } from "./shared";
 import { chatRateLimit } from "../../middleware/rate-limiter";
 import { chatGenerationService, SSEWriter, pendingPatchStore } from "../../services/chat-generation.service";
+import { componentMemoryService } from "../../services/component-memory.service";
 import { storage } from "../../storage";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
@@ -126,6 +127,23 @@ export function registerChatRoutes(router: Router): void {
 
     pendingPatchStore.delete(projectId);
     logger.info("[targeted-patch] Patch accepted", { projectId, changeCount: pending.changes.length });
+
+    try {
+      const affectedPaths = new Set(pending.changes.map(c => c.path));
+      const allFiles = patchedFiles.length > 0
+        ? patchedFiles
+        : [{ path: "App.tsx", content: patchedCode }];
+
+      for (const file of allFiles) {
+        const componentName = file.path.split("/").pop()?.replace(/\.(tsx?|jsx?)$/, "");
+        if (componentName) {
+          const wasModified = affectedPaths.has(file.path);
+          componentMemoryService.recordProjectOutcome(projectId, componentName, wasModified).catch(() => {});
+        }
+      }
+    } catch (outcomeErr) {
+      logger.warn("[component-memory] Outcome recording failed (non-blocking)", { message: getErrorMessage(outcomeErr) });
+    }
 
     const updatedProject = await storage.getProject(projectId);
     res.json({ success: true, project: updatedProject });

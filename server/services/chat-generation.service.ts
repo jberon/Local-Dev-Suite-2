@@ -1873,6 +1873,23 @@ export class ChatGenerationService extends BaseService {
           });
         }
       }
+
+      if (postRefineProject?.generatedFiles && Array.isArray(postRefineProject.generatedFiles)) {
+        try {
+          const filesToTrack = (postRefineProject.generatedFiles as Array<{ path?: string; filename?: string; content?: string }>)
+            .map(f => ({ path: f.path || f.filename || "App.tsx", content: f.content || "" }));
+          componentMemoryService.trackProjectComponents(projectId, postRefineProject.name || "Unknown", filesToTrack);
+
+          for (const file of filesToTrack) {
+            const componentName = file.path.split("/").pop()?.replace(/\.(tsx?|jsx?)$/, "");
+            if (componentName) {
+              componentMemoryService.recordProjectOutcome(projectId, componentName, true).catch(() => {});
+            }
+          }
+        } catch (trackErr: unknown) {
+          logger.warn("[component-memory] Refinement tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });
+        }
+      }
     } catch (intelligenceError: unknown) {
       logger.error("[intelligence] Post-refinement intelligence failed", { message: getErrorMessage(intelligenceError) });
     }

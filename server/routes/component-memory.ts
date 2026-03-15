@@ -72,16 +72,33 @@ router.post("/track", async (req, res) => {
 
 router.post("/outcome", async (req, res) => {
   try {
-    const { projectId, filePath, wasModified } = req.body;
-    if (!projectId || !filePath || typeof wasModified !== "boolean") {
-      return res.status(400).json({ error: "Missing projectId, filePath, or wasModified" });
+    const { projectId, filePath, outcome } = req.body;
+    const validOutcomes = ["kept", "modified", "regenerated"];
+    if (!projectId || !filePath || !validOutcomes.includes(outcome)) {
+      return res.status(400).json({ error: "Missing projectId, filePath, or valid outcome (kept/modified/regenerated)" });
     }
 
-    await componentMemoryService.recordProjectOutcome(projectId, filePath, wasModified);
+    await componentMemoryService.recordProjectOutcome(projectId, filePath, outcome);
     res.json({ success: true });
   } catch (error: any) {
     logger.error("[component-memory] Failed to record outcome", { error: error.message });
     res.status(500).json({ error: "Failed to record outcome" });
+  }
+});
+
+router.post("/reuse-outcome", async (req, res) => {
+  try {
+    const { sourceComponentId, outcome } = req.body;
+    const validOutcomes = ["kept", "modified", "regenerated"];
+    if (!sourceComponentId || !validOutcomes.includes(outcome)) {
+      return res.status(400).json({ error: "Missing sourceComponentId or valid outcome" });
+    }
+
+    await componentMemoryService.recordCrossProjectReuse(sourceComponentId, outcome);
+    res.json({ success: true });
+  } catch (error: any) {
+    logger.error("[component-memory] Failed to record cross-project reuse", { error: error.message });
+    res.status(500).json({ error: "Failed to record reuse outcome" });
   }
 });
 

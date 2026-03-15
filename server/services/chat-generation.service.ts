@@ -720,6 +720,12 @@ async function handleSuccessfulGeneration(
       ? parsedFiles.map(f => ({ path: f.path, content: f.content }))
       : [{ path: "App.tsx", content: finalCode }];
     componentMemoryService.trackProjectComponents(projectId, project?.name || "Unknown", filesToTrack);
+
+    if (existingCode) {
+      for (const file of filesToTrack) {
+        componentMemoryService.recordProjectOutcome(projectId, file.path, "regenerated").catch(() => {});
+      }
+    }
   } catch (trackErr: unknown) {
     logger.warn("[component-memory] Tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });
   }
@@ -1392,15 +1398,18 @@ export class ChatGenerationService extends BaseService {
       logger.error("[intelligence] Prompt enhancement failed", { message: getErrorMessage(enhanceError) });
     }
 
+    let injectedRecommendationIds: string[] = [];
     try {
       const recommendations = await componentMemoryService.getRecommendations(content, projectId, 3);
       if (recommendations.length > 0) {
         const recContext = componentMemoryService.buildContextForGeneration(recommendations);
         baseSystemMessage += `\n\n${recContext}`;
+        injectedRecommendationIds = recommendations.map(r => r.id);
         sse.write({
           type: "component_recommendations",
           count: recommendations.length,
-          components: recommendations.map(r => ({
+          recommendations: recommendations.map(r => ({
+            id: r.id,
             name: r.name,
             sourceProject: r.sourceProjectName,
             relevanceScore: r.relevanceScore,
@@ -1654,6 +1663,12 @@ export class ChatGenerationService extends BaseService {
         refinementClassification, project.generatedCode, buildPipelineId,
         openai, isCloud, sse, routingDecision, processingResult.multiFileOutput, settings
       );
+
+      if (injectedRecommendationIds.length > 0) {
+        for (const recId of injectedRecommendationIds) {
+          componentMemoryService.recordCrossProjectReuse(recId, "kept").catch(() => {});
+        }
+      }
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);
       await handleFailedGeneration(
@@ -1889,8 +1904,9 @@ export class ChatGenerationService extends BaseService {
 
           for (const file of newFiles) {
             const oldContent = oldContentMap.get(file.path);
-            const wasModified = oldContent === undefined || oldContent !== file.content;
-            componentMemoryService.recordProjectOutcome(projectId, file.path, wasModified).catch(() => {});
+            const outcome: "kept" | "modified" = (oldContent !== undefined && oldContent === file.content)
+              ? "kept" : "modified";
+            componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch(() => {});
           }
         } catch (trackErr: unknown) {
           logger.warn("[component-memory] Refinement tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });

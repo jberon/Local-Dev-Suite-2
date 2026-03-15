@@ -136,8 +136,8 @@ export function registerChatRoutes(router: Router): void {
 
       for (const file of allFiles) {
         if (file.path) {
-          const wasModified = affectedPaths.has(file.path);
-          componentMemoryService.recordProjectOutcome(projectId, file.path, wasModified).catch(() => {});
+          const outcome: "kept" | "modified" = affectedPaths.has(file.path) ? "modified" : "kept";
+          componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch(() => {});
         }
       }
     } catch (outcomeErr) {

@@ -407,6 +407,10 @@ export async function processChatStream(
                 ? "Section rewrite"
                 : "Full regeneration";
               setGenerationPhase(`${strategyLabel}: ${data.reason}`);
+            } else if (data.type === "component_recommendations") {
+              if (data.recommendations && data.recommendations.length > 0) {
+                setGenerationPhase(`Found ${data.recommendations.length} reusable component pattern(s)`);
+              }
             } else if (data.type === "targeted_patch") {
               if ((data.status === "preview" || data.status === "applied") && setTargetedPatch) {
                 setTargetedPatch({

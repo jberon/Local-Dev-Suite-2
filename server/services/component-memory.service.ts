@@ -148,7 +148,7 @@ class ComponentMemoryService extends BaseService {
   async recordOutcome(
     projectId: string,
     filePath: string,
-    outcome: "kept" | "modified"
+    outcome: "kept" | "modified" | "regenerated"
   ): Promise<void> {
     if (!db) return;
 
@@ -167,9 +167,14 @@ class ComponentMemoryService extends BaseService {
 
     const row = rows[0];
     const keptCount = outcome === "kept" ? row.keptCount + 1 : row.keptCount;
-    const modifiedCount = outcome === "modified" ? row.modifiedCount + 1 : row.modifiedCount;
+    const modifiedCount = outcome === "modified" || outcome === "regenerated"
+      ? row.modifiedCount + 1
+      : row.modifiedCount;
     const total = keptCount + modifiedCount;
-    const successScore = total > 0 ? keptCount / total : 0.5;
+    const regenPenalty = outcome === "regenerated" ? 0.1 : 0;
+    const successScore = total > 0
+      ? Math.max(0, (keptCount / total) - regenPenalty)
+      : 0.5;
 
     await db
       .update(componentMemories)
@@ -183,6 +188,40 @@ class ComponentMemoryService extends BaseService {
       .where(eq(componentMemories.id, row.id));
 
     this.log("Outcome recorded", { filePath, outcome, successScore });
+  }
+
+  async recordCrossProjectReuse(
+    sourceComponentId: string,
+    outcome: "kept" | "modified" | "regenerated"
+  ): Promise<void> {
+    if (!db) return;
+
+    const rows = await db
+      .select()
+      .from(componentMemories)
+      .where(eq(componentMemories.id, sourceComponentId))
+      .limit(1);
+
+    if (rows.length === 0) return;
+
+    const row = rows[0];
+    const keptCount = outcome === "kept" ? row.keptCount + 1 : row.keptCount;
+    const modifiedCount = outcome !== "kept" ? row.modifiedCount + 1 : row.modifiedCount;
+    const total = keptCount + modifiedCount;
+    const successScore = total > 0 ? keptCount / total : 0.5;
+
+    await db
+      .update(componentMemories)
+      .set({
+        keptCount,
+        modifiedCount,
+        successScore,
+        usageCount: row.usageCount + 1,
+        updatedAt: Date.now(),
+      })
+      .where(eq(componentMemories.id, sourceComponentId));
+
+    this.log("Cross-project reuse recorded", { sourceComponentId, outcome, successScore });
   }
 
   async getRecommendations(
@@ -326,9 +365,9 @@ class ComponentMemoryService extends BaseService {
   async recordProjectOutcome(
     projectId: string,
     filePath: string,
-    wasModified: boolean
+    outcome: "kept" | "modified" | "regenerated"
   ): Promise<void> {
-    await this.recordOutcome(projectId, filePath, wasModified ? "modified" : "kept");
+    await this.recordOutcome(projectId, filePath, outcome);
   }
 
   buildContextForGeneration(recommendations: RecommendedComponent[]): string {

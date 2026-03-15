@@ -92,7 +92,13 @@ interface PendingPatch {
 }
 
 export const pendingPatchStore = new Map<string, PendingPatch>();
-export const pendingRecommendationStore = new Map<string, string[]>();
+interface PendingRecommendation {
+  componentId: string;
+  name: string;
+  filePath: string;
+  codeSnippet: string;
+}
+export const pendingRecommendationStore = new Map<string, PendingRecommendation[]>();
 
 interface WebSearchResult {
   webSearchContext: string;
@@ -1399,12 +1405,16 @@ export class ChatGenerationService extends BaseService {
       logger.error("[intelligence] Prompt enhancement failed", { message: getErrorMessage(enhanceError) });
     }
 
-    let injectedRecommendationIds: string[] = [];
+    let injectedRecommendations: PendingRecommendation[] = [];
     if (project.generatedCode && pendingRecommendationStore.has(projectId)) {
-      const previousRecIds = pendingRecommendationStore.get(projectId)!;
+      const previousRecs = pendingRecommendationStore.get(projectId)!;
       pendingRecommendationStore.delete(projectId);
-      for (const recId of previousRecIds) {
-        componentMemoryService.recordCrossProjectReuse(recId, "modified").catch(() => {});
+      const currentCode = project.generatedCode || "";
+      for (const rec of previousRecs) {
+        const namePattern = new RegExp(`\\b${rec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+        const wasKept = namePattern.test(currentCode);
+        const outcome = wasKept ? "kept" : "modified";
+        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch(() => {});
       }
     }
     try {
@@ -1412,7 +1422,12 @@ export class ChatGenerationService extends BaseService {
       if (recommendations.length > 0) {
         const recContext = componentMemoryService.buildContextForGeneration(recommendations);
         baseSystemMessage += `\n\n${recContext}`;
-        injectedRecommendationIds = recommendations.map(r => r.id);
+        injectedRecommendations = recommendations.map(r => ({
+          componentId: r.id,
+          name: r.name,
+          filePath: r.filePath,
+          codeSnippet: r.code.slice(0, 200),
+        }));
         sse.write({
           type: "component_recommendations",
           count: recommendations.length,
@@ -1672,8 +1687,8 @@ export class ChatGenerationService extends BaseService {
         openai, isCloud, sse, routingDecision, processingResult.multiFileOutput, settings
       );
 
-      if (injectedRecommendationIds.length > 0) {
-        pendingRecommendationStore.set(projectId, injectedRecommendationIds);
+      if (injectedRecommendations.length > 0) {
+        pendingRecommendationStore.set(projectId, injectedRecommendations);
       }
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);
@@ -1743,10 +1758,14 @@ export class ChatGenerationService extends BaseService {
     }
 
     if (pendingRecommendationStore.has(projectId)) {
-      const previousRecIds = pendingRecommendationStore.get(projectId)!;
+      const previousRecs = pendingRecommendationStore.get(projectId)!;
       pendingRecommendationStore.delete(projectId);
-      for (const recId of previousRecIds) {
-        componentMemoryService.recordCrossProjectReuse(recId, "modified").catch(() => {});
+      const currentCode = project.generatedCode || "";
+      for (const rec of previousRecs) {
+        const namePattern = new RegExp(`\\b${rec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+        const wasKept = namePattern.test(currentCode);
+        const outcome = wasKept ? "kept" : "modified";
+        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch(() => {});
       }
     }
 

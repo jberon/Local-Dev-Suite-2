@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, knowledgeBases, kbResearchEntries } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -59,6 +59,11 @@ export interface IStorage {
   getHubDeliverables(hubId: string, type?: string, limit?: number, offset?: number): Promise<HubDeliverable[]>;
   createHubDeliverable(data: InsertHubDeliverable): Promise<HubDeliverable>;
   updateHubDeliverable(id: string, updates: Partial<HubDeliverable>): Promise<HubDeliverable | undefined>;
+
+  getHubGoals(hubId: string): Promise<HubGoal[]>;
+  createHubGoal(data: InsertHubGoal): Promise<HubGoal>;
+  updateHubGoal(id: string, updates: Partial<HubGoal>): Promise<HubGoal | undefined>;
+  deleteHubGoal(id: string): Promise<boolean>;
 
   getKnowledgeBase(projectId: string): Promise<KnowledgeBase | undefined>;
   createKnowledgeBase(data: InsertKnowledgeBase): Promise<KnowledgeBase>;
@@ -389,6 +394,28 @@ export class MemoryStorage implements IStorage {
     const updated = { ...d, ...updates, updatedAt: Date.now() };
     this.memHubDeliverables.set(id, updated);
     return updated;
+  }
+
+  private memHubGoals = new Map<string, HubGoal>();
+
+  async getHubGoals(hubId: string): Promise<HubGoal[]> {
+    return Array.from(this.memHubGoals.values()).filter(g => g.hubId === hubId).sort((a, b) => a.createdAt - b.createdAt);
+  }
+  async createHubGoal(data: InsertHubGoal): Promise<HubGoal> {
+    const now = Date.now();
+    const g: HubGoal = { id: randomUUID(), ...data, status: data.status ?? "not_started", priority: data.priority ?? "medium", description: data.description ?? null, sourceDeliverableId: data.sourceDeliverableId ?? null, notes: data.notes ?? null, createdAt: now, updatedAt: now };
+    this.memHubGoals.set(g.id, g);
+    return g;
+  }
+  async updateHubGoal(id: string, updates: Partial<HubGoal>): Promise<HubGoal | undefined> {
+    const g = this.memHubGoals.get(id);
+    if (!g) return undefined;
+    const updated = { ...g, ...updates, updatedAt: Date.now() };
+    this.memHubGoals.set(id, updated);
+    return updated;
+  }
+  async deleteHubGoal(id: string): Promise<boolean> {
+    return this.memHubGoals.delete(id);
   }
 
   private memKnowledgeBases = new Map<string, KnowledgeBase>();
@@ -1047,6 +1074,40 @@ export class DatabaseStorage implements IStorage {
 
     const [row] = await db!.update(businessHubDeliverables).set(updateData).where(eq(businessHubDeliverables.id, id)).returning();
     return row ?? undefined;
+  }
+
+  async getHubGoals(hubId: string): Promise<HubGoal[]> {
+    return db!.select().from(businessHubGoals)
+      .where(eq(businessHubGoals.hubId, hubId))
+      .orderBy(businessHubGoals.createdAt);
+  }
+
+  async createHubGoal(data: InsertHubGoal): Promise<HubGoal> {
+    const now = Date.now();
+    const [row] = await db!.insert(businessHubGoals).values({
+      id: randomUUID(),
+      ...data,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return row;
+  }
+
+  async updateHubGoal(id: string, updates: Partial<HubGoal>): Promise<HubGoal | undefined> {
+    const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.description !== undefined) updateData.description = updates.description;
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.priority !== undefined) updateData.priority = updates.priority;
+    if (updates.notes !== undefined) updateData.notes = updates.notes;
+
+    const [row] = await db!.update(businessHubGoals).set(updateData).where(eq(businessHubGoals.id, id)).returning();
+    return row ?? undefined;
+  }
+
+  async deleteHubGoal(id: string): Promise<boolean> {
+    const result = await db!.delete(businessHubGoals).where(eq(businessHubGoals.id, id)).returning();
+    return result.length > 0;
   }
 
   async getKnowledgeBase(projectId: string): Promise<KnowledgeBase | undefined> {

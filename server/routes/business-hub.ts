@@ -164,6 +164,196 @@ router.patch("/:id/business-hub/budget", asyncHandler(async (req, res) => {
   res.json({ hub: updated });
 }));
 
+router.get("/:id/business-hub/goals", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.json({ goals: [] });
+  }
+
+  const goals = await storage.getHubGoals(hub.id);
+  const total = goals.length;
+  const complete = goals.filter(g => g.status === "complete").length;
+  const inProgress = goals.filter(g => g.status === "in_progress").length;
+  const notStarted = goals.filter(g => g.status === "not_started").length;
+  const progressPercent = total > 0 ? Math.round((complete / total) * 100) : 0;
+
+  res.json({ goals, summary: { total, complete, inProgress, notStarted, progressPercent } });
+}));
+
+const createGoalSchema = z.object({
+  title: z.string().min(1).max(500),
+  description: z.string().max(2000).optional(),
+  priority: z.enum(["low", "medium", "high"]).default("medium"),
+  sourceDeliverableId: z.string().optional(),
+});
+
+router.post("/:id/business-hub/goals", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found. Start the executive team first." });
+  }
+
+  const parsed = createGoalSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+
+  const goal = await storage.createHubGoal({
+    hubId: hub.id,
+    title: parsed.data.title,
+    description: parsed.data.description || null,
+    priority: parsed.data.priority,
+    sourceDeliverableId: parsed.data.sourceDeliverableId || null,
+    status: "not_started",
+    notes: null,
+  });
+
+  res.json({ goal });
+}));
+
+const bulkCreateGoalsSchema = z.object({
+  goals: z.array(z.object({
+    title: z.string().min(1).max(500),
+    description: z.string().max(2000).optional(),
+    priority: z.enum(["low", "medium", "high"]).default("medium"),
+    sourceDeliverableId: z.string().optional(),
+  })).min(1).max(50),
+});
+
+router.post("/:id/business-hub/goals/bulk", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
+
+  const parsed = bulkCreateGoalsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+
+  const created = [];
+  for (const g of parsed.data.goals) {
+    const goal = await storage.createHubGoal({
+      hubId: hub.id,
+      title: g.title,
+      description: g.description || null,
+      priority: g.priority,
+      sourceDeliverableId: g.sourceDeliverableId || null,
+      status: "not_started",
+      notes: null,
+    });
+    created.push(goal);
+  }
+
+  res.json({ goals: created });
+}));
+
+const updateGoalSchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().max(2000).optional(),
+  status: z.enum(["not_started", "in_progress", "complete"]).optional(),
+  priority: z.enum(["low", "medium", "high"]).optional(),
+  notes: z.string().max(5000).optional(),
+});
+
+router.patch("/:id/business-hub/goals/:goalId", asyncHandler(async (req, res) => {
+  const { goalId } = req.params;
+
+  const parsed = updateGoalSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+
+  const updated = await storage.updateHubGoal(goalId, parsed.data);
+  if (!updated) {
+    return res.status(404).json({ error: "Goal not found" });
+  }
+
+  res.json({ goal: updated });
+}));
+
+router.delete("/:id/business-hub/goals/:goalId", asyncHandler(async (req, res) => {
+  const { goalId } = req.params;
+  const deleted = await storage.deleteHubGoal(goalId);
+  if (!deleted) {
+    return res.status(404).json({ error: "Goal not found" });
+  }
+  res.json({ deleted: true });
+}));
+
+router.post("/:id/business-hub/goals/extract", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
+
+  const deliverables = await storage.getHubDeliverables(hub.id);
+  if (deliverables.length === 0) {
+    return res.json({ goals: [], message: "No deliverables to extract goals from" });
+  }
+
+  const existingGoals = await storage.getHubGoals(hub.id);
+  const existingTitles = new Set(existingGoals.map(g => g.title.toLowerCase()));
+
+  const goalCandidates: Array<{ title: string; description: string; priority: string; sourceDeliverableId: string }> = [];
+
+  for (const d of deliverables) {
+    const lines = d.content.split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      const actionMatch = trimmed.match(/^[-*]\s+\*?\*?(?:Action|Goal|Milestone|Target|KPI|Objective|Recommendation)(?:\s*\d*)?[:]*\s*\*?\*?\s*(.+)/i);
+      if (actionMatch && actionMatch[1].length > 5 && actionMatch[1].length < 200) {
+        const title = actionMatch[1].replace(/\*\*/g, "").trim();
+        if (!existingTitles.has(title.toLowerCase())) {
+          existingTitles.add(title.toLowerCase());
+          goalCandidates.push({
+            title,
+            description: `Extracted from: ${d.title}`,
+            priority: d.type === "growth-roadmap" || d.type === "launch-plan" ? "high" : "medium",
+            sourceDeliverableId: d.id,
+          });
+        }
+      }
+
+      const numberedMatch = trimmed.match(/^\d+\.\s+\*?\*?(?:Action|Goal|Milestone|Target|KPI|Objective|Recommendation)(?:\s*\d*)?[:]*\s*\*?\*?\s*(.+)/i);
+      if (numberedMatch && numberedMatch[1].length > 5 && numberedMatch[1].length < 200) {
+        const title = numberedMatch[1].replace(/\*\*/g, "").trim();
+        if (!existingTitles.has(title.toLowerCase())) {
+          existingTitles.add(title.toLowerCase());
+          goalCandidates.push({
+            title,
+            description: `Extracted from: ${d.title}`,
+            priority: "medium",
+            sourceDeliverableId: d.id,
+          });
+        }
+      }
+    }
+  }
+
+  const created = [];
+  for (const gc of goalCandidates.slice(0, 20)) {
+    const goal = await storage.createHubGoal({
+      hubId: hub.id,
+      title: gc.title,
+      description: gc.description,
+      priority: gc.priority as "low" | "medium" | "high",
+      sourceDeliverableId: gc.sourceDeliverableId,
+      status: "not_started",
+      notes: null,
+    });
+    created.push(goal);
+  }
+
+  res.json({ goals: created, extracted: created.length });
+}));
+
 function sanitizeFilename(name: string): string {
   return name.replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 100);
 }

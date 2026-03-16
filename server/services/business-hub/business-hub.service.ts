@@ -260,6 +260,7 @@ class BusinessHubService extends BaseService {
 
     const recentActivities = await storage.getHubActivities(hub.id, 10);
     const existingDeliverables = await storage.getHubDeliverables(hub.id);
+    const goals = await storage.getHubGoals(hub.id);
 
     const activityContext = recentActivities.length > 0
       ? `\nRecent team activities:\n${recentActivities.map(a => `- [${a.executiveId}] ${a.action}`).join("\n")}`
@@ -268,6 +269,22 @@ class BusinessHubService extends BaseService {
     const deliverableContext = existingDeliverables.length > 0
       ? `\nExisting deliverables:\n${existingDeliverables.map(d => `- [${d.type}] ${d.title} (${d.status})`).join("\n")}`
       : "";
+
+    let goalContext = "";
+    if (goals.length > 0) {
+      const total = goals.length;
+      const complete = goals.filter(g => g.status === "complete").length;
+      const inProgress = goals.filter(g => g.status === "in_progress").length;
+      const notStarted = goals.filter(g => g.status === "not_started").length;
+      const progressPct = Math.round((complete / total) * 100);
+      goalContext = `\nBusiness Goals & KPIs (${progressPct}% complete — ${complete}/${total} done, ${inProgress} active, ${notStarted} pending):\n`;
+      goalContext += goals.map(g => {
+        const priorityTag = g.priority === "high" ? "[HIGH]" : g.priority === "low" ? "[LOW]" : "";
+        const statusTag = g.status === "complete" ? "[DONE]" : g.status === "in_progress" ? "[ACTIVE]" : "[TODO]";
+        return `- ${statusTag}${priorityTag} ${g.title}${g.description ? ` — ${g.description}` : ""}`;
+      }).join("\n");
+      goalContext += "\nAlign your analysis and recommendations with these goals. Prioritize work that advances incomplete high-priority goals.";
+    }
 
     const strategyContext = strategy.businessModel
       ? `\nCurrent strategy:\n- Business Model: ${strategy.businessModel}\n- Target Audience: ${strategy.targetAudience || "TBD"}\n- Value Prop: ${strategy.valueProposition || "TBD"}\n- Channels: ${(strategy.keyChannels || []).join(", ") || "TBD"}\n- Pricing: ${strategy.pricingApproach || "TBD"}`
@@ -325,7 +342,7 @@ class BusinessHubService extends BaseService {
 
       const prompt = this.buildPhasePrompt(
         persona, phase, project, strategy, budget, budgetSpent, budgetRemaining,
-        activityContext, deliverableContext, strategyContext, webContext, iteration
+        activityContext, deliverableContext, strategyContext, webContext, goalContext, iteration
       );
 
       session.lastActivityAt = Date.now();
@@ -456,6 +473,7 @@ class BusinessHubService extends BaseService {
     deliverableContext: string,
     strategyContext: string,
     webContext: string,
+    goalContext: string,
     iteration: number
   ): string {
     const budgetDisplay = `$${(budget / 100).toFixed(2)}`;
@@ -526,6 +544,7 @@ BUDGET: Total ${budgetDisplay} | Spent ${spentDisplay} | Remaining ${remainingDi
 ${strategyContext}
 ${activityContext}
 ${deliverableContext}
+${goalContext}
 
 TASK:
 ${phaseInstructions[phase] || "Provide your analysis."}

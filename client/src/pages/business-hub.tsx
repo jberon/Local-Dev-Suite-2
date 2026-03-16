@@ -33,15 +33,17 @@ import {
   Download,
   Package,
   Code,
+  Target,
 } from "lucide-react";
 import { ExecutiveCard } from "@/components/business-hub/executive-card";
 import { BudgetDisplay } from "@/components/business-hub/budget-display";
 import { ActivityFeed } from "@/components/business-hub/activity-feed";
 import { DeliverableViewer } from "@/components/business-hub/deliverable-viewer";
+import { GoalTracker } from "@/components/business-hub/goal-tracker";
 import { PhaseIndicator } from "@/components/business-hub/phase-indicator";
 import { useBusinessHubStream, type BusinessHubEvent } from "@/hooks/use-business-hub-stream";
 
-type ActivePanel = "activity" | "deliverables";
+type ActivePanel = "activity" | "deliverables" | "goals";
 
 export default function BusinessHubPage() {
   const params = useParams<{ projectId: string }>();
@@ -374,6 +376,16 @@ export default function BusinessHubPage() {
                 <Badge variant="secondary" className="ml-1.5 text-xs py-0.5 rounded-full">{deliverables.length}</Badge>
               )}
             </Button>
+            <Button
+              variant={activePanel === "goals" ? "secondary" : "ghost"}
+              size="sm"
+              className="rounded-xl"
+              onClick={() => setActivePanel("goals")}
+              data-testid="panel-tab-goals"
+            >
+              <Target className="h-4 w-4 mr-1.5" />
+              Goals
+            </Button>
             {deliverables.length > 0 && (
               <div className="ml-auto">
                 <DropdownMenu>
@@ -475,6 +487,10 @@ export default function BusinessHubPage() {
 
             {activePanel === "deliverables" && projectId && (
               <DeliverableViewer deliverables={deliverables} projectId={projectId} />
+            )}
+
+            {activePanel === "goals" && projectId && (
+              <GoalTracker projectId={projectId} />
             )}
           </div>
         </div>

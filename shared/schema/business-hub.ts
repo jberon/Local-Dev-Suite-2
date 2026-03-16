@@ -146,3 +146,32 @@ export const insertHubDeliverableSchema = createInsertSchema(businessHubDelivera
 });
 export type InsertHubDeliverable = z.infer<typeof insertHubDeliverableSchema>;
 export type HubDeliverable = typeof businessHubDeliverables.$inferSelect;
+
+export const goalStatusSchema = z.enum(["not_started", "in_progress", "complete"]);
+export type GoalStatus = z.infer<typeof goalStatusSchema>;
+
+export const goalPrioritySchema = z.enum(["low", "medium", "high"]);
+export type GoalPriority = z.infer<typeof goalPrioritySchema>;
+
+export const businessHubGoals = pgTable("business_hub_goals", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  hubId: varchar("hub_id", { length: 36 }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("not_started"),
+  priority: text("priority").notNull().default("medium"),
+  sourceDeliverableId: varchar("source_deliverable_id", { length: 36 }),
+  notes: text("notes"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("business_hub_goals_hub_id_idx").on(table.hubId),
+]);
+
+export const insertHubGoalSchema = createInsertSchema(businessHubGoals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertHubGoal = z.infer<typeof insertHubGoalSchema>;
+export type HubGoal = typeof businessHubGoals.$inferSelect;

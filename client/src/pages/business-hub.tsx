@@ -54,6 +54,17 @@ export default function BusinessHubPage() {
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
 
+  const hasSerperKey = (() => {
+    try {
+      const saved = localStorage.getItem("llm-settings");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return !!parsed.serperApiKey;
+      }
+    } catch {}
+    return false;
+  })();
+
   const [budget, setBudget] = useState("50.00");
   const [pace, setPace] = useState("balanced");
   const [maxIterations, setMaxIterations] = useState("5");
@@ -205,10 +216,14 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
-      {isOffline && (
+      {(isOffline || !hasSerperKey) && (
         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs" data-testid="banner-business-hub-offline">
           <WifiOff className="h-3.5 w-3.5" />
-          <span>AI features are unavailable while LM Studio is disconnected.</span>
+          <span>
+            {isOffline
+              ? "AI features are unavailable while LM Studio is disconnected."
+              : "Web research is unavailable. Configure a Serper API key in Settings for market data."}
+          </span>
         </div>
       )}
       <div className="border-b border-border/30 px-6 py-4 space-y-3">

@@ -104,6 +104,18 @@ export default function KnowledgeBasePage() {
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
 
+  const hasSerperKey = (() => {
+    try {
+      const saved = localStorage.getItem("llm-settings");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return !!parsed.serperApiKey;
+      }
+    } catch {}
+    return false;
+  })();
+  const isResearchUnavailable = isOffline || !hasSerperKey;
+
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [depth, setDepth] = useState<string>("standard");
   const [searchQuery, setSearchQuery] = useState("");
@@ -291,9 +303,13 @@ export default function KnowledgeBasePage() {
 
   return (
     <div className="min-h-screen bg-background" data-testid="knowledge-base-page">
-      {isOffline && (
+      {isResearchUnavailable && (
         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs sticky top-0 z-20" data-testid="banner-kb-offline">
-          <span>Research features require an active connection. Existing entries are still available.</span>
+          <span>
+            {isOffline
+              ? "Research features require an active LM Studio connection. Existing entries are still available."
+              : "Web research requires a Serper API key. Configure one in Settings. Existing entries are still available."}
+          </span>
         </div>
       )}
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
@@ -406,7 +422,7 @@ export default function KnowledgeBasePage() {
 
                   <Button
                     onClick={handleStartResearch}
-                    disabled={selectedTopics.length === 0 || isResearching || researchMutation.isPending || isOffline}
+                    disabled={selectedTopics.length === 0 || isResearching || researchMutation.isPending || isResearchUnavailable}
                     className="rounded-lg"
                     data-testid="button-start-research"
                   >

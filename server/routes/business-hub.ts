@@ -260,11 +260,23 @@ const updateGoalSchema = z.object({
 });
 
 router.patch("/:id/business-hub/goals/:goalId", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
   const { goalId } = req.params;
+
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
 
   const parsed = updateGoalSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+
+  const goals = await storage.getHubGoals(hub.id);
+  const goal = goals.find(g => g.id === goalId);
+  if (!goal) {
+    return res.status(404).json({ error: "Goal not found" });
   }
 
   const updated = await storage.updateHubGoal(goalId, parsed.data);
@@ -276,7 +288,20 @@ router.patch("/:id/business-hub/goals/:goalId", asyncHandler(async (req, res) =>
 }));
 
 router.delete("/:id/business-hub/goals/:goalId", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
   const { goalId } = req.params;
+
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
+
+  const goals = await storage.getHubGoals(hub.id);
+  const goal = goals.find(g => g.id === goalId);
+  if (!goal) {
+    return res.status(404).json({ error: "Goal not found" });
+  }
+
   const deleted = await storage.deleteHubGoal(goalId);
   if (!deleted) {
     return res.status(404).json({ error: "Goal not found" });

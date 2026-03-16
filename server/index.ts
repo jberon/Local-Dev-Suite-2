@@ -1,3 +1,4 @@
+import { runStartupChecks } from "./lib/startup-check";
 import { getErrorMessage } from "./lib/errors";
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
@@ -72,6 +73,8 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  await runStartupChecks();
+
   await registerRoutes(httpServer, app);
 
   app.use((err: Error, _req: Request, res: Response, next: NextFunction) => {

@@ -284,7 +284,7 @@ export default function BusinessHubPage() {
                 Stop
               </Button>
             ) : (
-              <Button size="sm" className="rounded-xl" onClick={handleStart} disabled={isStarting || isOffline} data-testid="button-start">
+              <Button size="sm" className="rounded-xl" onClick={handleStart} disabled={isStarting || isOffline || cloudUnavailable} data-testid="button-start">
                 {isStarting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Play className="h-4 w-4 mr-1.5" />}
                 {hub ? "Resume Team" : "Start Team"}
               </Button>

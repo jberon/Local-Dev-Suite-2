@@ -78,6 +78,17 @@ export function registerTeamRoutes(router: Router): void {
           case "fix_attempt":
             sse.sendData({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts });
             break;
+          case "generation_retry":
+            sse.sendData({
+              type: "generation_retry",
+              attempt: event.attempt,
+              maxRetries: event.maxRetries,
+              failureType: event.failureType,
+              adjustment: event.adjustment,
+              temperatureChange: event.temperatureChange,
+              modelChange: event.modelChange,
+            });
+            break;
           case "status":
             sse.sendData({ type: "status", message: event.message });
             break;
@@ -223,6 +234,17 @@ export function registerTeamRoutes(router: Router): void {
             break;
           case "fix_attempt":
             sse.sendData({ type: "fix_attempt", attempt: event.attempt, max: event.maxAttempts, reason: event.reason });
+            break;
+          case "generation_retry":
+            sse.sendData({
+              type: "generation_retry",
+              attempt: event.attempt,
+              maxRetries: event.maxRetries,
+              failureType: event.failureType,
+              adjustment: event.adjustment,
+              temperatureChange: event.temperatureChange,
+              modelChange: event.modelChange,
+            });
             break;
           case "complete":
             break;

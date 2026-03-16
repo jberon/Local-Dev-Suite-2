@@ -83,6 +83,7 @@ export type ProductionEvent =
   | { type: "search"; query: string }
   | { type: "search_result"; query: string; resultCount: number }
   | { type: "fix_attempt"; attempt: number; maxAttempts: number; reason: string }
+  | { type: "generation_retry"; attempt: number; maxRetries: number; failureType: string; adjustment: string; temperatureChange?: number; modelChange?: string }
   | { type: "review"; summary: string; issueCount: number; severityCounts: { high: number; medium: number; low: number } }
   | { type: "complete"; files: ProjectFile[]; summary: string; qualityScore: number; reviewSummary?: ProductionReviewSummary }
   | { type: "error"; message: string };

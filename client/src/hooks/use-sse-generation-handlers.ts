@@ -115,6 +115,13 @@ export async function processOrchestratorStream(
                   status: "running"
                 }));
               }
+            } else if (data.type === "generation_retry") {
+              setGenerationPhase(`Retrying with adjusted settings (${data.attempt}/${data.maxRetries})...`);
+              setCurrentActions(prev => updateOrAddAction(prev, {
+                type: "refresh",
+                label: `Retry ${data.attempt}/${data.maxRetries}: ${data.adjustment?.slice(0, 60) || "Adjusting parameters"}`,
+                status: "running"
+              }));
             } else if (data.type === "fix_attempt") {
               setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}...`);
               setCurrentActions(prev => updateOrAddAction(prev, {
@@ -272,6 +279,13 @@ export async function processProductionStream(
                 label: `Test: ${data.file}`,
                 status: data.passed ? "completed" : "error"
               }));
+            } else if (data.type === "generation_retry") {
+              setGenerationPhase(`Retrying with adjusted settings (${data.attempt}/${data.maxRetries})...`);
+              setCurrentActions(prev => updateOrAddAction(prev, {
+                type: "refresh",
+                label: `Retry ${data.attempt}/${data.maxRetries}: ${data.adjustment?.slice(0, 60) || "Adjusting parameters"}`,
+                status: "running"
+              }));
             } else if (data.type === "fix_attempt") {
               setGenerationPhase(`Auto-fix attempt ${data.attempt}/${data.max}: ${data.reason}`);
               setCurrentActions(prev => updateOrAddAction(prev, {
@@ -423,6 +437,8 @@ export async function processChatStream(
                   ? `Review ${data.appliedDiffs} targeted change(s)`
                   : `Applied ${data.appliedDiffs} targeted change(s)`);
               }
+            } else if (data.type === "generation_retry") {
+              setGenerationPhase(`Retrying with adjusted settings (${data.attempt}/${data.maxRetries})...`);
             } else if (data.type === "status") {
               setGenerationPhase(data.message);
             } else if (data.type === "error") {

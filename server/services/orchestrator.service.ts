@@ -28,6 +28,8 @@ import { conversationMemoryService } from "./conversation-memory.service";
 import { smartRetryService } from "./smart-retry.service";
 import { promptChunkingService } from "./prompt-chunking.service";
 import { getErrorMessage } from "../lib/errors";
+import { generationRetryService, type RetryAttemptRecord, type RetryOutcome } from "./generation-retry.service";
+import { generationMetricsService } from "./generation-metrics.service";
 import { preflightValidatorService } from "./preflight-validator.service";
 import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
 import { eventBus } from "../lib/event-bus";
@@ -387,87 +389,8 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
       }
 
       if (this.aborted) throw new Error("Aborted");
-      this.emit({ type: "phase_change", phase: "building", message: `${martin.name} is generating code...` });
       
-      if (this.dreamTeam && this.projectId) {
-        await this.dreamTeam.logActivity(this.projectId, {
-          member: martin,
-          action: "building",
-          content: `Building: ${plan.summary}`,
-        });
-      }
-      
-      const code = await this.buildingPhase(plan, userRequest, existingCode);
-      this.state.generatedCode = code;
-
-      if (this.aborted) throw new Error("Aborted");
-      this.emit({ type: "phase_change", phase: "validating", message: `${kent.name} is validating generated code...` });
-      
-      if (this.dreamTeam && this.projectId) {
-        await this.dreamTeam.logActivity(this.projectId, {
-          member: kent,
-          action: "testing",
-          content: "Running validation checks on generated code...",
-        });
-      }
-      
-      const validation = this.validateCode(code);
-      this.emit({ type: "validation", valid: validation.valid, errors: validation.errors });
-
-      if (!validation.valid) {
-        this.emit({ type: "phase_change", phase: "fixing", message: `${martin.name} is auto-fixing detected issues...` });
-        
-        // v1.9.0: Record initial errors to project memory for learning
-        this.recordErrorsToMemory(
-          validation.errors.map(e => ({ type: "validation", message: e })),
-          false
-        );
-        
-        if (this.dreamTeam && this.projectId) {
-          await this.dreamTeam.logActivity(this.projectId, {
-            member: martin,
-            action: "fixing",
-            content: `Fixing ${validation.errors.length} validation error(s)`,
-          });
-        }
-        
-        // v1.9.0: Try enhanced runtime auto-fix first
-        const runtimeFixResult = await this.runRuntimeAutoFix();
-        if (runtimeFixResult && runtimeFixResult.fixAttempts.length > 0) {
-          this.emit({ 
-            type: "thinking", 
-            model: "builder", 
-            content: `Runtime auto-fix: ${runtimeFixResult.fixAttempts.filter(f => f.success).length}/${runtimeFixResult.fixAttempts.length} fixes applied` 
-          });
-        }
-        
-        // Multi-Agent: Enhanced auto-fix with CodeRunner + AutoFixLoop
-        const enhancedFixResult = await this.runEnhancedAutoFix(code);
-        if (enhancedFixResult.success && enhancedFixResult.session) {
-          this.emit({ 
-            type: "thinking", 
-            model: "builder", 
-            content: `Enhanced auto-fix completed: ${enhancedFixResult.session.fixAttempts.length} fix attempts` 
-          });
-          
-          // v1.9.0: Record successful fixes to memory for learning
-          this.recordErrorsToMemory(
-            validation.errors.map(e => ({ type: "validation", message: e })),
-            true
-          );
-        }
-        
-        // Fall back to original fix loop for remaining issues
-        const fixedCode = await this.fixLoop(code, validation.errors);
-        this.state.generatedCode = fixedCode;
-        
-        // v1.9.0: Record that fixes were applied (fallback path)
-        const postFixValidation = this.validateCode(fixedCode);
-        this.recordErrorsToMemory(
-          validation.errors.map(e => ({ type: "validation", message: e })),
-          postFixValidation.valid
-        );
-      }
+      const retryOutcome = await this.buildWithSmartRetry(plan, userRequest, existingCode, martin, kent);
 
       if (this.dreamTeam && this.projectId) {
         await this.dreamTeam.generateReadme(this.projectId, 
@@ -857,6 +780,241 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     }
 
     this.state.webSearchResults = allResults;
+  }
+
+  private async buildWithSmartRetry(
+    plan: OrchestratorPlan,
+    userRequest: string,
+    existingCode: string | undefined,
+    martin: typeof CORE_DREAM_TEAM[0],
+    kent: typeof CORE_DREAM_TEAM[0]
+  ): Promise<RetryOutcome> {
+    const retryAttempts: RetryAttemptRecord[] = [];
+    const builderConfig = this.getBuilderConfig();
+    let currentTemperature = builderConfig.temperature;
+    let currentModel = builderConfig.model;
+    let retryContext = "";
+
+    this.emit({ type: "phase_change", phase: "building", message: `${martin.name} is generating code...` });
+
+    if (this.dreamTeam && this.projectId) {
+      await this.dreamTeam.logActivity(this.projectId, {
+        member: martin,
+        action: "building",
+        content: `Building: ${plan.summary}`,
+      });
+    }
+
+    const code = await this.buildingPhase(plan, userRequest, existingCode);
+    this.state.generatedCode = code;
+
+    if (this.aborted) throw new Error("Aborted");
+    this.emit({ type: "phase_change", phase: "validating", message: `${kent.name} is validating generated code...` });
+
+    if (this.dreamTeam && this.projectId) {
+      await this.dreamTeam.logActivity(this.projectId, {
+        member: kent,
+        action: "testing",
+        content: "Running validation checks on generated code...",
+      });
+    }
+
+    let validation = this.validateCode(code);
+    this.emit({ type: "validation", valid: validation.valid, errors: validation.errors });
+
+    if (validation.valid) {
+      return { totalAttempts: 0, succeeded: true, attempts: [] };
+    }
+
+    const failureType = generationRetryService.classifyFailure(
+      code, validation.errors, validation.analysisScore
+    );
+
+    let lastFailureType = failureType;
+    let currentCode = code;
+
+    for (let attempt = 1; attempt <= generationRetryService.maxRetries; attempt++) {
+      if (this.aborted) throw new Error("Aborted");
+
+      const currentTier = this.detectCurrentTier(currentModel);
+      const adjustment = generationRetryService.selectAdjustment(lastFailureType, attempt, currentTier);
+
+      const newTemperature = generationRetryService.clampTemperature(currentTemperature, adjustment.temperatureDelta);
+      let newModel = currentModel;
+
+      if (adjustment.switchModelTier && adjustment.targetTier) {
+        const routerConfig = (await import("./model-router.service")).modelRouterService.getConfig();
+        if (adjustment.targetTier === "balanced" && routerConfig.balancedModel) {
+          newModel = routerConfig.balancedModel;
+        } else if (adjustment.targetTier === "powerful" && routerConfig.powerfulModel) {
+          newModel = routerConfig.powerfulModel;
+        }
+      }
+
+      this.emit({
+        type: "generation_retry",
+        attempt,
+        maxRetries: generationRetryService.maxRetries,
+        failureType: lastFailureType,
+        adjustment: adjustment.reasoning,
+        temperatureChange: currentTemperature !== newTemperature ? `${currentTemperature} -> ${newTemperature}` : undefined,
+        modelChange: currentModel !== newModel ? `${currentModel} -> ${newModel}` : undefined,
+      });
+
+      this.emit({
+        type: "phase_change",
+        phase: "building",
+        message: `Retrying with adjusted settings (attempt ${attempt}/${generationRetryService.maxRetries})...`,
+      });
+
+      retryContext = generationRetryService.buildRetryContext(lastFailureType, validation.errors);
+
+      const retryStart = Date.now();
+
+      this.settings = {
+        ...this.settings,
+        builderTemperature: newTemperature,
+        ...(newModel !== currentModel ? { builderModel: newModel, model: newModel } : {}),
+      };
+
+      const retryCode = await this.buildingPhase(plan, userRequest + retryContext, existingCode);
+
+      this.emit({ type: "phase_change", phase: "validating", message: `${kent.name} is re-validating retried code...` });
+      const retryValidation = this.validateCode(retryCode);
+      this.emit({ type: "validation", valid: retryValidation.valid, errors: retryValidation.errors });
+
+      const retryDuration = Date.now() - retryStart;
+      const retrySuccess = retryValidation.valid;
+
+      retryAttempts.push({
+        attempt,
+        failureType: lastFailureType,
+        adjustment,
+        originalModel: currentModel,
+        usedModel: newModel,
+        originalTemperature: currentTemperature,
+        usedTemperature: newTemperature,
+        success: retrySuccess,
+        durationMs: retryDuration,
+        errorCount: retryValidation.errors.length,
+      });
+
+      adaptiveTemperatureService.recordOutcome({
+        taskType: "code-generation",
+        model: newModel,
+        temperature: newTemperature,
+        success: retrySuccess,
+        syntaxErrors: retryValidation.errors.length,
+        outputLength: retryCode.length,
+        timestamp: Date.now(),
+        retryCount: attempt,
+      });
+
+      if (this.projectId) {
+        generationMetricsService.record({
+          projectId: this.projectId,
+          promptLength: userRequest.length,
+          model: newModel,
+          strategy: `retry-${attempt}-${lastFailureType}`,
+          durationMs: retryDuration,
+          codeLines: retryCode.split("\n").length,
+          fileCount: (retryCode.match(/\[FILE:/g) || []).length || 1,
+          success: retrySuccess,
+          errorMessage: retrySuccess ? undefined : retryValidation.errors.slice(0, 3).join("; "),
+        });
+      }
+
+      currentTemperature = newTemperature;
+      currentModel = newModel;
+      currentCode = retryCode;
+
+      if (retrySuccess) {
+        this.state.generatedCode = retryCode;
+
+        const summary = generationRetryService.formatRetrySummary({
+          totalAttempts: attempt,
+          succeeded: true,
+          attempts: retryAttempts,
+        });
+        this.emit({ type: "thinking", model: "builder", content: `Generation succeeded after ${attempt} retry(s):\n${summary}` });
+        logger.info("Generation retry succeeded", { attempt, failureType: lastFailureType, model: newModel, temperature: newTemperature });
+
+        return { totalAttempts: attempt, succeeded: true, attempts: retryAttempts };
+      }
+
+      lastFailureType = generationRetryService.classifyFailure(
+        retryCode, retryValidation.errors, retryValidation.analysisScore
+      );
+      validation = retryValidation;
+    }
+
+    const summary = generationRetryService.formatRetrySummary({
+      totalAttempts: retryAttempts.length,
+      succeeded: false,
+      attempts: retryAttempts,
+      finalFailureType: lastFailureType,
+    });
+    this.emit({ type: "thinking", model: "builder", content: `All ${retryAttempts.length} retry(s) exhausted, falling back to fix loop:\n${summary}` });
+
+    this.emit({ type: "phase_change", phase: "fixing", message: `${martin.name} is auto-fixing detected issues...` });
+
+    this.recordErrorsToMemory(
+      validation.errors.map(e => ({ type: "validation", message: e })),
+      false
+    );
+
+    if (this.dreamTeam && this.projectId) {
+      await this.dreamTeam.logActivity(this.projectId, {
+        member: martin,
+        action: "fixing",
+        content: `Fixing ${validation.errors.length} validation error(s)`,
+      });
+    }
+
+    const runtimeFixResult = await this.runRuntimeAutoFix();
+    if (runtimeFixResult && runtimeFixResult.fixAttempts.length > 0) {
+      this.emit({
+        type: "thinking",
+        model: "builder",
+        content: `Runtime auto-fix: ${runtimeFixResult.fixAttempts.filter(f => f.success).length}/${runtimeFixResult.fixAttempts.length} fixes applied`,
+      });
+    }
+
+    const enhancedFixResult = await this.runEnhancedAutoFix(currentCode);
+    if (enhancedFixResult.success && enhancedFixResult.session) {
+      this.emit({
+        type: "thinking",
+        model: "builder",
+        content: `Enhanced auto-fix completed: ${enhancedFixResult.session.fixAttempts.length} fix attempts`,
+      });
+      this.recordErrorsToMemory(
+        validation.errors.map(e => ({ type: "validation", message: e })),
+        true
+      );
+    }
+
+    const fixedCode = await this.fixLoop(currentCode, validation.errors);
+    this.state.generatedCode = fixedCode;
+
+    const postFixValidation = this.validateCode(fixedCode);
+    this.recordErrorsToMemory(
+      validation.errors.map(e => ({ type: "validation", message: e })),
+      postFixValidation.valid
+    );
+
+    return {
+      totalAttempts: retryAttempts.length,
+      succeeded: postFixValidation.valid,
+      attempts: retryAttempts,
+      finalFailureType: lastFailureType,
+    };
+  }
+
+  private detectCurrentTier(model: string): "fast" | "balanced" | "powerful" {
+    const lower = model.toLowerCase();
+    if (lower.includes("30b") || lower.includes("70b") || lower.includes("gpt-4o") || lower.includes("claude-opus") || lower.includes("o3")) return "powerful";
+    if (lower.includes("7b") || lower.includes("3b") || lower.includes("mini")) return "fast";
+    return "balanced";
   }
 
   private async buildingPhase(plan: OrchestratorPlan, userRequest: string, existingCode?: string): Promise<string> {

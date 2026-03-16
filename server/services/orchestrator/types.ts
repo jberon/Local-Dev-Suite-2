@@ -62,6 +62,7 @@ export type OrchestratorEvent =
   | { type: "search_result"; query: string; resultCount: number }
   | { type: "validation"; valid: boolean; errors: string[] }
   | { type: "fix_attempt"; attempt: number; maxAttempts: number }
+  | { type: "generation_retry"; attempt: number; maxRetries: number; failureType: string; adjustment: string; temperatureChange?: string; modelChange?: string }
   | { type: "review"; summary: string; issueCount: number; severityCounts: { high: number; medium: number; low: number } }
   | { type: "complete"; code: string; summary: string; reviewSummary?: ReviewSummary }
   | { type: "status"; message: string }

@@ -42,13 +42,17 @@ vi.mock("@shared/schema", () => ({
   CONTEXT_LIMITS: { small: 2048, medium: 4096, large: 8192 },
 }));
 
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((...args: any[]) => args),
-  and: vi.fn((...args: any[]) => args),
-  inArray: vi.fn((...args: any[]) => args),
-  asc: vi.fn((col: any) => col),
-  desc: vi.fn((col: any) => col),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    eq: vi.fn((...args: any[]) => args),
+    and: vi.fn((...args: any[]) => args),
+    inArray: vi.fn((...args: any[]) => args),
+    asc: vi.fn((col: any) => col),
+    desc: vi.fn((col: any) => col),
+  };
+});
 
 vi.mock("uuid", () => ({
   v4: vi.fn(() => "test-uuid-1234"),

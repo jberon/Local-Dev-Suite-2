@@ -16,11 +16,15 @@ vi.mock("../../llm-client", () => ({
   checkConnection: vi.fn(),
   isCloudProviderActive: vi.fn(),
 }));
-vi.mock("../../lib/constants", () => ({
-  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
-  TIMING: {},
-  LIMITS: {},
-}));
+vi.mock("../../lib/constants", async () => {
+  const actual = await vi.importActual("../../lib/constants");
+  return {
+    ...actual,
+    LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
+    TIMING: {},
+    LIMITS: {},
+  };
+});
 vi.mock("@shared/schema", () => ({
   getOptimalTemperature: vi.fn().mockReturnValue(0.3),
 }));

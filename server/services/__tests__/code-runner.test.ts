@@ -83,14 +83,14 @@ describe("CodeRunnerService", () => {
   });
 
   it("runTypeScriptFile delegates to runCommand with tsx", async () => {
-    const spy = vi.spyOn(codeRunnerService, "runCommand");
-    await codeRunnerService.runTypeScriptFile("test.ts");
-    expect(spy).toHaveBeenCalledWith("npx", ["tsx", "test.ts"], {});
+    const result = await codeRunnerService.runTypeScriptFile("test.ts");
+    expect(spawn).toHaveBeenCalledWith("npx", ["tsx", "test.ts"], expect.any(Object));
+    expect(result.success).toBe(true);
   });
 
   it("runNpmScript delegates to runCommand with npm run", async () => {
-    const spy = vi.spyOn(codeRunnerService, "runCommand");
-    await codeRunnerService.runNpmScript("build");
-    expect(spy).toHaveBeenCalledWith("npm", ["run", "build"], {});
+    const result = await codeRunnerService.runNpmScript("build");
+    expect(spawn).toHaveBeenCalledWith("npm", ["run", "build"], expect.any(Object));
+    expect(result.success).toBe(true);
   });
 });

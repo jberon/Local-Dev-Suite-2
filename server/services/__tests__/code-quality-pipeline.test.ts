@@ -23,6 +23,9 @@ vi.mock("../code-quality/completeness-pass", () => ({
 vi.mock("../code-quality/llm-cleanup-pass", () => ({
   runCommonLLMMistakes: vi.fn((code: string) => ({ code, issues: [] })),
 }));
+vi.mock("../code-quality/ui-quality-pass", () => ({
+  runUIQualityPass: vi.fn((code: string) => ({ code, issues: [] })),
+}));
 
 import { codeQualityPipelineService } from "../code-quality-pipeline.service";
 import { runStructuralIntegrity } from "../code-quality/structural-pass";
@@ -48,7 +51,7 @@ describe("CodeQualityPipelineService", () => {
     expect(report.totalIssuesFound).toBe(0);
     expect(report.totalIssuesFixed).toBe(0);
     expect(report.overallScore).toBe(100);
-    expect(report.passResults).toHaveLength(5);
+    expect(report.passResults).toHaveLength(6);
     expect(report.summary).toContain("No issues found");
     expect(report.originalCode).toBe("const x = 1;");
     expect(report.fixedCode).toBe("const x = 1;");
@@ -123,6 +126,7 @@ describe("CodeQualityPipelineService", () => {
       "Import/Dependency Resolution",
       "Code Completeness",
       "Common LLM Mistakes",
+      "UI Quality",
     ]);
   });
 

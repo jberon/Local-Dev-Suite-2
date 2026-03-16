@@ -22,10 +22,14 @@ vi.mock("../../../../shared/models/chat", () => ({
   messages: { conversationId: "conversation_id", createdAt: "created_at" },
 }));
 
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((a, b) => ({ type: "eq", a, b })),
-  desc: vi.fn((col) => ({ type: "desc", col })),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    eq: vi.fn((a, b) => ({ type: "eq", a, b })),
+    desc: vi.fn((col) => ({ type: "desc", col })),
+  };
+});
 
 beforeEach(() => {
   vi.clearAllMocks();

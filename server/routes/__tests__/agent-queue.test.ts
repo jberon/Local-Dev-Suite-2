@@ -93,9 +93,13 @@ vi.mock("../../services/agent-queue/webhook-service", () => ({
     unregister: vi.fn(),
   },
 }));
-vi.mock("drizzle-orm", () => ({
-  sql: vi.fn(),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    sql: vi.fn(),
+  };
+});
 vi.mock("../../db", () => ({ db: null }));
 
 import { parallelAgentQueue, circuitBreaker } from "../../services/parallel-agent-queue.service";

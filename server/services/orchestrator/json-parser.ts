@@ -8,23 +8,30 @@ export function safeParseJSON<T>(
   fallback?: T
 ): { success: true; data: T } | { success: false; error: string } {
   try {
-    const jsonPatterns = [
-      /```json\s*([\s\S]*?)```/,
-      /```\s*([\s\S]*?)```/,
-      /(\{[\s\S]*\})/,
-      /(\[[\s\S]*\])/,
-    ];
+    let parsed: unknown;
+    const trimmed = text.trim();
 
-    let jsonStr = text;
-    for (const pattern of jsonPatterns) {
-      const match = text.match(pattern);
-      if (match && match[1]) {
-        jsonStr = match[1].trim();
-        break;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      const jsonPatterns = [
+        /```json\s*([\s\S]*?)```/,
+        /```\s*([\s\S]*?)```/,
+        /(\[[\s\S]*\])/,
+        /(\{[\s\S]*\})/,
+      ];
+
+      let jsonStr = trimmed;
+      for (const pattern of jsonPatterns) {
+        const match = text.match(pattern);
+        if (match && match[1]) {
+          jsonStr = match[1].trim();
+          break;
+        }
       }
-    }
 
-    const parsed = JSON.parse(jsonStr);
+      parsed = JSON.parse(jsonStr);
+    }
     
     if (schema) {
       const result = schema.safeParse(parsed);

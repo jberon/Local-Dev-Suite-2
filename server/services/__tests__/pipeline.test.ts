@@ -45,11 +45,15 @@ vi.mock("@shared/schema", () => ({
 vi.mock("uuid", () => ({
   v4: vi.fn(() => "test-uuid"),
 }));
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((...args: any[]) => args),
-  and: vi.fn((...args: any[]) => args),
-  sql: vi.fn(),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    eq: vi.fn((...args: any[]) => args),
+    and: vi.fn((...args: any[]) => args),
+    sql: vi.fn(),
+  };
+});
 vi.mock("../chunk.service", () => ({
   chunkService: {
     createChunk: vi.fn().mockResolvedValue(undefined),

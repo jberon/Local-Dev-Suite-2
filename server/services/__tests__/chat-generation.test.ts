@@ -1,17 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+const mockStorage = vi.hoisted(() => ({
+  getProject: vi.fn(),
+  updateProject: vi.fn(),
+  addMessage: vi.fn(),
+}));
+
 vi.mock("../../db", () => ({ db: null }));
 vi.mock("../../lib/logger", () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
+vi.mock("../../storage", () => ({
+  storage: mockStorage,
+}));
+
 vi.mock("../../routes/generation/index", () => ({
-  storage: {
-    getProject: vi.fn(),
-    updateProject: vi.fn(),
-    addMessage: vi.fn(),
-  },
+  storage: mockStorage,
   LLM_DEFAULTS: { temperature: { planner: 0.3, builder: 0.7 } },
   getActiveLLMClient: vi.fn(() => ({
     client: { chat: { completions: { create: vi.fn() } } },
@@ -82,8 +88,7 @@ describe("ChatGenerationService", () => {
   });
 
   it("handleChat should throw when project is not found", async () => {
-    const { storage } = await import("../../routes/generation/index");
-    (storage.getProject as any).mockResolvedValue(null);
+    mockStorage.getProject.mockResolvedValue(null);
 
     const sse = { write: vi.fn(), isConnected: vi.fn(() => true) };
     const settings = { model: "test-model", endpoint: "http://localhost:1234/v1" } as any;
@@ -92,8 +97,7 @@ describe("ChatGenerationService", () => {
   });
 
   it("handleRefine should throw when project has no generated code", async () => {
-    const { storage } = await import("../../routes/generation/index");
-    (storage.getProject as any).mockResolvedValue({ id: "p1", messages: [], generatedCode: null });
+    mockStorage.getProject.mockResolvedValue({ id: "p1", messages: [], generatedCode: null });
 
     const sse = { write: vi.fn(), isConnected: vi.fn(() => true) };
     const settings = { model: "test-model", endpoint: "http://localhost:1234/v1" } as any;
@@ -102,8 +106,7 @@ describe("ChatGenerationService", () => {
   });
 
   it("handleRefine should throw when project is not found", async () => {
-    const { storage } = await import("../../routes/generation/index");
-    (storage.getProject as any).mockResolvedValue(null);
+    mockStorage.getProject.mockResolvedValue(null);
 
     const sse = { write: vi.fn(), isConnected: vi.fn(() => true) };
     const settings = { model: "test-model", endpoint: "http://localhost:1234/v1" } as any;

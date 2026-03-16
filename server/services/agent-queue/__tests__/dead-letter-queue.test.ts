@@ -8,7 +8,10 @@ vi.mock("../../../db", () => ({
       }),
     }),
     delete: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnValue({ catch: vi.fn() }),
+      where: vi.fn().mockReturnValue({
+        then: vi.fn().mockReturnValue({ catch: vi.fn() }),
+        catch: vi.fn(),
+      }),
       catch: vi.fn(),
     }),
     select: vi.fn().mockReturnValue({
@@ -25,9 +28,14 @@ vi.mock("../../../lib/service-registry", () => ({
 vi.mock("@shared/schema", () => ({
   deadLetterEntries: { jobId: "jobId" },
 }));
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((col, val) => ({ col, val })),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    eq: vi.fn((col, val) => ({ col, val })),
+    lt: vi.fn((col, val) => ({ col, val })),
+  };
+});
 
 import { DeadLetterQueue } from "../dead-letter-queue";
 import type { AgentJob } from "@shared/agent-types";

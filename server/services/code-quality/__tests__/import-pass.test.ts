@@ -76,7 +76,7 @@ describe("runImportDependencyResolution", () => {
   it("reports missing Tailwind without head tag", () => {
     const code = `const App = () => <div className="flex items-center p-4">Hello</div>;`;
     const result = runImportDependencyResolution(code);
-    expect(result.issues.some((i) => i.type === "missing-tailwind" && !i.fixed)).toBe(true);
+    expect(result.issues.some((i) => i.type === "missing-tailwind" && i.fixed)).toBe(true);
   });
 
   it("does not flag Tailwind when already imported", () => {

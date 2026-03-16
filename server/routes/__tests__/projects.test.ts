@@ -32,9 +32,13 @@ const mockDb = {
   }),
 };
 vi.mock("../../db", () => ({ db: mockDb }));
-vi.mock("drizzle-orm", () => ({
-  eq: vi.fn((...args: any[]) => args),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    eq: vi.fn((...args: any[]) => args),
+  };
+});
 vi.mock("../../lib/logger", () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));

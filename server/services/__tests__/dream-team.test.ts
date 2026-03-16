@@ -140,7 +140,7 @@ describe("DreamTeamService", () => {
           industry: "Tech",
           competitors: ["Jest"],
           differentiators: ["Better DX"],
-          coreFeatures: [{ name: "Test", description: "Run tests", priority: "must-have" }],
+          coreFeatures: ["Test Runner", "Coverage Reports"],
           futureFeatures: ["Auto fix"],
           techStack: ["React", "TypeScript"],
           monetization: "Freemium",

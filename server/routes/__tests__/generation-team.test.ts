@@ -7,10 +7,14 @@ vi.mock("../../lib/logger", () => ({
 vi.mock("../../lib/errors", () => ({
   getErrorMessage: (e: any) => e?.message || String(e),
 }));
-vi.mock("../../lib/constants", () => ({
-  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
-  TIMING: { CLEANUP_INTERVAL_MS: 60000, RATE_LIMIT_WINDOW_MS: 60000 },
-}));
+vi.mock("../../lib/constants", async () => {
+  const actual = await vi.importActual("../../lib/constants");
+  return {
+    ...actual,
+    LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
+    TIMING: { CLEANUP_INTERVAL_MS: 60000, RATE_LIMIT_WINDOW_MS: 60000 },
+  };
+});
 vi.mock("../../middleware/rate-limiter", () => ({
   chatRateLimit: (_req: any, _res: any, next: any) => next(),
   generateRateLimit: (_req: any, _res: any, next: any) => next(),

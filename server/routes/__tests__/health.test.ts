@@ -18,10 +18,14 @@ vi.mock("../../services/health-alerts.service", () => ({
     getAlerts: vi.fn(),
   },
 }));
-vi.mock("../../lib/constants", () => ({
-  TIMING: { HEALTH_CHECK_TIMEOUT_MS: 5000 },
-  LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
-}));
+vi.mock("../../lib/constants", async () => {
+  const actual = await vi.importActual("../../lib/constants");
+  return {
+    ...actual,
+    TIMING: { HEALTH_CHECK_TIMEOUT_MS: 5000 },
+    LLM: { DEFAULT_ENDPOINT: "http://localhost:1234/v1" },
+  };
+});
 vi.mock("../../services/resilience.service", () => ({
   resilienceService: { getStats: vi.fn() },
 }));

@@ -23,9 +23,13 @@ vi.mock("../../../lib/service-registry", () => ({
 vi.mock("@shared/schema", () => ({
   agentJobs: { id: "id", status: "status" },
 }));
-vi.mock("drizzle-orm", () => ({
-  inArray: vi.fn((col, vals) => ({ col, vals })),
-}));
+vi.mock("drizzle-orm", async () => {
+  const actual = await vi.importActual("drizzle-orm");
+  return {
+    ...actual,
+    inArray: vi.fn((col, vals) => ({ col, vals })),
+  };
+});
 
 import { JobPersistenceService } from "../job-persistence";
 import { db } from "../../../db";

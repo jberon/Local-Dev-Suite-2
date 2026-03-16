@@ -256,7 +256,7 @@ export function getAllExecutives(): ExecutivePersona[] {
 export function getPhaseExecutives(phase: string): ExecutiveId[] {
   switch (phase) {
     case "research":
-      return ["ceo", "head-of-growth"];
+      return ["ceo", "cmo", "head-of-growth"];
     case "strategy":
       return ["ceo", "cfo"];
     case "marketing":

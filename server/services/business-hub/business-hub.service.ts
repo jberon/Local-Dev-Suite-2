@@ -356,7 +356,7 @@ class BusinessHubService extends BaseService {
             content: parsed.deliverable.content || response,
             executiveId: execId,
             status: "draft",
-            sources: webSources as any,
+            sources: webSources,
             dataOrigin,
           });
           this.broadcast(session, "deliverable_created", {
@@ -375,8 +375,8 @@ class BusinessHubService extends BaseService {
             ...parsed.strategyUpdate,
             iteration,
           };
-          await storage.updateBusinessHub(hub.id, { strategy: updatedStrategy as any });
-          hub.strategy = updatedStrategy as any;
+          await storage.updateBusinessHub(hub.id, { strategy: updatedStrategy });
+          hub.strategy = updatedStrategy;
         }
 
         if (parsed.budgetSpent && parsed.budgetSpent > 0) {

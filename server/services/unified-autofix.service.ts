@@ -82,21 +82,32 @@ interface UnifiedHistoryEntry {
   fixType: "local" | "llm";
 }
 
-const RETENTION_DAYS = 30;
+const DEFAULT_RETENTION_DAYS = 30;
 const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
 
 class UnifiedAutoFixService extends BaseService {
   private runtimeEngine: RuntimeAutoFixEngine;
   private staticEngine: StaticAutoFixEngine;
   private retentionTimer: ReturnType<typeof setInterval> | null = null;
+  private retentionDays: number;
 
   constructor() {
     super("UnifiedAutoFixService");
+    this.retentionDays = parseInt(process.env.AUTOFIX_RETENTION_DAYS || "", 10) || DEFAULT_RETENTION_DAYS;
     this.runtimeEngine = new RuntimeAutoFixEngine();
     this.staticEngine = new StaticAutoFixEngine();
     this.listenForRuntimeCompletions();
     this.listenForStaticCompletions();
     this.startRetentionCleanup();
+  }
+
+  setRetentionDays(days: number): void {
+    this.retentionDays = Math.max(1, Math.min(365, days));
+    this.log("Retention period updated", { retentionDays: this.retentionDays });
+  }
+
+  getRetentionDays(): number {
+    return this.retentionDays;
   }
 
   private listenForRuntimeCompletions(): void {
@@ -109,7 +120,7 @@ class UnifiedAutoFixService extends BaseService {
       strategies: string[];
       source?: string;
     }) => {
-      if (payload.fixType !== "llm" || payload.source === "static") return;
+      if (payload.source === "static") return;
       const now = Date.now();
       const sessionId = `runtime_${now}_${Math.random().toString(36).substr(2, 9)}`;
       this.persistHistoryEntry({
@@ -122,7 +133,7 @@ class UnifiedAutoFixService extends BaseService {
         success: payload.success,
         strategies: payload.strategies,
         errorCategories: [],
-        fixType: "llm",
+        fixType: payload.fixType as "local" | "llm",
         source: "runtime",
         createdAt: now,
       });
@@ -202,10 +213,10 @@ class UnifiedAutoFixService extends BaseService {
   private startRetentionCleanup(): void {
     this.retentionTimer = setInterval(async () => {
       try {
-        const cutoff = Date.now() - (RETENTION_DAYS * 24 * 60 * 60 * 1000);
+        const cutoff = Date.now() - (this.retentionDays * 24 * 60 * 60 * 1000);
         const deleted = await storage.deleteAutofixHistoryBefore(cutoff);
         if (deleted > 0) {
-          this.log("Retention cleanup removed old autofix entries", { deleted, retentionDays: RETENTION_DAYS });
+          this.log("Retention cleanup removed old autofix entries", { deleted, retentionDays: this.retentionDays });
         }
       } catch (err) {
         this.log("Retention cleanup failed", { error: String(err) });
@@ -227,7 +238,7 @@ class UnifiedAutoFixService extends BaseService {
   ): StaticFixResult {
     logger.info("Unified: static fix", { service: this.serviceName, filePath: options.filePath });
     const result = this.staticEngine.validateAndFix(code, options.filePath, options.modelUsed, options.config, options.projectId);
-    if (result.errorsFound > 0 && result.errorsFixed > 0 && options.projectId) {
+    if (result.errorsFound > 0 && options.projectId) {
       const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
       eventBus.emit("autofix:completed", {
         projectId: options.projectId,
@@ -410,11 +421,13 @@ class UnifiedAutoFixService extends BaseService {
     return this.staticEngine.buildFixPrompt(code, errors, strategy, modelUsed);
   }
 
-  async getFixHistory(limit: number = 50, projectId?: string): Promise<UnifiedHistoryEntry[]> {
+  async getFixHistory(limit: number = 50, projectId?: string, options?: { offset?: number; since?: number }): Promise<UnifiedHistoryEntry[]> {
     try {
       const dbEntries = await storage.getAutofixHistory({
         projectId,
         limit,
+        offset: options?.offset,
+        since: options?.since,
       });
       return dbEntries.map(e => ({
         sessionId: e.sessionId,

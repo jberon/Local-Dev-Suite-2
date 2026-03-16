@@ -284,7 +284,7 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     });
   }
 
-  async run(userRequest: string, existingCode?: string): Promise<{ success: boolean; code: string; summary: string }> {
+  async run(userRequest: string, existingCode?: string): Promise<{ success: boolean; code: string; summary: string; retryCount?: number }> {
     this.state = this.createInitialState();
     this.aborted = false;
 
@@ -479,7 +479,7 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
         eventBus.emit("feedback:received", { projectId: this.projectId, type: "success", code: this.state.generatedCode });
       }
 
-      return { success: true, code: this.state.generatedCode, summary: plan.summary };
+      return { success: true, code: this.state.generatedCode, summary: plan.summary, retryCount: retryOutcome.totalAttempts };
     } catch (error: unknown) {
       if (this.projectId) {
         eventBus.emit("generation:failed", { projectId: this.projectId, error: "Generation failed" });
@@ -871,13 +871,10 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
 
       const retryStart = Date.now();
 
-      this.settings = {
-        ...this.settings,
-        builderTemperature: newTemperature,
-        ...(newModel !== currentModel ? { builderModel: newModel, model: newModel } : {}),
-      };
-
-      const retryCode = await this.buildingPhase(plan, userRequest + retryContext, existingCode);
+      const retryCode = await this.buildingPhase(plan, userRequest + retryContext, existingCode, {
+        temperature: newTemperature,
+        model: newModel,
+      });
 
       this.emit({ type: "phase_change", phase: "validating", message: `${kent.name} is re-validating retried code...` });
       const retryValidation = this.validateCode(retryCode);
@@ -1017,8 +1014,16 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     return "balanced";
   }
 
-  private async buildingPhase(plan: OrchestratorPlan, userRequest: string, existingCode?: string): Promise<string> {
+  private async buildingPhase(
+    plan: OrchestratorPlan,
+    userRequest: string,
+    existingCode?: string,
+    overrides?: { temperature?: number; model?: string }
+  ): Promise<string> {
     const config = this.getBuilderConfig();
+    if (overrides?.model) {
+      config.model = overrides.model;
+    }
     const client = createLLMClient(config);
 
     // v2.0.0: Apply V2 optimizations for enhanced local LLM performance
@@ -1167,13 +1172,15 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
       config.model || "local-model",
       "code-generation"
     );
-    const effectiveTemperature = tempRecommendation.fallback ? optimized.temperature : tempRecommendation.temperature;
+    const baseTemperature = tempRecommendation.fallback ? optimized.temperature : tempRecommendation.temperature;
+    const effectiveTemperature = overrides?.temperature !== undefined ? overrides.temperature : baseTemperature;
     
     logger.info("[Intelligence] Adaptive temperature", {
       model: config.model,
       recommended: tempRecommendation.temperature,
       confidence: tempRecommendation.confidence,
       fallback: tempRecommendation.fallback,
+      retryOverride: overrides?.temperature,
       effective: effectiveTemperature,
     });
 
@@ -1181,7 +1188,7 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
     logger.info("[Intelligence] Prompt complexity", { complexity: complexity.complexity, componentCount: complexity.componentCount });
 
     const stream = await client.chat.completions.create({
-      model: v2Result?.selectedModel || config.model || "local-model",
+      model: overrides?.model || v2Result?.selectedModel || config.model || "local-model",
       messages: [
         { role: "system", content: optimized.systemPrompt },
         { role: "user", content: enhancedUserPrompt },

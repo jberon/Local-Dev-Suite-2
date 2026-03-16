@@ -144,7 +144,7 @@ export function registerTeamRoutes(router: Router): void {
           promptLength: content.length,
           responseLength: finalCode.length,
           status: "success",
-          retryCount: 0,
+          retryCount: result.retryCount || 0,
         };
 
         await storage.updateProject(projectId, updatePayload);

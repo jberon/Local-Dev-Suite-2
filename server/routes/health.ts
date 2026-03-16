@@ -269,4 +269,47 @@ router.get("/metrics", asyncHandler(async (req, res) => {
   res.json(metricsCollector.getMetrics());
 }));
 
+router.post("/services", asyncHandler(async (req, res) => {
+  const { serperApiKey } = req.body || {};
+  const serperConfigured = !!serperApiKey;
+  let serperReachable = false;
+
+  if (serperConfigured) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const response = await fetch("https://google.serper.dev/search", {
+        method: "POST",
+        headers: {
+          "X-API-KEY": serperApiKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ q: "test", num: 1 }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      serperReachable = response.ok;
+    } catch {
+      serperReachable = false;
+    }
+  }
+
+  const cloudSettings = getCloudSettings();
+  const cloudActive = cloudSettings.provider !== "none";
+  let cloudReachable = false;
+  if (cloudActive) {
+    try {
+      const result = await checkCloudConnection();
+      cloudReachable = result.connected;
+    } catch {
+      cloudReachable = false;
+    }
+  }
+
+  res.json({
+    serper: { configured: serperConfigured, reachable: serperReachable },
+    cloud: { active: cloudActive, provider: cloudSettings.provider, reachable: cloudReachable },
+  });
+}));
+
 export default router;

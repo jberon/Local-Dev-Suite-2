@@ -157,6 +157,7 @@ function HomeInner() {
           <HomeHeader />
           <ConnectionStatusBanner
             connectionState={w.connectionState}
+            activeProvider={w.activeProvider}
             wasReconnected={w.wasReconnected}
             dismissReconnected={w.dismissReconnected}
             onRetry={w.checkConnection}

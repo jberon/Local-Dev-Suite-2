@@ -206,6 +206,7 @@ export function useProjectWorkspace() {
   const {
     isConnected: llmConnected,
     connectionState,
+    activeProvider,
     loadedModel,
     availableModels,
     queueStatus,
@@ -516,6 +517,7 @@ export function useProjectWorkspace() {
 
     llmConnected,
     connectionState,
+    activeProvider,
     queueStatus,
     health,
     testModeActive,

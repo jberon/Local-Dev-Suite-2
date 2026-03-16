@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { Wifi, WifiOff, Loader2, X, RefreshCw, Circle } from "lucide-react";
+import { Wifi, WifiOff, Loader2, X, RefreshCw, Circle, Cloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ConnectionState } from "@/hooks/use-llm-connection";
+import type { ConnectionState, ActiveProvider } from "@/hooks/use-llm-connection";
 
 interface ConnectionStatusBannerProps {
   connectionState: ConnectionState;
+  activeProvider: ActiveProvider;
   wasReconnected: boolean;
   dismissReconnected: () => void;
   onRetry: () => void;
@@ -12,14 +13,23 @@ interface ConnectionStatusBannerProps {
   testModeConnected: boolean;
 }
 
+function getProviderLabel(provider: ActiveProvider, testModeActive: boolean): string {
+  if (testModeActive) return "Cloud AI";
+  if (provider === "cloud") return "Cloud AI";
+  return "LM Studio";
+}
+
 export function ConnectionStatusBanner({
   connectionState,
+  activeProvider,
   wasReconnected,
   dismissReconnected,
   onRetry,
   testModeActive,
   testModeConnected,
 }: ConnectionStatusBannerProps) {
+  const label = getProviderLabel(activeProvider, testModeActive);
+
   useEffect(() => {
     if (wasReconnected) {
       const timer = setTimeout(dismissReconnected, 5000);
@@ -48,18 +58,6 @@ export function ConnectionStatusBanner({
     );
   }
 
-  if (testModeActive && testModeConnected) {
-    return (
-      <div
-        className="flex items-center justify-center gap-1.5 px-3 py-1 border-b border-border/20 text-muted-foreground text-xs"
-        data-testid="banner-connected-testmode"
-      >
-        <Circle className="h-2 w-2 fill-emerald-500 text-emerald-500" />
-        <span>Test Mode</span>
-      </div>
-    );
-  }
-
   if (connectionState === "disconnected") {
     return (
       <div
@@ -67,7 +65,7 @@ export function ConnectionStatusBanner({
         data-testid="banner-disconnected"
       >
         <WifiOff className="h-3 w-3" />
-        <span>LM Studio is not connected. AI features are unavailable.</span>
+        <span>{label} is not connected. AI features are unavailable.</span>
         <Button
           variant="ghost"
           size="sm"
@@ -89,7 +87,7 @@ export function ConnectionStatusBanner({
         data-testid="banner-reconnecting"
       >
         <Loader2 className="h-3 w-3 animate-spin" />
-        <span>Reconnecting to LM Studio...</span>
+        <span>Reconnecting to {label}...</span>
       </div>
     );
   }
@@ -106,13 +104,22 @@ export function ConnectionStatusBanner({
     );
   }
 
+  const isCloud = activeProvider === "cloud" || testModeActive;
+
   return (
     <div
       className="flex items-center justify-center gap-1.5 px-3 py-1 border-b border-border/20 text-muted-foreground text-xs"
       data-testid="banner-connected"
     >
       <Circle className="h-2 w-2 fill-emerald-500 text-emerald-500" />
-      <span>LM Studio connected</span>
+      {isCloud ? (
+        <>
+          <Cloud className="h-3 w-3" />
+          <span>{label} connected</span>
+        </>
+      ) : (
+        <span>{label} connected</span>
+      )}
     </div>
   );
 }

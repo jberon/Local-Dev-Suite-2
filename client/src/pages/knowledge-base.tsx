@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
+import { useServiceHealth } from "@/hooks/use-service-health";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -103,18 +104,8 @@ export default function KnowledgeBasePage() {
   const queryClient = useQueryClient();
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
-
-  const hasSerperKey = (() => {
-    try {
-      const saved = localStorage.getItem("llm-settings");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return !!parsed.serperApiKey;
-      }
-    } catch {}
-    return false;
-  })();
-  const isResearchUnavailable = isOffline || !hasSerperKey;
+  const { serperConfigured, serperReachable } = useServiceHealth();
+  const isResearchUnavailable = isOffline || !serperConfigured || !serperReachable;
 
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [depth, setDepth] = useState<string>("standard");
@@ -307,8 +298,10 @@ export default function KnowledgeBasePage() {
         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs sticky top-0 z-20" data-testid="banner-kb-offline">
           <span>
             {isOffline
-              ? "Research features require an active LM Studio connection. Existing entries are still available."
-              : "Web research requires a Serper API key. Configure one in Settings. Existing entries are still available."}
+              ? "Research features require an active connection. Existing entries are still available."
+              : !serperConfigured
+                ? "Web research requires a Serper API key. Configure one in Settings. Existing entries are still available."
+                : "Serper web search is currently unreachable. Existing entries are still available."}
           </span>
         </div>
       )}

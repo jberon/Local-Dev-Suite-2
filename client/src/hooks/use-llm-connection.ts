@@ -36,10 +36,12 @@ interface TestModeData {
 }
 
 export type ConnectionState = "connected" | "disconnected" | "reconnecting" | "checking";
+export type ActiveProvider = "local" | "cloud" | "unknown";
 
 interface UseLLMConnectionReturn {
   isConnected: boolean | null;
   connectionState: ConnectionState;
+  activeProvider: ActiveProvider;
   loadedModel: string | null;
   availableModels: string[];
   queueStatus: QueueStatus | null;
@@ -82,16 +84,29 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
   const testModeConnected = testModeData?.connected ?? false;
   const isTestModeHandling = testModeActive && testModeConnected;
 
+  const activeProvider: ActiveProvider = testModeActive ? "cloud" : endpoint ? "local" : "unknown";
+
   useEffect(() => {
-    if (testModeData?.active && testModeData?.connected) {
+    if (testModeActive && testModeConnected) {
+      const wasDisconnected = prevConnectedRef.current === false;
+      if (wasDisconnected) {
+        setWasReconnected(true);
+      }
+      prevConnectedRef.current = true;
       setIsConnected(true);
       setLoadedModel(testModeData.model || "gpt-4o-mini");
       setAvailableModels([testModeData.model || "gpt-4o-mini"]);
       setQueueStatus(null);
       setHealth({ isHealthy: true, consecutiveFailures: 0 });
       setTelemetry(null);
+    } else if (testModeActive && !testModeConnected) {
+      prevConnectedRef.current = false;
+      setIsConnected(false);
+      setAvailableModels([]);
+      setLoadedModel(null);
+      setHealth(null);
     }
-  }, [testModeData]);
+  }, [testModeData, testModeActive, testModeConnected]);
 
   const fetchLlmStatus = useCallback(async () => {
     setIsCheckingLlm(true);
@@ -151,7 +166,7 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
   }, [endpoint, model]);
 
   useEffect(() => {
-    if (isTestModeHandling) return;
+    if (testModeActive) return;
 
     const wasTestMode = prevTestModeRef.current;
     prevTestModeRef.current = isTestModeHandling;
@@ -167,7 +182,7 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
     if (!safeInterval) return;
     const interval = setInterval(fetchLlmStatus, safeInterval as number);
     return () => clearInterval(interval);
-  }, [fetchLlmStatus, safeInterval, isTestModeHandling]);
+  }, [fetchLlmStatus, safeInterval, isTestModeHandling, testModeActive]);
 
   useEffect(() => {
     prevTestModeRef.current = isTestModeHandling;
@@ -176,6 +191,7 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
   const checkConnection = useCallback(async () => {
     const { data } = await refetchTestMode();
     if (data?.active && data?.connected) return;
+    if (data?.active && !data?.connected) return;
     await fetchLlmStatus();
   }, [refetchTestMode, fetchLlmStatus]);
 
@@ -184,7 +200,9 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
   }, []);
 
   const connectionState: ConnectionState = (() => {
-    if (isTestModeHandling) return "connected";
+    if (testModeActive && testModeConnected) return "connected";
+    if (testModeActive && !testModeConnected && isFetchingTestMode) return "reconnecting";
+    if (testModeActive && !testModeConnected) return "disconnected";
     if (prevConnectedRef.current === false && isCheckingLlm) return "reconnecting";
     if (isConnected === null || isCheckingLlm) return "checking";
     if (isConnected) return "connected";
@@ -194,6 +212,7 @@ export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): Us
   return {
     isConnected,
     connectionState,
+    activeProvider,
     loadedModel,
     availableModels,
     queueStatus,

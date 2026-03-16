@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
 import { useLLMConnection } from "@/hooks/use-llm-connection";
+import { useServiceHealth } from "@/hooks/use-service-health";
 import { useParams, Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -53,17 +54,8 @@ export default function BusinessHubPage() {
   const queryClient = useQueryClient();
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
-
-  const hasSerperKey = (() => {
-    try {
-      const saved = localStorage.getItem("llm-settings");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return !!parsed.serperApiKey;
-      }
-    } catch {}
-    return false;
-  })();
+  const { serperConfigured, serperReachable } = useServiceHealth();
+  const serperUnavailable = !serperConfigured || !serperReachable;
 
   const [budget, setBudget] = useState("50.00");
   const [pace, setPace] = useState("balanced");
@@ -216,13 +208,15 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
-      {(isOffline || !hasSerperKey) && (
+      {(isOffline || serperUnavailable) && (
         <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs" data-testid="banner-business-hub-offline">
           <WifiOff className="h-3.5 w-3.5" />
           <span>
             {isOffline
-              ? "AI features are unavailable while LM Studio is disconnected."
-              : "Web research is unavailable. Configure a Serper API key in Settings for market data."}
+              ? "AI features are unavailable while disconnected."
+              : !serperConfigured
+                ? "Web research requires a Serper API key. Configure one in Settings for real market data."
+                : "Serper web search is currently unreachable. Market research will use AI-only analysis."}
           </span>
         </div>
       )}

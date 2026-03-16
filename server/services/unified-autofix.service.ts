@@ -118,6 +118,8 @@ class UnifiedAutoFixService extends BaseService {
       success: boolean;
       fixType: string;
       strategies: string[];
+      durationMs?: number | null;
+      attempts?: number;
       source?: string;
     }) => {
       if (payload.source === "static") return;
@@ -129,10 +131,11 @@ class UnifiedAutoFixService extends BaseService {
         projectId: payload.projectId,
         errorsFound: payload.errorsFound,
         errorsFixed: payload.errorsFixed,
-        attempts: 1,
+        attempts: payload.attempts ?? 1,
         success: payload.success,
         strategies: payload.strategies,
         errorCategories: [],
+        durationMs: payload.durationMs ?? null,
         fixType: payload.fixType as "local" | "llm",
         source: "runtime",
         createdAt: now,

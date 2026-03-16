@@ -1,7 +1,28 @@
-import PDFKit from "pdfkit";
 import type { HubDeliverable } from "@shared/schema";
+import { createRequire } from "module";
+import type { Readable } from "stream";
 
-const PDFDocument = (PDFKit as any).default || PDFKit;
+const require_ = createRequire(import.meta.url);
+const PDFDocumentLib = require_("pdfkit");
+const PDFDocumentCtor: new (opts?: Record<string, unknown>) => PDFDocument =
+  PDFDocumentLib.default || PDFDocumentLib;
+
+type PDFDocument = {
+  font(name: string): PDFDocument;
+  fontSize(size: number): PDFDocument;
+  fillColor(color: string): PDFDocument;
+  strokeColor(color: string): PDFDocument;
+  lineWidth(width: number): PDFDocument;
+  text(text: string, opts?: Record<string, unknown>): PDFDocument;
+  moveDown(lines?: number): PDFDocument;
+  moveTo(x: number, y: number): PDFDocument;
+  lineTo(x: number, y: number): PDFDocument;
+  stroke(): PDFDocument;
+  addPage(): PDFDocument;
+  end(): void;
+  pipe(dest: NodeJS.WritableStream): NodeJS.WritableStream;
+  y: number;
+} & Readable;
 
 const PHASE_ORDER = ["research", "strategy", "marketing", "growth", "finance", "review"];
 
@@ -12,6 +33,15 @@ const PHASE_LABELS: Record<string, string> = {
   growth: "Growth",
   finance: "Finance",
   review: "Review",
+};
+
+const PHASE_SUMMARIES: Record<string, string> = {
+  research: "Market research findings, competitive landscape analysis, and data-driven insights gathered during the discovery phase.",
+  strategy: "Strategic direction, positioning, and business model recommendations developed by the executive team.",
+  marketing: "Marketing assets, campaign plans, brand guidelines, and promotional materials created for go-to-market execution.",
+  growth: "Growth strategies, channel plans, SEO roadmaps, and partnership opportunities identified for scaling.",
+  finance: "Financial projections, budget allocations, and revenue models supporting the business plan.",
+  review: "Review summaries and cross-functional assessments of overall business readiness.",
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -50,7 +80,7 @@ function formatDate(timestamp: number): string {
   });
 }
 
-function renderMarkdownToPdf(doc: typeof PDFDocument.prototype, content: string): void {
+function renderMarkdownToPdf(doc: PDFDocument, content: string): void {
   const lines = content.split("\n");
 
   for (const line of lines) {
@@ -87,9 +117,9 @@ function renderMarkdownToPdf(doc: typeof PDFDocument.prototype, content: string)
     } else if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
       const cells = trimmed.split("|").filter(c => c.trim()).map(c => c.trim());
       if (cells.every(c => /^[-:]+$/.test(c))) continue;
-      const isHeader = lines.indexOf(line) >= 0 &&
-        lines[lines.indexOf(line) + 1]?.trim().startsWith("|") &&
-        /^[|\s:-]+$/.test(lines[lines.indexOf(line) + 1]?.trim() || "");
+      const lineIdx = lines.indexOf(line);
+      const nextLine = lines[lineIdx + 1]?.trim() || "";
+      const isHeader = nextLine.startsWith("|") && /^[|\s:-]+$/.test(nextLine);
 
       if (isHeader) {
         doc.font("Helvetica-Bold").fontSize(9).fillColor("#1a1a1a");
@@ -105,11 +135,70 @@ function renderMarkdownToPdf(doc: typeof PDFDocument.prototype, content: string)
   }
 }
 
+function renderSources(doc: PDFDocument, sources: Array<{ url: string; title: string; type?: string }> | null): void {
+  if (!sources || !Array.isArray(sources) || sources.length === 0) return;
+  doc.moveDown(0.8);
+  doc.font("Helvetica-Bold").fontSize(10).fillColor("#1a1a1a")
+    .text("Sources:");
+  doc.moveDown(0.2);
+  for (const src of sources) {
+    doc.font("Helvetica").fontSize(8).fillColor("#0066cc")
+      .text(`\u2022  ${src.title} - ${src.url}`, { link: src.url });
+    doc.moveDown(0.1);
+  }
+}
+
+function inferPhaseFromType(type: string): string {
+  const typeToPhase: Record<string, string> = {
+    "competitor-analysis": "research",
+    "pricing-strategy": "strategy",
+    "marketing-copy": "marketing",
+    "launch-plan": "marketing",
+    "ad-campaign": "marketing",
+    "brand-guidelines": "marketing",
+    "press-release": "marketing",
+    "social-media-plan": "marketing",
+    "growth-roadmap": "growth",
+    "seo-strategy": "growth",
+    "partnership-proposal": "growth",
+    "financial-projection": "finance",
+  };
+  return typeToPhase[type] || "review";
+}
+
+function groupByPhase(deliverables: HubDeliverable[]): Map<string, HubDeliverable[]> {
+  const grouped = new Map<string, HubDeliverable[]>();
+  for (const d of deliverables) {
+    const phase = inferPhaseFromType(d.type);
+    if (!grouped.has(phase)) grouped.set(phase, []);
+    grouped.get(phase)!.push(d);
+  }
+  return grouped;
+}
+
+function buildExecutiveSummary(deliverables: HubDeliverable[], grouped: Map<string, HubDeliverable[]>): string {
+  const phases = PHASE_ORDER.filter(p => grouped.has(p) && grouped.get(p)!.length > 0);
+  const executives = new Set(deliverables.map(d => d.executiveId));
+  const execList = Array.from(executives).map(e => EXEC_LABELS[e] || e).join(", ");
+
+  let summary = `This strategy pack contains ${deliverables.length} deliverables across ${phases.length} business phases, `;
+  summary += `produced by ${executives.size} executive${executives.size !== 1 ? "s" : ""} (${execList}). `;
+  summary += `Coverage spans: ${phases.map(p => PHASE_LABELS[p] || p).join(", ")}. `;
+
+  for (const phase of phases) {
+    const items = grouped.get(phase)!;
+    const types = items.map(d => TYPE_LABELS[d.type] || d.type);
+    summary += `The ${PHASE_LABELS[phase]} phase includes ${items.length} deliverable${items.length !== 1 ? "s" : ""} (${types.join(", ")}). `;
+  }
+
+  return summary;
+}
+
 export function generateSingleDeliverablePdf(
   deliverable: HubDeliverable,
   options: ExportOptions
 ): PDFDocument {
-  const doc = new PDFDocument({
+  const doc: PDFDocument = new PDFDocumentCtor({
     size: "A4",
     margins: { top: 60, bottom: 60, left: 50, right: 50 },
     info: {
@@ -165,29 +254,11 @@ export function generateSingleDeliverablePdf(
   return doc;
 }
 
-function inferPhaseFromType(type: string): string {
-  const typeToPhase: Record<string, string> = {
-    "competitor-analysis": "research",
-    "pricing-strategy": "strategy",
-    "marketing-copy": "marketing",
-    "launch-plan": "marketing",
-    "ad-campaign": "marketing",
-    "brand-guidelines": "marketing",
-    "press-release": "marketing",
-    "social-media-plan": "marketing",
-    "growth-roadmap": "growth",
-    "seo-strategy": "growth",
-    "partnership-proposal": "growth",
-    "financial-projection": "finance",
-  };
-  return typeToPhase[type] || "review";
-}
-
 export function generateStrategyPackPdf(
   deliverables: HubDeliverable[],
   options: ExportOptions
 ): PDFDocument {
-  const doc = new PDFDocument({
+  const doc: PDFDocument = new PDFDocumentCtor({
     size: "A4",
     margins: { top: 60, bottom: 60, left: 50, right: 50 },
     info: {
@@ -197,6 +268,8 @@ export function generateStrategyPackPdf(
       Creator: "LocalForge Business Hub",
     },
   });
+
+  const grouped = groupByPhase(deliverables);
 
   doc.font("Helvetica").fontSize(10).fillColor("#888888")
     .text("LocalForge Business Hub", { align: "right" });
@@ -218,12 +291,13 @@ export function generateStrategyPackPdf(
   doc.font("Helvetica").fontSize(10).fillColor("#999999")
     .text(`${deliverables.length} deliverables`, { align: "center" });
 
-  const grouped = new Map<string, HubDeliverable[]>();
-  for (const d of deliverables) {
-    const phase = inferPhaseFromType(d.type);
-    if (!grouped.has(phase)) grouped.set(phase, []);
-    grouped.get(phase)!.push(d);
-  }
+  doc.addPage();
+  doc.font("Helvetica-Bold").fontSize(18).fillColor("#111111")
+    .text("Executive Summary");
+  doc.moveDown(0.8);
+  const summaryText = buildExecutiveSummary(deliverables, grouped);
+  doc.font("Helvetica").fontSize(11).fillColor("#333333")
+    .text(summaryText, { lineGap: 3 });
 
   doc.addPage();
   doc.font("Helvetica-Bold").fontSize(18).fillColor("#111111")
@@ -258,7 +332,14 @@ export function generateStrategyPackPdf(
       .text(PHASE_LABELS[phase] || phase);
     doc.moveDown(0.2);
     doc.moveTo(50, doc.y).lineTo(545, doc.y).strokeColor("#cccccc").lineWidth(1).stroke();
-    doc.moveDown(1);
+    doc.moveDown(0.5);
+
+    const phaseSummary = PHASE_SUMMARIES[phase];
+    if (phaseSummary) {
+      doc.font("Helvetica-Oblique").fontSize(10).fillColor("#555555")
+        .text(phaseSummary, { lineGap: 2 });
+      doc.moveDown(0.8);
+    }
 
     for (let i = 0; i < phaseDeliverables.length; i++) {
       const d = phaseDeliverables[i];
@@ -278,18 +359,7 @@ export function generateStrategyPackPdf(
 
       renderMarkdownToPdf(doc, d.content);
 
-      const sources = d.sources as Array<{ url: string; title: string; type: string }> | null;
-      if (sources && Array.isArray(sources) && sources.length > 0) {
-        doc.moveDown(0.8);
-        doc.font("Helvetica-Bold").fontSize(10).fillColor("#1a1a1a")
-          .text("Sources:");
-        doc.moveDown(0.2);
-        for (const src of sources) {
-          doc.font("Helvetica").fontSize(8).fillColor("#0066cc")
-            .text(`\u2022  ${src.title} - ${src.url}`, { link: src.url });
-          doc.moveDown(0.1);
-        }
-      }
+      renderSources(doc, d.sources as Array<{ url: string; title: string; type: string }> | null);
     }
   }
 
@@ -329,12 +399,7 @@ export function generateStrategyPackMarkdown(
   deliverables: HubDeliverable[],
   options: ExportOptions
 ): string {
-  const grouped = new Map<string, HubDeliverable[]>();
-  for (const d of deliverables) {
-    const phase = inferPhaseFromType(d.type);
-    if (!grouped.has(phase)) grouped.set(phase, []);
-    grouped.get(phase)!.push(d);
-  }
+  const grouped = groupByPhase(deliverables);
 
   let md = `# ${options.projectName} - Strategy Pack\n\n`;
   if (options.projectDescription) {
@@ -343,6 +408,10 @@ export function generateStrategyPackMarkdown(
   md += `**Generated:** ${formatDate(Date.now())}  \n`;
   md += `**Deliverables:** ${deliverables.length}  \n\n`;
   md += `---\n\n`;
+
+  md += `## Executive Summary\n\n`;
+  md += buildExecutiveSummary(deliverables, grouped);
+  md += `\n\n---\n\n`;
 
   md += `## Table of Contents\n\n`;
   let tocIdx = 1;
@@ -364,6 +433,9 @@ export function generateStrategyPackMarkdown(
     if (!items || items.length === 0) continue;
 
     md += `# ${PHASE_LABELS[phase] || phase}\n\n`;
+    if (PHASE_SUMMARIES[phase]) {
+      md += `*${PHASE_SUMMARIES[phase]}*\n\n`;
+    }
 
     for (const d of items) {
       const execLabel = EXEC_LABELS[d.executiveId] || d.executiveId;

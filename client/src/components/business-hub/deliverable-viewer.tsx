@@ -5,6 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Check,
   Copy,
   ChevronDown,
@@ -19,6 +25,7 @@ import {
   Brain,
   ExternalLink,
   Link2,
+  Download,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -107,6 +114,17 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
   const handleCopy = async (content: string) => {
     await navigator.clipboard.writeText(content);
     toast({ title: "Copied to clipboard" });
+  };
+
+  const handleExport = (delivId: string, format: "pdf" | "md") => {
+    const url = `/api/projects/${projectId}/business-hub/deliverables/${delivId}/export?format=${format}`;
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast({ title: `Exporting as ${format === "pdf" ? "PDF" : "Markdown"}` });
   };
 
   if (deliverables.length === 0) {
@@ -251,6 +269,35 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
                       <Copy className="h-3 w-3 mr-1" />
                       Copy
                     </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          data-testid={`button-export-deliverable-${d.id}`}
+                        >
+                          <Download className="h-3 w-3 mr-1" />
+                          Export
+                          <ChevronDown className="h-3 w-3 ml-1" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="rounded-xl">
+                        <DropdownMenuItem
+                          onClick={() => handleExport(d.id, "pdf")}
+                          data-testid={`export-pdf-${d.id}`}
+                        >
+                          <FileText className="h-3.5 w-3.5 mr-2" />
+                          Download PDF
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => handleExport(d.id, "md")}
+                          data-testid={`export-md-${d.id}`}
+                        >
+                          <Code className="h-3.5 w-3.5 mr-2" />
+                          Download Markdown
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                     {d.status === "draft" && (
                       <Button
                         size="sm"

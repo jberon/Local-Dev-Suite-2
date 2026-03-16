@@ -10,6 +10,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   ArrowLeft,
   Play,
   Square,
@@ -24,6 +30,9 @@ import {
   AlertTriangle,
   Wifi,
   WifiOff,
+  Download,
+  Package,
+  Code,
 } from "lucide-react";
 import { ExecutiveCard } from "@/components/business-hub/executive-card";
 import { BudgetDisplay } from "@/components/business-hub/budget-display";
@@ -365,6 +374,53 @@ export default function BusinessHubPage() {
                 <Badge variant="secondary" className="ml-1.5 text-xs py-0.5 rounded-full">{deliverables.length}</Badge>
               )}
             </Button>
+            {deliverables.length > 0 && (
+              <div className="ml-auto">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-xl"
+                      data-testid="button-export-strategy-pack"
+                    >
+                      <Package className="h-4 w-4 mr-1.5" />
+                      Strategy Pack
+                      <ChevronDown className="h-3.5 w-3.5 ml-1" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="rounded-xl">
+                    <DropdownMenuItem
+                      onClick={() => {
+                        window.open(`/api/projects/${projectId}/business-hub/export?format=pdf`, "_blank");
+                      }}
+                      data-testid="export-strategy-pack-pdf"
+                    >
+                      <FileText className="h-3.5 w-3.5 mr-2" />
+                      Download PDF
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        window.open(`/api/projects/${projectId}/business-hub/export?format=md`, "_blank");
+                      }}
+                      data-testid="export-strategy-pack-md"
+                    >
+                      <Code className="h-3.5 w-3.5 mr-2" />
+                      Download Markdown
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        window.open(`/api/projects/${projectId}/business-hub/export?format=zip`, "_blank");
+                      }}
+                      data-testid="export-strategy-pack-zip"
+                    >
+                      <Download className="h-3.5 w-3.5 mr-2" />
+                      Download ZIP Bundle
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
           </div>
 
           <div className="flex-1 overflow-hidden p-5">

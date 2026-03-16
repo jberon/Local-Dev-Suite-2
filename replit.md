@@ -28,7 +28,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **AI-Powered Code Generation:** Supports Plan & Build Modes, Discussion Mode, Design Mode, Visual Editing, Component-Level Decomposition, and Multi-File Project Architecture with intelligent model management and an 8-feature quality enhancement system. Features an Auto-Test-and-Fix loop and a Code Quality Pipeline.
 - **Continuous Work Mode (Autopilot):** Autonomous AI team for continuous development cycles.
 - **Multi-Target Native Export:** Generates scaffolding for Capacitor (iOS/Android), Electron (macOS/Windows/Linux), and PWA.
-- **Business Hub:** Autonomous AI business team with defined personas and a 6-phase loop for business operations (research, strategy, marketing, growth, finance, review). Features real market data integration via web search across all data-relevant phases (research, strategy, marketing, growth, finance) with phase-specific queries. Deliverables include source attribution (web-researched vs AI-only badges) and clickable source references. Competitor analysis uses structured templates with real competitor names, pricing, and market sizing (TAM/SAM/SOM).
+- **Business Hub:** Autonomous AI business team with defined personas and a 6-phase loop for business operations (research, strategy, marketing, growth, finance, review). Features real market data integration via web search across all data-relevant phases (research, strategy, marketing, growth, finance) with phase-specific queries. Deliverables include source attribution (web-researched vs AI-only badges) and clickable source references. Competitor analysis uses structured templates with real competitor names, pricing, and market sizing (TAM/SAM/SOM). **Deliverable Export:** PDF/Markdown export for individual deliverables via dropdown menu, plus Strategy Pack bundler (PDF/Markdown/ZIP) that combines all deliverables with TOC organized by phase. All export is server-side via pdfkit (offline, no external APIs). API: `GET /api/projects/:id/business-hub/deliverables/:delivId/export?format=pdf|md` and `GET /api/projects/:id/business-hub/export?format=pdf|md|zip`.
 - **Knowledge Base:** A per-project online research engine with LLM-powered topic suggestion, web search, TF-IDF indexing for semantic retrieval, and automatic injection into code generation prompts. It supports manual entry, SSE streaming for progress, and robust API routes for management.
 - **Privacy & Ownership:** Features like PrivacyBadge, DataLocalityDashboard, and Air-Gap Mode ensure user data control.
 - **Platform Self-Edit System:** Allows modifying LocalForge's source code via natural language with safety guardrails.
@@ -65,6 +65,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Express.js 5:** HTTP server.
 - **Drizzle ORM + drizzle-zod:** Database ORM and schema validation.
 - **Zod:** Runtime schema validation.
+- **pdfkit:** Server-side PDF generation (offline).
 - **archiver / jszip:** ZIP archive handling.
 - **p-limit / p-retry:** Concurrency and retry logic.
 - **uuid:** Unique ID generation.

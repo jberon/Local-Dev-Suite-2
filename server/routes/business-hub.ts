@@ -2,9 +2,10 @@ import { Router } from "express";
 import { storage } from "../storage";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
-import { businessHubService, getAllExecutives } from "../services/business-hub";
+import { businessHubService, getAllExecutives, generateSingleDeliverablePdf, generateStrategyPackPdf, generateMarkdownExport, generateStrategyPackMarkdown } from "../services/business-hub";
 import { createSSEConnection } from "../lib/sse";
 import { logger } from "../lib/logger";
+import archiver from "archiver";
 
 const router = Router();
 
@@ -161,6 +162,113 @@ router.patch("/:id/business-hub/budget", asyncHandler(async (req, res) => {
 
   const updated = await storage.updateBusinessHub(hub.id, { budget: parsed.data.budget });
   res.json({ hub: updated });
+}));
+
+function sanitizeFilename(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]/g, "_").substring(0, 100);
+}
+
+router.get("/:id/business-hub/deliverables/:delivId/export", asyncHandler(async (req, res) => {
+  const { id: projectId, delivId } = req.params;
+  const format = (req.query.format as string) || "pdf";
+
+  const project = await storage.getProject(projectId);
+  if (!project) {
+    return res.status(404).json({ error: "Project not found" });
+  }
+
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
+
+  const deliverables = await storage.getHubDeliverables(hub.id);
+  const deliverable = deliverables.find(d => d.id === delivId);
+  if (!deliverable) {
+    return res.status(404).json({ error: "Deliverable not found" });
+  }
+
+  const options = {
+    projectName: project.name,
+    projectDescription: project.description || undefined,
+  };
+
+  const safeName = sanitizeFilename(deliverable.title || "deliverable");
+
+  if (format === "markdown" || format === "md") {
+    const markdown = generateMarkdownExport(deliverable, options);
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.md"`);
+    return res.send(markdown);
+  }
+
+  const pdfDoc = generateSingleDeliverablePdf(deliverable, options);
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}.pdf"`);
+  pdfDoc.pipe(res);
+}));
+
+router.get("/:id/business-hub/export", asyncHandler(async (req, res) => {
+  const projectId = req.params.id;
+  const format = (req.query.format as string) || "pdf";
+  const statusFilter = (req.query.status as string) || "all";
+
+  const project = await storage.getProject(projectId);
+  if (!project) {
+    return res.status(404).json({ error: "Project not found" });
+  }
+
+  const hub = await storage.getBusinessHub(projectId);
+  if (!hub) {
+    return res.status(404).json({ error: "Business hub not found" });
+  }
+
+  let deliverables = await storage.getHubDeliverables(hub.id);
+  if (statusFilter !== "all") {
+    deliverables = deliverables.filter(d => d.status === statusFilter);
+  }
+
+  if (deliverables.length === 0) {
+    return res.status(404).json({ error: "No deliverables found" });
+  }
+
+  const options = {
+    projectName: project.name,
+    projectDescription: project.description || undefined,
+  };
+
+  const safeName = sanitizeFilename(project.name || "strategy-pack");
+
+  if (format === "pdf") {
+    const pdfDoc = generateStrategyPackPdf(deliverables, options);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}-strategy-pack.pdf"`);
+    pdfDoc.pipe(res);
+  } else if (format === "markdown" || format === "md") {
+    const markdown = generateStrategyPackMarkdown(deliverables, options);
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}-strategy-pack.md"`);
+    res.send(markdown);
+  } else if (format === "zip") {
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}-strategy-pack.zip"`);
+
+    const archive = archiver("zip", { zlib: { level: 6 } });
+    archive.pipe(res);
+
+    for (const d of deliverables) {
+      const md = generateMarkdownExport(d, options);
+      const fileName = sanitizeFilename(d.title || "deliverable");
+      archive.append(md, { name: `${fileName}.md` });
+    }
+
+    const packMd = generateStrategyPackMarkdown(deliverables, options);
+    archive.append(packMd, { name: "strategy-pack.md" });
+
+    await archive.finalize();
+  } else {
+    return res.status(400).json({ error: "Invalid format. Use: pdf, markdown, or zip" });
+  }
 }));
 
 export default router;

@@ -1,12 +1,12 @@
 # Building LocalForge as a Desktop App
 
-This guide explains how to build LocalForge as a native macOS application.
+This guide explains how to build LocalForge as a native desktop application using Electron.
 
 ## Prerequisites
 
 1. **Node.js 18+** - Install from https://nodejs.org
-2. **LM Studio** - Install from https://lmstudio.ai (for AI functionality)
-3. **Xcode Command Line Tools** - Run `xcode-select --install`
+2. **LM Studio** - Install from https://lmstudio.ai (for local AI functionality)
+3. **Xcode Command Line Tools** (macOS only) - Run `xcode-select --install`
 
 ## One-Command Setup (Recommended)
 
@@ -24,7 +24,11 @@ This will:
 Then build the app:
 
 ```bash
+# For Apple Silicon (M1/M2/M3/M4)
 npm run electron:build:arm64
+
+# For Intel Macs
+npm run electron:build:x64
 ```
 
 ## Alternative: Full Build Script
@@ -38,7 +42,7 @@ Use the included build script for a complete build:
 This will:
 1. Install all dependencies
 2. Build production assets
-3. Create the macOS app for your architecture
+3. Create the app for your architecture
 
 ## Manual Build Steps
 
@@ -54,10 +58,6 @@ This will:
 ```json
 {
   "name": "localforge",
-  "version": "1.1.0",
-  "productName": "LocalForge",
-  "description": "AI-powered local app builder using LM Studio",
-  "author": "Josh Beron",
   "main": "electron/main.js",
   "scripts": {
     "electron:dev": "NODE_ENV=development electron .",
@@ -77,7 +77,7 @@ npm install --save-dev electron electron-builder
 ### Step 3: Build the app
 
 ```bash
-# Build for your current Mac architecture (recommended for M4 Pro)
+# Build for Apple Silicon (recommended for M-series Macs)
 npm run electron:build:arm64
 
 # Or use the build script
@@ -87,8 +87,8 @@ npm run electron:build:arm64
 ### Step 4: Find your app
 
 After building, your app will be in the `release` folder:
-- `LocalForge-1.1.0-arm64.dmg` - Installer for Apple Silicon Macs (M1/M2/M3/M4)
-- `LocalForge-1.1.0.app` - Application bundle
+- `LocalForge-<version>-arm64.dmg` - Installer for Apple Silicon Macs
+- `LocalForge-<version>.app` - Application bundle
 
 ### Step 5: (Optional) Add a custom icon
 
@@ -98,32 +98,31 @@ To add a custom app icon:
 3. Place at `electron/assets/icon.icns`
 4. Update `electron-builder.json` to reference it
 
-## Running the App
+## Running the Desktop App
 
-1. **Install LM Studio** on your Mac from https://lmstudio.ai
+1. **Install LM Studio** on your machine from https://lmstudio.ai
 2. **Load a model** in LM Studio (recommended: `qwen2.5-coder-32b-instruct`)
 3. **Start the local server** in LM Studio's "Local Server" tab
 4. **Launch LocalForge** - double-click the app
 
-## Recommended Models for M4 Pro 48GB
+Alternatively, configure a cloud LLM provider (OpenAI, Groq, or Together AI) in Settings > Cloud if you prefer not to run models locally.
 
-Best performance/quality balance:
+## Recommended Local Models
+
+For systems with 48GB+ RAM:
 - `qwen2.5-coder-32b-instruct` - Excellent for code generation
 - `deepseek-coder-v2-lite-instruct` - Fast and accurate
-- `codellama-34b-instruct` - Strong code completion
+- `qwen2.5-32b-instruct` - Strong general/planning model
 
-## App Features
-
-- **Native macOS integration** - Menu bar, keyboard shortcuts, dark mode
-- **Local AI processing** - All data stays on your Mac
-- **Offline capable** - Works without internet (after model download)
-- **Optimized for M4 Pro** - Token limits and settings tuned for 48GB RAM
+For systems with 16-32GB RAM:
+- `qwen2.5-coder-14b-instruct` - Good balance of speed and quality
+- `codellama-7b-instruct` - Fast code completion
 
 ## Troubleshooting
 
 ### App won't start
 - Make sure port 5000 is not in use by another application
-- Check Console.app for error messages
+- Check Console.app (macOS) for error messages
 
 ### Can't connect to LM Studio
 - Ensure LM Studio is running with the local server started
@@ -133,9 +132,3 @@ Best performance/quality balance:
 ### Build fails
 - Make sure you have Xcode Command Line Tools: `xcode-select --install`
 - Try cleaning: `rm -rf node_modules && npm install`
-
-## Version
-
-Current version: **1.1.0**
-
-Built by Josh Beron

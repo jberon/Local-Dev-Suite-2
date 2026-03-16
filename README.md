@@ -1,70 +1,111 @@
 # LocalForge
 
-**AI-Powered App Builder for macOS** - Generate working React applications from natural language using local LLMs via LM Studio.
+**Privacy-First AI App Builder** — Generate working React applications from natural language using local or cloud LLMs.
 
-LocalForge is a native macOS desktop application that connects to LM Studio on your Mac, providing a privacy-focused, offline-capable AI development experience. Built specifically for Apple Silicon (M4 Pro optimized), it features a Steve Jobs-inspired minimalist design and maximum automation.
+LocalForge is a full-stack web application that connects to LM Studio (or cloud providers like OpenAI, Groq, and Together AI) to generate, preview, and iterate on React/TypeScript applications through a chat-based interface. It prioritizes complete data ownership, offline capability, and model flexibility.
 
 ## Features
 
-### Core Capabilities
-- **Natural Language to Code** - Describe what you want to build and get working React/TypeScript applications
-- **Local LLM Processing** - All AI processing happens locally via LM Studio for complete privacy
-- **Real-time Preview** - See your app come to life as it's generated with live preview
-- **Three-Panel Interface** - Chat (left), Preview (center), Files (right) for efficient workflow
+### AI-Powered Code Generation
+- **Natural Language to Code** — Describe what you want to build and get working React/TypeScript applications
+- **Plan & Build Modes** — Two-stage generation: plan architecture first, then execute the build
+- **Discussion Mode** — Chat about ideas before committing to code generation
+- **Design Mode** — Visual editing with an interactive overlay for inspecting and modifying UI elements
+- **Component Decomposition** — Break complex apps into independent components for parallel generation
+- **Multi-File Architecture** — Generate full project structures with proper separation of concerns
 
 ### AI Dream Team
-When dual models are configured, LocalForge activates the AI Dream Team - a collaborative system of specialized AI agents:
+Configure dual models to activate collaborative AI agents:
 
 | Agent | Role | Expertise |
 |-------|------|-----------|
-| **Aria** | Product Architect | System design, planning, business case generation |
+| **Aria** | Product Architect | System design, planning, architecture |
 | **Forge** | Senior Engineer | React/TypeScript implementation |
 | **Pixel** | UX Designer | Interface design, accessibility, styling |
-| **Scout** | Research Analyst | Market research, API documentation |
+| **Scout** | Research Analyst | Market research, documentation |
 | **Sentinel** | Quality Guardian | Testing, code review, security |
 
-Plus **Dynamic Specialists** - The reasoning model automatically recruits industry experts (healthcare, finance, etc.) when needed.
+Plus **Dynamic Specialists** — The reasoning model recruits industry experts (healthcare, finance, etc.) as needed.
 
-### Smart Features
-- **Business Case Generation** - Automatic analysis of app name, target audience, value proposition, competitors, and monetization
-- **Auto-Fix Loop** - Code validation with automatic error correction (up to 3 retries)
-- **README Auto-Generation** - Professional documentation created for each project
-- **Activity Logging** - Real-time visibility into AI team decisions and contributions
-- **Web Search Integration** - Serper.dev integration for external information lookup
+### Continuous Work Mode (Autopilot)
+An autonomous AI team that runs continuous development cycles — plan, build, test, and iterate without manual intervention.
 
-### Production Mode
-Generate enterprise-grade applications with:
-- Multi-file TypeScript architecture
-- Automated Vitest test generation
-- Code quality scoring (0-100)
-- Proper project structure (components/, hooks/, services/, __tests__/)
+### Business Hub
+A full autonomous AI business team with six operational phases:
+- **Research** — Market analysis with real competitor data via web search
+- **Strategy** — Business planning with TAM/SAM/SOM market sizing
+- **Marketing** — Content strategy and positioning
+- **Growth** — User acquisition and retention planning
+- **Finance** — Revenue modeling and cost analysis
+- **Review** — Performance evaluation and iteration
+
+Includes deliverable export (PDF/Markdown/ZIP), source attribution badges, and goal/KPI tracking.
+
+### Knowledge Base
+Per-project research engine with:
+- LLM-powered topic suggestion and web search
+- TF-IDF indexing for semantic retrieval
+- Automatic injection of research context into code generation prompts
+- Manual entry support and SSE streaming for progress
+
+### Smart Code Quality
+- **Pre-flight Validation** — esbuild virtual-file bundling catches syntax/runtime errors before preview
+- **Auto-Fix Loop** — Automated error correction with up to 3 retries
+- **Generation Retry** — Classifies failures and adjusts parameters (temperature, model tier) automatically
+- **Incremental Updates** — Analyzes prompts to apply targeted patches instead of full regeneration
+- **Quality Scoring** — Automated code quality assessment (0-100)
+- **Error Learning** — Persists fix patterns to PostgreSQL for smarter future corrections
+
+### Cross-Project Intelligence
+- **Component Memory** — Tracks successful patterns across projects with success scoring
+- **Keyword Recommendations** — Suggests relevant components from other projects during generation
+- **Star/Pin** — Favorite components for quick reuse
+
+### Performance Profiles
+Three hardware-aware profiles tunable from the Settings page:
+- **Efficiency** — Lower resources, faster responses
+- **Balanced** — Default speed/quality balance
+- **Performance** — Maximum quality and parallelism
+
+### Multi-Target Native Export
+Generate scaffolding for:
+- **Capacitor** — iOS and Android
+- **Electron** — macOS, Windows, Linux
+- **PWA** — Progressive Web App
 
 ### Additional Features
-- Voice input for hands-free coding
-- File attachments support
-- Keyboard shortcuts & command palette
-- Version control with checkpoints
-- Project export as ZIP with optional Docker/CI-CD configs
+- **Live Preview** — Real-time app preview as code is generated
+- **Version History** — Checkpoint-based version control
+- **Component Library** — Browse and manage generated components
+- **Share & Export** — Export projects as ZIP with optional Docker/CI-CD configs
+- **Command Palette** — Quick actions via keyboard shortcuts
+- **Analytics Dashboard** — LLM usage metrics and performance insights
+- **Platform Self-Edit** — Modify LocalForge's own source code via natural language
+- **Smart Error Boundaries** — Auto-retry transient errors with context-specific recovery suggestions
+- **Privacy Controls** — Air-Gap Mode, Data Locality Dashboard, and Privacy Badge
+
+### LLM Provider Support
+- **LM Studio** — Local inference for complete privacy (recommended)
+- **OpenAI** — GPT models via API key
+- **Groq** — Fast inference cloud provider
+- **Together AI** — Open-source model hosting
+- **Test Mode** — Built-in Replit AI integration for testing without a local setup
 
 ## Requirements
 
-- **macOS** (Apple Silicon recommended - M1/M2/M3/M4)
-- **LM Studio** running locally with compatible models
-- **48GB+ RAM** recommended for optimal 32B+ parameter models
+- **Node.js 18+**
+- **PostgreSQL** database
+- **LM Studio** (recommended) OR a cloud provider API key (OpenAI, Groq, Together AI)
 
-### Recommended Models (48GB RAM)
-- **Coding**: qwen2.5-coder-32b-instruct, deepseek-coder-v2-lite-instruct
-- **General**: qwen2.5-32b-instruct, llama-3.1-70b-instruct-q4
-- **Fast**: qwen2.5-coder-7b-instruct, codellama-7b-instruct
+### Recommended Local Models
+For LM Studio with 48GB+ RAM:
+- **Coding**: `qwen2.5-coder-32b-instruct`, `deepseek-coder-v2-lite-instruct`
+- **General/Planning**: `qwen2.5-32b-instruct`, `llama-3.1-70b-instruct-q4`
+- **Fast**: `qwen2.5-coder-7b-instruct`, `codellama-7b-instruct`
+
+For systems with less RAM, 7B-14B parameter models work well at lower quality.
 
 ## Installation
-
-### Option 1: Download Release
-1. Go to the **Releases** page of this repository and download the latest `.dmg` for your architecture
-2. Open the DMG and drag LocalForge to Applications
-3. Launch LocalForge
-
-### Option 2: Build from Source
 
 ```bash
 # Clone the repository
@@ -74,29 +115,26 @@ cd localforge
 # Install dependencies
 npm install
 
-# Setup Electron
-chmod +x scripts/setup-electron.sh
-./scripts/setup-electron.sh
+# Set up environment variables
+export DATABASE_URL="postgresql://user:password@localhost:5432/localforge"
+export SESSION_SECRET="your-random-secret-string"
 
-# Build the application
-npm run build
+# Create database tables
+npm run db:push
 
-# Run in development mode
+# Start the application
 npm run dev
-
-# Build desktop app
-npx electron-builder --mac
 ```
+
+Open your browser to `http://localhost:5000`.
 
 ## Quick Start
 
-1. **Start LM Studio** and load your preferred model
-2. **Launch LocalForge**
-3. **Configure Settings** (gear icon):
-   - Set LM Studio endpoint (default: `http://localhost:1234/v1`)
-   - Select your model
-   - Optionally enable Dual Models for AI Dream Team
-4. **Create a Project** and start chatting!
+1. **Start the app** with `npm run dev`
+2. **Configure an LLM provider** in Settings:
+   - **Local**: Install [LM Studio](https://lmstudio.ai), load a model, and set the endpoint (default: `http://localhost:1234/v1`)
+   - **Cloud**: Enter an API key for OpenAI, Groq, or Together AI in the Cloud tab
+3. **Create a project** and start chatting
 
 ### Example Prompts
 
@@ -110,93 +148,115 @@ Make a habit tracker with streaks and weekly statistics
 
 ## Configuration
 
-### LM Studio Settings
-- **GPU Layers**: -1 (all layers on GPU for Metal acceleration)
-- **Context Length**: 32768 (32K context for large applications)
-- **Batch Size**: 512 (optimal for M4 Pro)
-- **Threads**: 10 (leave 4 cores for system)
+### Settings Page (`/settings`)
+LocalForge uses a unified Settings page with tabs that progressively reveal based on experience level:
+
+| Tab | Level | Description |
+|-----|-------|-------------|
+| **Connection** | Beginner+ | LM Studio endpoint and connectivity |
+| **Interface** | Beginner+ | Theme, layout, experience level |
+| **Models** | Intermediate+ | Dual model configuration (planner/builder) |
+| **Hardware** | Intermediate+ | Performance profiles and model recommendations |
+| **Cloud** | Intermediate+ | Cloud LLM provider API keys |
+| **Privacy** | Advanced | Air-gap mode and data locality dashboard |
 
 ### Dual Model Setup (AI Dream Team)
 For best results, configure two models:
-- **Planner Model**: A reasoning-focused model (e.g., qwen2.5-32b-instruct)
-- **Builder Model**: A code-focused model (e.g., qwen2.5-coder-32b-instruct)
-
-### Web Search (Optional)
-For Scout's research capabilities, add a Serper.dev API key in settings.
-
-## Development
-
-```bash
-# Run development server
-npm run dev
-
-# Type checking
-npm run typecheck
-
-# Database migrations
-npm run db:push
-
-# Build for production
-npm run build
-```
+- **Planner**: A reasoning-focused model (e.g., `qwen2.5-32b-instruct`)
+- **Builder**: A code-focused model (e.g., `qwen2.5-coder-32b-instruct`)
 
 ## Architecture
 
 ```
 localforge/
-├── client/                 # React frontend
-│   ├── src/
-│   │   ├── components/     # UI components
-│   │   ├── hooks/          # Custom React hooks
-│   │   ├── lib/            # Utilities
-│   │   └── pages/          # Page components
-├── server/                 # Express backend
-│   ├── routes/             # API routes
-│   ├── services/           # Business logic
-│   │   ├── dreamTeam.ts    # AI Dream Team service
-│   │   ├── orchestrator.ts # Dual-model orchestration
-│   │   └── ...
-│   └── storage.ts          # Database interface
-├── shared/                 # Shared types
-│   └── schema.ts           # Drizzle ORM schema
-├── electron/               # Desktop app
-│   ├── main.cjs            # Electron main process
-│   └── assets/             # App icons
-└── .github/workflows/      # CI/CD
+├── client/                     # React frontend (Vite + TypeScript)
+│   └── src/
+│       ├── components/         # UI components
+│       │   ├── agents/         # Agent management
+│       │   ├── analytics/      # Analytics dashboard
+│       │   ├── business-hub/   # Business Hub UI
+│       │   ├── chat/           # Chat interface
+│       │   ├── continuous-work/ # Autopilot UI
+│       │   ├── mobile/         # Mobile-responsive components
+│       │   ├── preview/        # Live preview
+│       │   ├── settings/       # Settings tabs (hardware, etc.)
+│       │   ├── sidebar/        # Navigation sidebar
+│       │   ├── ui/             # Shadcn component library
+│       │   └── visual-editor/  # Visual editing overlay
+│       ├── contexts/           # React contexts (experience level, etc.)
+│       ├── hooks/              # Custom hooks (theme, toast, etc.)
+│       ├── lib/                # Utilities (error classifier, query client)
+│       └── pages/              # Page components (home, settings, etc.)
+├── server/                     # Express.js backend
+│   ├── generators/             # Code generators (schema, routes, testing)
+│   ├── lib/                    # Core utilities
+│   │   ├── llm-response-schemas.ts  # Zod schemas for LLM responses
+│   │   └── m4-pro-config.ts         # Hardware profiles
+│   ├── middleware/             # Express middleware
+│   ├── prompts/                # Consolidated prompt templates
+│   │   ├── generation.ts       # Code generation prompts
+│   │   └── dream-team.ts       # Dream Team agent prompts
+│   ├── routes/                 # API routes
+│   │   ├── generation/         # Code generation endpoints
+│   │   └── optimization/       # Performance & analysis endpoints
+│   ├── services/               # Business logic (50+ services)
+│   │   ├── agent-queue/        # Job queue management
+│   │   ├── autofix/            # Auto-fix loop
+│   │   ├── business-hub/       # Business Hub logic
+│   │   ├── code-quality/       # Code quality pipeline
+│   │   ├── intelligence/       # AI intelligence features
+│   │   ├── orchestrator/       # LLM orchestration & JSON parsing
+│   │   └── __tests__/          # Service unit tests
+│   └── workers/                # Worker threads
+├── shared/                     # Shared types and schemas
+│   ├── schema.ts               # Drizzle ORM schema (PostgreSQL)
+│   └── schema/                 # Schema modules
+└── electron/                   # Optional desktop app packaging
+    ├── main.cjs                # Electron main process
+    └── assets/                 # App icons
 ```
 
-## Building Desktop Releases
-
-The project includes GitHub Actions for automated builds:
+## Development
 
 ```bash
-# Tag a release
-git tag v1.2.0
-git push origin v1.2.0
+# Run development server (frontend + backend on port 5000)
+npm run dev
+
+# Database migrations
+npm run db:push
+
+# Run tests
+npx vitest run
+
+# Build for production
+npm run build
 ```
 
-This triggers builds for:
-- macOS ARM64 (Apple Silicon)
-- macOS x64 (Intel)
+## Desktop App (Optional)
 
-Release artifacts (DMG, ZIP) are automatically uploaded to GitHub Releases.
+LocalForge can be packaged as a native desktop app using Electron. See [ELECTRON_BUILD.md](ELECTRON_BUILD.md) for build instructions and [GITHUB_SETUP.md](GITHUB_SETUP.md) for automated release builds via GitHub Actions.
 
 ## Troubleshooting
 
 ### LM Studio Connection Issues
 - Ensure LM Studio is running and a model is loaded
-- Check the endpoint matches your LM Studio server URL
+- Check the endpoint matches your LM Studio server URL (default: `http://localhost:1234/v1`)
 - Verify no firewall is blocking localhost connections
 
 ### Slow Generation
 - Use a smaller model (7B-14B parameters for faster responses)
+- Switch to the **Efficiency** performance profile in Settings > Hardware
 - Reduce context length in LM Studio settings
 - Ensure GPU acceleration is enabled in LM Studio
 
+### Database Issues
+- Verify `DATABASE_URL` is set and PostgreSQL is running
+- Run `npm run db:push` to sync the schema
+- For clean reinstall: `npm ci`
+
 ### Build Errors
 - Run `npm ci` for clean dependency installation
-- Ensure Node.js 20+ is installed
-- Check that all required build tools are available
+- Ensure Node.js 18+ is installed
 
 ## License
 
@@ -205,7 +265,3 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
-
----
-
-**Built with love for local AI development**

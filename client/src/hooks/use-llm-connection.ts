@@ -35,8 +35,11 @@ interface TestModeData {
   model?: string;
 }
 
+export type ConnectionState = "connected" | "disconnected" | "reconnecting" | "checking";
+
 interface UseLLMConnectionReturn {
   isConnected: boolean | null;
+  connectionState: ConnectionState;
   loadedModel: string | null;
   availableModels: string[];
   queueStatus: QueueStatus | null;
@@ -45,14 +48,16 @@ interface UseLLMConnectionReturn {
   isChecking: boolean;
   testModeActive: boolean;
   testModeConnected: boolean;
+  wasReconnected: boolean;
+  dismissReconnected: () => void;
   checkConnection: () => Promise<void>;
 }
 
-export function useLLMConnection({
-  endpoint,
-  model,
-  pollInterval = 30000,
-}: UseLLMConnectionOptions): UseLLMConnectionReturn {
+const FAST_POLL_MS = 5000;
+const NORMAL_POLL_MS = 30000;
+
+export function useLLMConnection(options?: Partial<UseLLMConnectionOptions>): UseLLMConnectionReturn {
+  const { endpoint, model, pollInterval = NORMAL_POLL_MS } = options ?? {};
   const [isConnected, setIsConnected] = useState<boolean | null>(null);
   const [loadedModel, setLoadedModel] = useState<string | null>(null);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
@@ -60,9 +65,12 @@ export function useLLMConnection({
   const [health, setHealth] = useState<ConnectionHealth | null>(null);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [isCheckingLlm, setIsCheckingLlm] = useState(false);
+  const [wasReconnected, setWasReconnected] = useState(false);
   const prevTestModeRef = useRef<boolean | undefined>(undefined);
+  const prevConnectedRef = useRef<boolean | null>(null);
 
-  const safeInterval = pollInterval > 0 ? pollInterval : false;
+  const effectiveInterval = isConnected === false ? FAST_POLL_MS : pollInterval;
+  const safeInterval = effectiveInterval > 0 ? effectiveInterval : false;
 
   const { data: testModeData, isFetching: isFetchingTestMode, refetch: refetchTestMode } = useQuery<TestModeData>({
     queryKey: ["/api/llm/test-mode/status"],
@@ -94,7 +102,16 @@ export function useLLMConnection({
         body: JSON.stringify({ endpoint }),
       });
       const data = await response.json();
-      setIsConnected(data.connected);
+
+      const wasDisconnected = prevConnectedRef.current === false;
+      const nowConnected = !!data.connected;
+
+      if (wasDisconnected && nowConnected) {
+        setWasReconnected(true);
+      }
+      prevConnectedRef.current = nowConnected;
+
+      setIsConnected(nowConnected);
 
       if (data.connected && data.models?.length > 0) {
         setAvailableModels(data.models);
@@ -119,6 +136,9 @@ export function useLLMConnection({
         });
       }
     } catch {
+      if (prevConnectedRef.current !== false) {
+        prevConnectedRef.current = false;
+      }
       setIsConnected(false);
       setAvailableModels([]);
       setLoadedModel(null);
@@ -159,8 +179,21 @@ export function useLLMConnection({
     await fetchLlmStatus();
   }, [refetchTestMode, fetchLlmStatus]);
 
+  const dismissReconnected = useCallback(() => {
+    setWasReconnected(false);
+  }, []);
+
+  const connectionState: ConnectionState = (() => {
+    if (isTestModeHandling) return "connected";
+    if (prevConnectedRef.current === false && isCheckingLlm) return "reconnecting";
+    if (isConnected === null || isCheckingLlm) return "checking";
+    if (isConnected) return "connected";
+    return "disconnected";
+  })();
+
   return {
     isConnected,
+    connectionState,
     loadedModel,
     availableModels,
     queueStatus,
@@ -169,6 +202,8 @@ export function useLLMConnection({
     isChecking: isFetchingTestMode || isCheckingLlm,
     testModeActive,
     testModeConnected,
+    wasReconnected,
+    dismissReconnected,
     checkConnection,
   };
 }

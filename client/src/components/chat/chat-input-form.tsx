@@ -28,6 +28,7 @@ interface ChatInputFormProps {
   isModeDisabled?: boolean;
   isMobile: boolean;
   externalPrompt?: string;
+  disabled?: boolean;
 }
 
 export function ChatInputForm({
@@ -39,6 +40,7 @@ export function ChatInputForm({
   isModeDisabled = false,
   isMobile,
   externalPrompt,
+  disabled = false,
 }: ChatInputFormProps) {
   const [input, setInput] = useState("");
   const [selectedKeywords, setSelectedKeywords] = useState<DesignKeyword[]>([]);
@@ -81,7 +83,7 @@ export function ChatInputForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((input.trim() || hasAttachments) && !isLoading) {
+    if ((input.trim() || hasAttachments) && !isLoading && !disabled) {
       let finalPrompt = input.trim();
       if (enabledIntegrations.length > 0) {
         const enhancement = getEnabledIntegrationPrompt(enabledIntegrations);
@@ -160,7 +162,7 @@ export function ChatInputForm({
                 placeholder="Describe what you want to change..."
                 className="resize-none border-0 bg-transparent text-sm focus-visible:ring-0 shadow-none min-h-[44px]"
                 rows={2}
-                disabled={isLoading}
+                disabled={isLoading || disabled}
                 data-testid="input-chat"
               />
               <div className="flex items-center justify-between px-2 pb-2">
@@ -214,7 +216,7 @@ export function ChatInputForm({
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={(!input.trim() && !hasAttachments) || isLoading || queueStatus?.isFull}
+                  disabled={(!input.trim() && !hasAttachments) || isLoading || disabled || queueStatus?.isFull}
                   className="rounded-full"
                   data-testid="button-send"
                 >
@@ -304,7 +306,7 @@ export function ChatInputForm({
               placeholder="Describe what you want to change... (drop files here)"
               className="resize-none pr-32 text-sm"
               rows={3}
-              disabled={isLoading}
+              disabled={isLoading || disabled}
               data-testid="input-chat"
             />
             <div className="absolute right-2 bottom-2 flex items-center gap-1">
@@ -362,7 +364,7 @@ export function ChatInputForm({
               <Button
                 type="submit"
                 size="icon"
-                disabled={(!input.trim() && !hasAttachments) || isLoading || queueStatus?.isFull}
+                disabled={(!input.trim() && !hasAttachments) || isLoading || disabled || queueStatus?.isFull}
                 data-testid="button-send"
                 title={queueStatus?.isFull ? "Queue is full - please wait" : queueStatus?.isOverloaded ? `Queue ${queueStatus.utilizationPercent}% full` : "Send message"}
               >

@@ -205,6 +205,7 @@ export function useProjectWorkspace() {
 
   const {
     isConnected: llmConnected,
+    connectionState,
     loadedModel,
     availableModels,
     queueStatus,
@@ -213,6 +214,8 @@ export function useProjectWorkspace() {
     isChecking: isCheckingConnection,
     testModeActive,
     testModeConnected,
+    wasReconnected,
+    dismissReconnected,
     checkConnection,
   } = useLLMConnection({
     endpoint: settings.endpoint,
@@ -512,10 +515,13 @@ export function useProjectWorkspace() {
     isDiscussionGenerating,
 
     llmConnected,
+    connectionState,
     queueStatus,
     health,
     testModeActive,
     testModeConnected,
+    wasReconnected,
+    dismissReconnected,
     checkConnection,
 
     createProject,

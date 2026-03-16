@@ -2,6 +2,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { SuccessCelebration } from "@/components/success-celebration";
 import { CommandPalette } from "@/components/command-palette";
 import { HomeHeader } from "@/components/home-header";
+import { ConnectionStatusBanner } from "@/components/connection-status-banner";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { HomePanelsProvider } from "@/contexts/home-panels-context";
 import { GenerationProvider } from "@/contexts/generation-context";
@@ -154,6 +155,14 @@ function HomeInner() {
 
         <div className="flex flex-col flex-1 min-w-0">
           <HomeHeader />
+          <ConnectionStatusBanner
+            connectionState={w.connectionState}
+            wasReconnected={w.wasReconnected}
+            dismissReconnected={w.dismissReconnected}
+            onRetry={w.checkConnection}
+            testModeActive={w.testModeActive}
+            testModeConnected={w.testModeConnected}
+          />
 
           <div className="flex-1 overflow-hidden relative">
             <ResizablePanelGroup direction="horizontal">

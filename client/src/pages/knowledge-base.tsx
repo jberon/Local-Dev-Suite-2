@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useLLMConnection } from "@/hooks/use-llm-connection";
 import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -100,6 +101,8 @@ export default function KnowledgeBasePage() {
   const { projectId } = useParams<{ projectId: string }>();
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
+  const { connectionState } = useLLMConnection();
+  const isOffline = connectionState === "disconnected";
 
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [depth, setDepth] = useState<string>("standard");
@@ -288,6 +291,11 @@ export default function KnowledgeBasePage() {
 
   return (
     <div className="min-h-screen bg-background" data-testid="knowledge-base-page">
+      {isOffline && (
+        <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs sticky top-0 z-20" data-testid="banner-kb-offline">
+          <span>Research features require an active connection. Existing entries are still available.</span>
+        </div>
+      )}
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-4">
           <Button
@@ -398,7 +406,7 @@ export default function KnowledgeBasePage() {
 
                   <Button
                     onClick={handleStartResearch}
-                    disabled={selectedTopics.length === 0 || isResearching || researchMutation.isPending}
+                    disabled={selectedTopics.length === 0 || isResearching || researchMutation.isPending || isOffline}
                     className="rounded-lg"
                     data-testid="button-start-research"
                   >

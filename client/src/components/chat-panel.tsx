@@ -184,16 +184,24 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
       )}
 
       {messages.length > 0 && (
-        <ChatInputForm
-          isLoading={isLoading}
-          onSendMessage={onSendMessage}
-          queueStatus={queueStatus}
-          agentMode={agentMode}
-          onAgentModeChange={onAgentModeChange}
-          isModeDisabled={isModeDisabled}
-          isMobile={isMobile}
-          externalPrompt={externalPrompt}
-        />
+        <>
+          {llmConnected === false && (
+            <div className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 border-t border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs" data-testid="chat-offline-notice">
+              <span>AI is offline. You can still browse your project, but generation requires a connection.</span>
+            </div>
+          )}
+          <ChatInputForm
+            isLoading={isLoading}
+            onSendMessage={onSendMessage}
+            queueStatus={queueStatus}
+            agentMode={agentMode}
+            onAgentModeChange={onAgentModeChange}
+            isModeDisabled={isModeDisabled}
+            isMobile={isMobile}
+            externalPrompt={externalPrompt}
+            disabled={llmConnected === false}
+          />
+        </>
       )}
     </div>
   );

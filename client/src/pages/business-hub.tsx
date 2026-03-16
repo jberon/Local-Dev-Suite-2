@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { useLLMConnection } from "@/hooks/use-llm-connection";
 import { useParams, Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -50,6 +51,8 @@ export default function BusinessHubPage() {
   const projectId = params.projectId;
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { connectionState } = useLLMConnection();
+  const isOffline = connectionState === "disconnected";
 
   const [budget, setBudget] = useState("50.00");
   const [pace, setPace] = useState("balanced");
@@ -202,6 +205,12 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
+      {isOffline && (
+        <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs" data-testid="banner-business-hub-offline">
+          <WifiOff className="h-3.5 w-3.5" />
+          <span>AI features are unavailable while LM Studio is disconnected.</span>
+        </div>
+      )}
       <div className="border-b border-border/30 px-6 py-4 space-y-3">
         <div className="flex items-center gap-4">
           <Link href="/">
@@ -251,7 +260,7 @@ export default function BusinessHubPage() {
                 Stop
               </Button>
             ) : (
-              <Button size="sm" className="rounded-xl" onClick={handleStart} disabled={isStarting} data-testid="button-start">
+              <Button size="sm" className="rounded-xl" onClick={handleStart} disabled={isStarting || isOffline} data-testid="button-start">
                 {isStarting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Play className="h-4 w-4 mr-1.5" />}
                 {hub ? "Resume Team" : "Start Team"}
               </Button>

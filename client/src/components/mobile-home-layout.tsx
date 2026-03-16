@@ -2,6 +2,8 @@ import { DreamTeamFullPanel } from "@/components/dream-team-full-panel";
 import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
 import { MobileToolsPanel } from "@/components/mobile-tools-panel";
 import { HomeHeader } from "@/components/home-header";
+import { ConnectionStatusBanner } from "@/components/connection-status-banner";
+import { useWorkspace } from "@/contexts/workspace-context";
 import { SuccessCelebration } from "@/components/success-celebration";
 import { type PlanTask } from "@/components/plan-mode-task-list";
 import { type AgentMode } from "@/components/plan-build-mode-toggle";
@@ -198,6 +200,7 @@ export function MobileHomeLayout({
   previewReady,
 }: MobileHomeLayoutProps) {
   const { toast } = useToast();
+  const w = useWorkspace();
 
   return (
     <div className="flex flex-col h-[100dvh] w-full" data-testid="mobile-layout">
@@ -215,6 +218,14 @@ export function MobileHomeLayout({
         onSelectProject={(id) => setActiveProjectId(id)}
         onOpenShortcuts={() => setShortcutsDialogOpen(true)}
         isMobile
+      />
+      <ConnectionStatusBanner
+        connectionState={w.connectionState}
+        wasReconnected={w.wasReconnected}
+        dismissReconnected={w.dismissReconnected}
+        onRetry={w.checkConnection}
+        testModeActive={w.testModeActive}
+        testModeConnected={w.testModeConnected}
       />
 
       <div className="flex-1 overflow-hidden" style={{ paddingBottom: "calc(4rem + env(safe-area-inset-bottom, 0px))" }} {...swipeHandlers}>

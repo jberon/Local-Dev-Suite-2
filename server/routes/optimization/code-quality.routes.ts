@@ -188,7 +188,7 @@ router.get("/autofix/statistics", asyncHandler(async (_req, res) => {
 
 router.get("/autofix/history", asyncHandler(async (req, res) => {
   const limit = parseInt(req.query.limit as string) || 50;
-  const history = unifiedAutoFixService.getFixHistory(limit);
+  const history = await unifiedAutoFixService.getFixHistory(limit);
   res.json({ history, count: history.length });
 }));
 

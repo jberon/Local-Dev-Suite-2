@@ -239,11 +239,11 @@ export async function registerRoutes(
     });
   });
 
-  app.get("/api/autofix/history", apiRateLimiter, (req, res) => {
+  app.get("/api/autofix/history", apiRateLimiter, async (req, res) => {
     const rawLimit = parseInt(req.query.limit as string) || 20;
     const limit = Math.max(1, Math.min(100, rawLimit));
     const projectId = req.query.projectId as string | undefined;
-    const history = unifiedAutoFixService.getFixHistory(limit, projectId);
+    const history = await unifiedAutoFixService.getFixHistory(limit, projectId);
     res.json(history);
   });
 

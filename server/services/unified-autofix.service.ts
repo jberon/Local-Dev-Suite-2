@@ -3,6 +3,7 @@ import logger from "../lib/logger";
 import { eventBus } from "../lib/event-bus";
 import { type RunResult, type ParsedError } from "./code-runner.service";
 import { type RuntimeError } from "./feedback-manager.service";
+import { storage } from "../storage";
 
 import { RuntimeAutoFixEngine } from "./autofix/runtime-autofix";
 import { StaticAutoFixEngine } from "./autofix/static-autofix";
@@ -81,17 +82,21 @@ interface UnifiedHistoryEntry {
   fixType: "local" | "llm";
 }
 
+const RETENTION_DAYS = 30;
+const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+
 class UnifiedAutoFixService extends BaseService {
   private runtimeEngine: RuntimeAutoFixEngine;
   private staticEngine: StaticAutoFixEngine;
-  private runtimeHistory: UnifiedHistoryEntry[] = [];
-  private maxRuntimeHistory = 200;
+  private retentionTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     super("UnifiedAutoFixService");
     this.runtimeEngine = new RuntimeAutoFixEngine();
     this.staticEngine = new StaticAutoFixEngine();
     this.listenForRuntimeCompletions();
+    this.listenForStaticCompletions();
+    this.startRetentionCleanup();
   }
 
   private listenForRuntimeCompletions(): void {
@@ -105,9 +110,11 @@ class UnifiedAutoFixService extends BaseService {
       source?: string;
     }) => {
       if (payload.fixType !== "llm" || payload.source === "static") return;
-      const entry: UnifiedHistoryEntry = {
-        sessionId: `runtime_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        timestamp: new Date(),
+      const now = Date.now();
+      const sessionId = `runtime_${now}_${Math.random().toString(36).substr(2, 9)}`;
+      this.persistHistoryEntry({
+        id: sessionId,
+        sessionId,
         projectId: payload.projectId,
         errorsFound: payload.errorsFound,
         errorsFixed: payload.errorsFixed,
@@ -116,12 +123,94 @@ class UnifiedAutoFixService extends BaseService {
         strategies: payload.strategies,
         errorCategories: [],
         fixType: "llm",
-      };
-      this.runtimeHistory.push(entry);
-      if (this.runtimeHistory.length > this.maxRuntimeHistory) {
-        this.runtimeHistory.shift();
-      }
+        source: "runtime",
+        createdAt: now,
+      });
     });
+  }
+
+  private listenForStaticCompletions(): void {
+    eventBus.on("autofix:completed", (payload: {
+      projectId: string;
+      errorsFound: number;
+      errorsFixed: number;
+      success: boolean;
+      fixType: string;
+      strategies: string[];
+      source?: string;
+    }) => {
+      if (payload.source !== "static") return;
+      const now = Date.now();
+      const sessionId = `static_${now}_${Math.random().toString(36).substr(2, 9)}`;
+      this.persistHistoryEntry({
+        id: sessionId,
+        sessionId,
+        projectId: payload.projectId,
+        errorsFound: payload.errorsFound,
+        errorsFixed: payload.errorsFixed,
+        attempts: 1,
+        success: payload.success,
+        strategies: payload.strategies,
+        errorCategories: [],
+        fixType: payload.fixType as "local" | "llm",
+        source: "static",
+        createdAt: now,
+      });
+    });
+  }
+
+  private async persistHistoryEntry(entry: {
+    id: string;
+    sessionId: string;
+    projectId?: string;
+    filePath?: string;
+    modelUsed?: string;
+    errorsFound: number;
+    errorsFixed: number;
+    attempts: number;
+    success: boolean;
+    strategies: unknown[];
+    errorCategories: unknown[];
+    fixType: string;
+    durationMs?: number;
+    source: string;
+    createdAt: number;
+  }): Promise<void> {
+    try {
+      await storage.createAutofixHistoryEntry({
+        id: entry.id,
+        sessionId: entry.sessionId,
+        projectId: entry.projectId ?? null,
+        filePath: entry.filePath ?? null,
+        modelUsed: entry.modelUsed ?? null,
+        errorsFound: entry.errorsFound,
+        errorsFixed: entry.errorsFixed,
+        attempts: entry.attempts,
+        success: entry.success,
+        strategies: entry.strategies,
+        errorCategories: entry.errorCategories,
+        fixType: entry.fixType,
+        durationMs: entry.durationMs ?? null,
+        source: entry.source,
+        createdAt: entry.createdAt,
+      });
+    } catch (err) {
+      this.log("Failed to persist autofix history entry", { error: String(err) });
+    }
+  }
+
+  private startRetentionCleanup(): void {
+    this.retentionTimer = setInterval(async () => {
+      try {
+        const cutoff = Date.now() - (RETENTION_DAYS * 24 * 60 * 60 * 1000);
+        const deleted = await storage.deleteAutofixHistoryBefore(cutoff);
+        if (deleted > 0) {
+          this.log("Retention cleanup removed old autofix entries", { deleted, retentionDays: RETENTION_DAYS });
+        }
+      } catch (err) {
+        this.log("Retention cleanup failed", { error: String(err) });
+      }
+    }, RETENTION_INTERVAL_MS);
   }
 
   async fixRuntime(
@@ -321,21 +410,36 @@ class UnifiedAutoFixService extends BaseService {
     return this.staticEngine.buildFixPrompt(code, errors, strategy, modelUsed);
   }
 
-  getFixHistory(limit: number = 50, projectId?: string): UnifiedHistoryEntry[] {
-    const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
-    const staticHistory = this.staticEngine.getFixHistory(500, projectId).map(entry => ({
-      ...entry,
-      fixType: (entry.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm") as "local" | "llm",
-      errorCategories: entry.errorCategories || [],
-    }));
-
-    const runtimeFiltered = projectId
-      ? this.runtimeHistory.filter(e => e.projectId === projectId)
-      : this.runtimeHistory;
-
-    const combined = [...staticHistory, ...runtimeFiltered];
-    combined.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    return combined.slice(-limit);
+  async getFixHistory(limit: number = 50, projectId?: string): Promise<UnifiedHistoryEntry[]> {
+    try {
+      const dbEntries = await storage.getAutofixHistory({
+        projectId,
+        limit,
+      });
+      return dbEntries.map(e => ({
+        sessionId: e.sessionId,
+        timestamp: new Date(e.createdAt),
+        filePath: e.filePath ?? undefined,
+        modelUsed: e.modelUsed ?? undefined,
+        projectId: e.projectId ?? undefined,
+        errorsFound: e.errorsFound,
+        errorsFixed: e.errorsFixed,
+        attempts: e.attempts,
+        success: e.success,
+        strategies: (e.strategies as string[]) ?? [],
+        errorCategories: (e.errorCategories as string[]) ?? [],
+        fixType: (e.fixType as "local" | "llm") ?? "local",
+      }));
+    } catch (err) {
+      this.log("Failed to read fix history from DB, falling back to in-memory", { error: String(err) });
+      const LOCAL_STRATEGIES = ["syntax-targeted", "error-pattern-match", "import-resolution", "style-enforcement"];
+      const staticHistory = this.staticEngine.getFixHistory(500, projectId).map(entry => ({
+        ...entry,
+        fixType: (entry.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm") as "local" | "llm",
+        errorCategories: entry.errorCategories || [],
+      }));
+      return staticHistory.slice(-limit);
+    }
   }
 
   getStatistics(): FixStatistics {
@@ -347,6 +451,10 @@ class UnifiedAutoFixService extends BaseService {
   }
 
   destroy(): void {
+    if (this.retentionTimer) {
+      clearInterval(this.retentionTimer);
+      this.retentionTimer = null;
+    }
     this.runtimeEngine.destroy();
     this.staticEngine.destroy();
     this.log("UnifiedAutoFixService destroyed");

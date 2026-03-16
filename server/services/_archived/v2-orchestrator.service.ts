@@ -743,7 +743,7 @@ class V2OrchestratorService extends BaseService {
     }));
   }
 
-  getClosedLoopFixHistory(limit?: number): ReturnType<typeof unifiedAutoFixService.getFixHistory> {
+  async getClosedLoopFixHistory(limit?: number): ReturnType<typeof unifiedAutoFixService.getFixHistory> {
     return unifiedAutoFixService.getFixHistory(limit);
   }
 

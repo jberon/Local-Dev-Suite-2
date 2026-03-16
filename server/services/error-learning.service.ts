@@ -1,5 +1,6 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
+import { storage } from "../storage";
 
 interface ErrorPattern {
   id: string;
@@ -37,6 +38,7 @@ class ErrorLearningService extends BaseService {
   private maxHistorySize: number = 500;
   private modelErrorTracking: ManagedMap<string, { errors: number; fixed: number; patterns: Map<string, number> }>;
   private fixSuccessTracking: ManagedMap<string, { attempts: number; successes: number }>;
+  private dbLoaded = false;
 
   private constructor() {
     super("ErrorLearningService");
@@ -45,6 +47,7 @@ class ErrorLearningService extends BaseService {
     this.modelErrorTracking = this.createManagedMap<string, { errors: number; fixed: number; patterns: Map<string, number> }>({ maxSize: 200, strategy: "lru" });
     this.fixSuccessTracking = this.createManagedMap<string, { attempts: number; successes: number }>({ maxSize: 200, strategy: "lru" });
     this.initializeCommonPatterns();
+    this.loadLearnedPatternsFromDB();
   }
 
   static getInstance(): ErrorLearningService {
@@ -52,6 +55,35 @@ class ErrorLearningService extends BaseService {
       ErrorLearningService.instance = new ErrorLearningService();
     }
     return ErrorLearningService.instance;
+  }
+
+  private async loadLearnedPatternsFromDB(): Promise<void> {
+    try {
+      const dbPatterns = await storage.getLearnedErrorPatterns();
+      for (const p of dbPatterns) {
+        try {
+          this.errorPatterns.set(p.id, {
+            id: p.id,
+            pattern: p.patternName,
+            regex: new RegExp(p.regex, "i"),
+            category: p.category as ErrorPattern["category"],
+            frequency: p.frequency,
+            lastSeen: new Date(p.lastSeen),
+            prevention: p.prevention,
+            autoFix: p.autoFix ?? undefined,
+            modelFamily: p.modelFamily ?? undefined,
+          });
+        } catch {
+          this.log("Skipped invalid regex pattern from DB", { id: p.id });
+        }
+      }
+      this.dbLoaded = true;
+      if (dbPatterns.length > 0) {
+        this.log("Loaded learned patterns from DB", { count: dbPatterns.length });
+      }
+    } catch (err) {
+      this.log("Failed to load learned patterns from DB", { error: String(err) });
+    }
   }
 
   private initializeCommonPatterns(): void {
@@ -188,6 +220,10 @@ class ErrorLearningService extends BaseService {
         pattern.frequency++;
         pattern.lastSeen = new Date();
         
+        if (pattern.id.startsWith("learned_")) {
+          this.persistPatternUpdate(pattern);
+        }
+
         this.log("Error pattern matched", {
           pattern: pattern.pattern,
           frequency: pattern.frequency,
@@ -262,7 +298,7 @@ class ErrorLearningService extends BaseService {
         const newPattern = this.extractPattern(occurrence.errorMessage);
         if (newPattern) {
           const id = `learned_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-          this.errorPatterns.set(id, {
+          const pattern: ErrorPattern = {
             id,
             pattern: newPattern.pattern,
             regex: new RegExp(newPattern.regex, "i"),
@@ -271,7 +307,10 @@ class ErrorLearningService extends BaseService {
             lastSeen: new Date(),
             prevention: `This error has occurred ${similarErrors.length} times. Consider reviewing the related code patterns.`,
             modelFamily: occurrence.modelUsed,
-          });
+          };
+          this.errorPatterns.set(id, pattern);
+
+          this.persistNewLearnedPattern(pattern, newPattern.regex);
 
           this.log("New error pattern learned", { 
             pattern: newPattern.pattern,
@@ -279,6 +318,47 @@ class ErrorLearningService extends BaseService {
           });
         }
       }
+    }
+  }
+
+  private async persistPatternUpdate(pattern: ErrorPattern): Promise<void> {
+    try {
+      await storage.upsertLearnedErrorPattern({
+        id: pattern.id,
+        patternName: pattern.pattern,
+        regex: pattern.regex.source,
+        category: pattern.category,
+        frequency: pattern.frequency,
+        lastSeen: pattern.lastSeen.getTime(),
+        prevention: pattern.prevention,
+        autoFix: pattern.autoFix ?? null,
+        modelFamily: pattern.modelFamily ?? null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    } catch (err) {
+      this.log("Failed to persist pattern update", { id: pattern.id, error: String(err) });
+    }
+  }
+
+  private async persistNewLearnedPattern(pattern: ErrorPattern, regexSource: string): Promise<void> {
+    try {
+      const now = Date.now();
+      await storage.upsertLearnedErrorPattern({
+        id: pattern.id,
+        patternName: pattern.pattern,
+        regex: regexSource,
+        category: pattern.category,
+        frequency: pattern.frequency,
+        lastSeen: now,
+        prevention: pattern.prevention,
+        autoFix: pattern.autoFix ?? null,
+        modelFamily: pattern.modelFamily ?? null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    } catch (err) {
+      this.log("Failed to persist new learned pattern", { id: pattern.id, error: String(err) });
     }
   }
 

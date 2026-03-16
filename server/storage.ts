@@ -1,8 +1,8 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry } from "@shared/schema";
-import { eq, desc, sql, and, isNull, gt } from "drizzle-orm";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry } from "@shared/schema";
+import { eq, desc, sql, and, isNull, gt, lt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
 export type ProjectSummary = Pick<Project, "id" | "name" | "description" | "createdAt" | "updatedAt"> & {
@@ -73,6 +73,14 @@ export interface IStorage {
   deleteKnowledgeEntry(id: string): Promise<boolean>;
   searchKnowledgeEntries(projectId: string, query: string, limit?: number): Promise<KBResearchEntry[]>;
   getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number>;
+
+  createAutofixHistoryEntry(data: InsertAutofixHistoryEntry): Promise<AutofixHistoryEntry>;
+  getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]>;
+  deleteAutofixHistoryBefore(cutoffTimestamp: number): Promise<number>;
+
+  getLearnedErrorPatterns(): Promise<Array<typeof learnedErrorPatterns.$inferSelect>>;
+  upsertLearnedErrorPattern(data: typeof learnedErrorPatterns.$inferInsert): Promise<typeof learnedErrorPatterns.$inferSelect>;
+  deleteLearnedErrorPattern(id: string): Promise<boolean>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -460,6 +468,75 @@ export class MemoryStorage implements IStorage {
   }
   async getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number> {
     return Array.from(this.memKBEntries.values()).filter(e => e.knowledgeBaseId === knowledgeBaseId).length;
+  }
+
+  private memAutofixHistory: AutofixHistoryEntry[] = [];
+  private memLearnedPatterns = new Map<string, typeof learnedErrorPatterns.$inferSelect>();
+
+  async createAutofixHistoryEntry(data: InsertAutofixHistoryEntry): Promise<AutofixHistoryEntry> {
+    const entry: AutofixHistoryEntry = {
+      id: data.id ?? randomUUID(),
+      sessionId: data.sessionId,
+      projectId: data.projectId ?? null,
+      filePath: data.filePath ?? null,
+      modelUsed: data.modelUsed ?? null,
+      errorsFound: data.errorsFound ?? 0,
+      errorsFixed: data.errorsFixed ?? 0,
+      attempts: data.attempts ?? 1,
+      success: data.success ?? false,
+      strategies: data.strategies ?? [],
+      errorCategories: data.errorCategories ?? [],
+      fixType: data.fixType ?? "local",
+      durationMs: data.durationMs ?? null,
+      source: data.source ?? "static",
+      createdAt: data.createdAt,
+    };
+    this.memAutofixHistory.push(entry);
+    return entry;
+  }
+
+  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]> {
+    let entries = [...this.memAutofixHistory];
+    if (options?.projectId) entries = entries.filter(e => e.projectId === options.projectId);
+    if (options?.since) entries = entries.filter(e => e.createdAt > options.since!);
+    entries.sort((a, b) => b.createdAt - a.createdAt);
+    const offset = options?.offset ?? 0;
+    const limit = options?.limit ?? 100;
+    return entries.slice(offset, offset + limit);
+  }
+
+  async deleteAutofixHistoryBefore(cutoffTimestamp: number): Promise<number> {
+    const before = this.memAutofixHistory.length;
+    this.memAutofixHistory = this.memAutofixHistory.filter(e => e.createdAt >= cutoffTimestamp);
+    return before - this.memAutofixHistory.length;
+  }
+
+  async getLearnedErrorPatterns(): Promise<Array<typeof learnedErrorPatterns.$inferSelect>> {
+    return Array.from(this.memLearnedPatterns.values());
+  }
+
+  async upsertLearnedErrorPattern(data: typeof learnedErrorPatterns.$inferInsert): Promise<typeof learnedErrorPatterns.$inferSelect> {
+    const now = Date.now();
+    const existing = this.memLearnedPatterns.get(data.id);
+    const entry = {
+      id: data.id,
+      patternName: data.patternName,
+      regex: data.regex,
+      category: data.category,
+      frequency: data.frequency ?? existing?.frequency ?? 0,
+      lastSeen: data.lastSeen,
+      prevention: data.prevention,
+      autoFix: data.autoFix ?? null,
+      modelFamily: data.modelFamily ?? null,
+      createdAt: existing?.createdAt ?? data.createdAt ?? now,
+      updatedAt: data.updatedAt ?? now,
+    };
+    this.memLearnedPatterns.set(data.id, entry);
+    return entry;
+  }
+
+  async deleteLearnedErrorPattern(id: string): Promise<boolean> {
+    return this.memLearnedPatterns.delete(id);
   }
 }
 
@@ -1183,6 +1260,58 @@ export class DatabaseStorage implements IStorage {
   async getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number> {
     const [result] = await db!.select({ count: sql<number>`count(*)::int` }).from(kbResearchEntries).where(eq(kbResearchEntries.knowledgeBaseId, knowledgeBaseId));
     return result?.count ?? 0;
+  }
+
+  async createAutofixHistoryEntry(data: InsertAutofixHistoryEntry): Promise<AutofixHistoryEntry> {
+    const [row] = await db!.insert(autofixHistory).values(data).returning();
+    return row;
+  }
+
+  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]> {
+    const conditions = [];
+    if (options?.projectId) conditions.push(eq(autofixHistory.projectId, options.projectId));
+    if (options?.since) conditions.push(gt(autofixHistory.createdAt, options.since));
+
+    const query = db!.select().from(autofixHistory)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(autofixHistory.createdAt))
+      .limit(options?.limit ?? 100)
+      .offset(options?.offset ?? 0);
+
+    return await query;
+  }
+
+  async deleteAutofixHistoryBefore(cutoffTimestamp: number): Promise<number> {
+    const result = await db!.delete(autofixHistory)
+      .where(lt(autofixHistory.createdAt, cutoffTimestamp))
+      .returning();
+    return result.length;
+  }
+
+  async getLearnedErrorPatterns(): Promise<Array<typeof learnedErrorPatterns.$inferSelect>> {
+    return db!.select().from(learnedErrorPatterns).orderBy(desc(learnedErrorPatterns.frequency));
+  }
+
+  async upsertLearnedErrorPattern(data: typeof learnedErrorPatterns.$inferInsert): Promise<typeof learnedErrorPatterns.$inferSelect> {
+    const [row] = await db!.insert(learnedErrorPatterns).values(data)
+      .onConflictDoUpdate({
+        target: learnedErrorPatterns.id,
+        set: {
+          frequency: data.frequency ?? sql`${learnedErrorPatterns.frequency}`,
+          lastSeen: data.lastSeen,
+          prevention: data.prevention,
+          autoFix: data.autoFix ?? null,
+          modelFamily: data.modelFamily ?? null,
+          updatedAt: data.updatedAt ?? Date.now(),
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async deleteLearnedErrorPattern(id: string): Promise<boolean> {
+    const result = await db!.delete(learnedErrorPatterns).where(eq(learnedErrorPatterns.id, id)).returning();
+    return result.length > 0;
   }
 }
 

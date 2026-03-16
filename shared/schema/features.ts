@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, index, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 
 export const promptTemplateCategories = ["dashboard", "ecommerce", "social", "productivity", "landing", "portfolio", "utility", "game"] as const;
@@ -238,3 +238,44 @@ export type ReviewFinding = z.infer<typeof reviewFindingSchema>;
 export type CodeReview = z.infer<typeof codeReviewSchema>;
 export type CodeReviewDb = typeof codeReviews.$inferSelect;
 export type InsertCodeReview = z.infer<typeof insertCodeReviewSchema>;
+
+export const autofixHistory = pgTable("autofix_history", {
+  id: varchar("id", { length: 64 }).primaryKey(),
+  sessionId: varchar("session_id", { length: 128 }).notNull(),
+  projectId: varchar("project_id", { length: 36 }),
+  filePath: text("file_path"),
+  modelUsed: text("model_used"),
+  errorsFound: integer("errors_found").notNull().default(0),
+  errorsFixed: integer("errors_fixed").notNull().default(0),
+  attempts: integer("attempts").notNull().default(1),
+  success: boolean("success").notNull().default(false),
+  strategies: jsonb("strategies").notNull().default([]),
+  errorCategories: jsonb("error_categories").notNull().default([]),
+  fixType: varchar("fix_type", { length: 20 }).notNull().default("local"),
+  durationMs: integer("duration_ms"),
+  source: varchar("source", { length: 20 }).notNull().default("static"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("idx_autofix_history_project_id").on(table.projectId),
+  index("idx_autofix_history_created_at").on(table.createdAt),
+]);
+
+export const insertAutofixHistorySchema = createInsertSchema(autofixHistory);
+export type AutofixHistoryEntry = typeof autofixHistory.$inferSelect;
+export type InsertAutofixHistoryEntry = typeof autofixHistory.$inferInsert;
+
+export const learnedErrorPatterns = pgTable("learned_error_patterns", {
+  id: varchar("id", { length: 128 }).primaryKey(),
+  patternName: text("pattern_name").notNull(),
+  regex: text("regex").notNull(),
+  category: varchar("category", { length: 30 }).notNull(),
+  frequency: integer("frequency").notNull().default(0),
+  lastSeen: bigint("last_seen", { mode: "number" }).notNull(),
+  prevention: text("prevention").notNull(),
+  autoFix: text("auto_fix"),
+  modelFamily: text("model_family"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("idx_learned_error_patterns_category").on(table.category),
+]);

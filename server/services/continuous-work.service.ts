@@ -4,6 +4,7 @@ import { storage } from "../storage";
 import { getErrorMessage } from "../lib/errors";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import { llmContinuousPlanSchema, llmContinuousValidationSchema, llmContinuousDocSchema, llmContinuousDecisionSchema } from "../lib/llm-response-schemas";
+import { JSON_ASSISTANT_SYSTEM } from "../prompts/assistants";
 import type { SSEConnection } from "../lib/sse";
 
 export type ContinuousPhase = "idle" | "planning" | "building" | "validating" | "documenting" | "deciding" | "paused";
@@ -463,7 +464,7 @@ Respond in JSON: {"continue": true/false, "reason": "why", "nextFocus": "what to
       const response = await client.chat.completions.create({
         model,
         messages: [
-          { role: "system", content: "You are a helpful AI assistant that always responds in valid JSON when asked to." },
+          { role: "system", content: JSON_ASSISTANT_SYSTEM },
           { role: "user", content: prompt },
         ],
         temperature: 0.7,

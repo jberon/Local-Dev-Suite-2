@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { storage } from "../storage";
 import { LLM } from "../lib/constants";
+import { ASSIST_PROMPTS } from "../prompts/assistants";
 import { 
   createLLMClient, 
   checkConnection, 
@@ -309,16 +310,10 @@ router.post("/assist", llmRateLimiter, asyncHandler(async (req, res) => {
     temperature: LLM_DEFAULTS.temperature.planner,
   });
 
-  const systemPrompts: Record<string, string> = {
-    explain: "You are a helpful coding assistant. Explain code clearly and concisely for developers of all skill levels.",
-    fix: "You are an expert code debugger. Identify bugs and issues, then provide the corrected code. Return the fixed code in a code block.",
-    improve: "You are a code quality expert. Suggest improvements for readability, performance, and best practices. Return the improved code in a code block.",
-  };
-
   const response = await openai.chat.completions.create({
     model: isCloud ? (settings.model || "gpt-4o-mini") : (settings.model || "local-model"),
     messages: [
-      { role: "system", content: systemPrompts[action] },
+      { role: "system", content: ASSIST_PROMPTS[action] },
       { role: "user", content: prompt },
     ],
     temperature: LLM_DEFAULTS.temperature.planner,

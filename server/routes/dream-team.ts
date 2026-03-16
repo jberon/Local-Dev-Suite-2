@@ -8,6 +8,7 @@ import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
 import { safeParseJSON } from "../services/orchestrator/json-parser";
 import { llmDiscussionMessagesSchema } from "../lib/llm-response-schemas";
+import { DISCUSSION_SIMULATION_SYSTEM } from "../prompts/assistants";
 import { createSSEConnection } from "../lib/sse";
 import { dreamTeamRateLimit } from "../middleware/rate-limiter";
 
@@ -285,26 +286,7 @@ router.post("/discuss", dreamTeamRateLimit, asyncHandler(async (req, res) => {
     `- ${p.name} (${p.title}): Focuses on ${p.focus.join(", ")}. ${p.personality}`
   ).join("\n");
 
-  const systemPrompt = `You are simulating a collaborative discussion between expert advisors reviewing a software development decision. Each persona has a unique perspective and expertise.
-
-THE EXPERTS:
-${personaDescriptions}
-
-DISCUSSION FORMAT:
-Generate a realistic discussion where each expert shares their perspective on the topic. Output as JSON array with this structure:
-[
-  {"personaId": "persona-id", "content": "their comment", "type": "opinion|concern|suggestion|approval|question"},
-  ...
-]
-
-Keep each response concise but insightful (1-3 sentences). After all perspectives, add a final entry summarizing the team's recommendation.
-
-Rules:
-1. Each persona must contribute ${config.messagesPerPersona} message(s)
-2. Responses should reflect each persona's unique focus areas
-3. Include a mix of opinions, concerns, and suggestions
-4. End with a clear recommendation that synthesizes all perspectives
-5. Be practical and actionable`;
+  const systemPrompt = DISCUSSION_SIMULATION_SYSTEM(personaDescriptions, config.messagesPerPersona);
 
   const client = createLLMClient({ endpoint: endpoint || LLM.DEFAULT_ENDPOINT });
   

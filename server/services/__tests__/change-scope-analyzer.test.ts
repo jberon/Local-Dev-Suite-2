@@ -139,6 +139,82 @@ describe("ChangeScopeAnalyzerService", () => {
     });
   });
 
+  describe("micro-edit fast-path", () => {
+    it("detects color change as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("change the background color to blue", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+      expect(result.reason).toContain("Micro-edit");
+      expect(result.estimatedChangeRatio).toBe(0.05);
+    });
+
+    it("detects button size change as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("make the button bigger", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+      expect(result.reason).toContain("Micro-edit");
+    });
+
+    it("detects text change as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("change the label to Welcome", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("detects padding change as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("increase the padding on the card", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("detects hide/show toggle as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("hide the icon", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("detects center alignment as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("center the text", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("detects typo fix as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("fix the typo in the header", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("detects make-it-color as micro-edit", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("make it dark", SAMPLE_CODE);
+      expect(result.strategy).toBe("targeted-patch");
+    });
+
+    it("does NOT treat complex requests as micro-edits", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("add a new authentication system with login and signup", SAMPLE_CODE);
+      expect(result.reason).not.toContain("Micro-edit");
+    });
+
+    it("still returns full-regen for redesign even with micro-edit keywords", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("redesign from scratch and change the color", SAMPLE_CODE);
+      expect(result.strategy).toBe("full-regeneration");
+    });
+
+    it("blocks micro-edit when mixed with major intent", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("change the button color and add a new authentication system", SAMPLE_CODE);
+      expect(result.reason).not.toContain("Micro-edit");
+    });
+
+    it("blocks micro-edit for refactor requests", () => {
+      const result = changeScopeAnalyzerService.analyzeScope("change the color and refactor the component", SAMPLE_CODE);
+      expect(result.reason).not.toContain("Micro-edit");
+    });
+
+    it("finds best-matching file in multi-file micro-edit", () => {
+      const sidebarCode = `function Sidebar() {\n  return <nav className="bg-blue-500"><ul><li>Home</li></ul></nav>;\n}\nexport default Sidebar;\n`.repeat(5);
+      const files = [
+        { path: "App.tsx", content: SAMPLE_CODE },
+        { path: "Sidebar.tsx", content: sidebarCode },
+      ];
+      const result = changeScopeAnalyzerService.analyzeScope("change the color of the Sidebar", SAMPLE_CODE, files);
+      expect(result.strategy).toBe("targeted-patch");
+      expect(result.affectedFiles[0].path).toBe("Sidebar.tsx");
+    });
+  });
+
   describe("buildPatchContext", () => {
     it("returns empty string for empty affected files", () => {
       expect(changeScopeAnalyzerService.buildPatchContext({

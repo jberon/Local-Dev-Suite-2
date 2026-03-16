@@ -10,6 +10,7 @@ import { logger } from "../lib/logger";
 import { LLM } from "../lib/constants";
 import { safeParseJSON } from "../services/orchestrator/json-parser";
 import { llmAnalyticsInsightsSchema } from "../lib/llm-response-schemas";
+import { ANALYTICS_SYSTEM, ANALYTICS_QUERY_SYSTEM, ANALYTICS_INSIGHTS_TEMPLATE, ANALYTICS_QUERY_TEMPLATE } from "../prompts/analytics";
 
 const router = Router();
 
@@ -104,39 +105,22 @@ router.post("/generate-insights", asyncHandler(async (req, res) => {
     temperature: LLM_DEFAULTS.temperature.builder,
   });
 
-  const analysisPrompt = `You are an analytics expert. Analyze this app usage data and provide actionable insights.
-
-DATA SUMMARY:
-- Total generations: ${overview.totalGenerations}
-- Success rate: ${overview.successRate.toFixed(1)}%
-- Average generation time: ${(overview.averageGenerationTime / 1000).toFixed(1)}s
-- Positive feedback: ${overview.feedbackStats.positive}
-- Negative feedback: ${overview.feedbackStats.negative}
-- Template usage: ${JSON.stringify(overview.templateUsage)}
-
-RECENT TRENDS (last 7 days):
-${overview.recentTrends.map(t => `${t.date}: ${t.generations} generations, ${t.successes} successes`).join('\n')}
-
-SAMPLE POSITIVE FEEDBACK PROMPTS:
-${positivePrompts.slice(0, 5).map(f => `- "${f.prompt.substring(0, 100)}..."`).join('\n')}
-
-SAMPLE NEGATIVE FEEDBACK:
-${recentFeedbacks.filter(f => f.rating === 'negative').slice(0, 5).map(f => `- "${f.comment || 'No comment'}"`).join('\n')}
-
-Based on this data, provide 3-5 specific, actionable insights. For each insight include:
-1. A clear title
-2. Description of what the data shows
-3. Whether it's actionable (yes/no)
-4. Priority (high/medium/low)
-5. Type (pattern/recommendation/trend/warning)
-
-Output as JSON array:
-[{"title": "...", "description": "...", "actionable": true, "priority": "high", "type": "recommendation"}]`;
+  const analysisPrompt = ANALYTICS_INSIGHTS_TEMPLATE({
+    totalGenerations: overview.totalGenerations,
+    successRate: overview.successRate.toFixed(1),
+    avgGenTime: (overview.averageGenerationTime / 1000).toFixed(1),
+    positiveFeedback: overview.feedbackStats.positive,
+    negativeFeedback: overview.feedbackStats.negative,
+    templateUsage: JSON.stringify(overview.templateUsage),
+    recentTrends: overview.recentTrends.map(t => `${t.date}: ${t.generations} generations, ${t.successes} successes`).join('\n'),
+    positivePrompts: positivePrompts.slice(0, 5).map(f => `- "${f.prompt.substring(0, 100)}..."`).join('\n'),
+    negativeFeedbackSamples: recentFeedbacks.filter(f => f.rating === 'negative').slice(0, 5).map(f => `- "${f.comment || 'No comment'}"`).join('\n'),
+  });
 
   const response = await openai.chat.completions.create({
     model: settings.model || "local-model",
     messages: [
-      { role: "system", content: "You are a data analyst. Respond only with valid JSON arrays." },
+      { role: "system", content: ANALYTICS_SYSTEM },
       { role: "user", content: analysisPrompt },
     ],
     temperature: 0.5,
@@ -195,26 +179,21 @@ router.post("/query", asyncHandler(async (req, res) => {
     temperature: LLM_DEFAULTS.temperature.planner,
   });
 
-  const queryPrompt = `You are an analytics assistant. Answer the user's question about their app generation data.
-
-CURRENT DATA:
-- Total generations: ${overview.totalGenerations}
-- Success rate: ${overview.successRate.toFixed(1)}%
-- Successful: ${overview.successfulGenerations}, Failed: ${overview.failedGenerations}
-- Average generation time: ${(overview.averageGenerationTime / 1000).toFixed(1)} seconds
-- Template usage: ${JSON.stringify(overview.templateUsage)}
-
-RECENT TRENDS (last 7 days):
-${overview.recentTrends.map(t => `${t.date}: ${t.generations} generations, ${t.successes} successful`).join('\n')}
-
-USER QUESTION: "${query}"
-
-Provide a clear, helpful answer based on the data. Be specific with numbers when relevant. Keep the response concise but informative.`;
+  const queryPrompt = ANALYTICS_QUERY_TEMPLATE({
+    totalGenerations: overview.totalGenerations,
+    successRate: overview.successRate.toFixed(1),
+    successfulGenerations: overview.successfulGenerations,
+    failedGenerations: overview.failedGenerations,
+    avgGenTime: (overview.averageGenerationTime / 1000).toFixed(1),
+    templateUsage: JSON.stringify(overview.templateUsage),
+    recentTrends: overview.recentTrends.map(t => `${t.date}: ${t.generations} generations, ${t.successes} successful`).join('\n'),
+    query,
+  });
 
   const response = await openai.chat.completions.create({
     model: settings.model || "local-model",
     messages: [
-      { role: "system", content: "You are a helpful analytics assistant. Give clear, data-driven answers." },
+      { role: "system", content: ANALYTICS_QUERY_SYSTEM },
       { role: "user", content: queryPrompt },
     ],
     temperature: 0.3,

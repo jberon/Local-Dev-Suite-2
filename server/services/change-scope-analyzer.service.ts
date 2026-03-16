@@ -71,6 +71,40 @@ class ChangeScopeAnalyzerService extends BaseService {
       ? files
       : [{ path: "App.tsx", content: existingCode }];
 
+    if (this.isMicroEdit(userPrompt) && !this.hasMajorChangeIntent(userPrompt)) {
+      const targetKeywords = this.extractTargetKeywords(userPrompt);
+
+      let bestFile = fileList[0];
+      let bestAffected: CodeSection[] = [];
+      let bestScore = 0;
+
+      for (const file of fileList) {
+        const sections = this.parseCodeSections(file.content);
+        const affected = this.findAffectedSections(sections, userPrompt, targetKeywords);
+        const score = affected.length;
+        if (score > bestScore) {
+          bestScore = score;
+          bestFile = file;
+          bestAffected = affected;
+        }
+      }
+
+      const allSections = this.parseCodeSections(bestFile.content);
+      const contextSections = bestAffected.length > 0 ? this.findContextSections(allSections, bestAffected) : [];
+
+      return {
+        strategy: "targeted-patch",
+        reason: "Micro-edit detected — fast-path to targeted patch",
+        affectedFiles: [{
+          path: bestFile.path,
+          affectedSections: bestAffected.length > 0 ? bestAffected.slice(0, 2) : allSections.filter(s => s.type === "component").slice(0, 1),
+          contextSections,
+          fullContent: bestFile.content,
+        }],
+        estimatedChangeRatio: 0.05,
+      };
+    }
+
     const targetKeywords = this.extractTargetKeywords(userPrompt);
     const affectedFiles: ChangeScope["affectedFiles"] = [];
 
@@ -116,7 +150,7 @@ class ChangeScopeAnalyzerService extends BaseService {
     if (changeRatio <= 0.3 && affectedFiles.length <= 2) {
       strategy = "targeted-patch";
       reason = `Narrow change scope (~${Math.round(changeRatio * 100)}% of code affected)`;
-    } else if (changeRatio <= 0.6) {
+    } else if (changeRatio <= 0.5) {
       strategy = "section-rewrite";
       reason = `Moderate change scope (~${Math.round(changeRatio * 100)}% of code affected)`;
     } else {
@@ -390,6 +424,34 @@ class ChangeScopeAnalyzerService extends BaseService {
     }
 
     return context;
+  }
+
+  private hasMajorChangeIntent(prompt: string): boolean {
+    const majorPatterns = [
+      /\b(add|implement|create|build)\s+(a\s+)?(new\s+)?(page|route|system|feature|module|database|schema|api|endpoint|auth|authentication|authorization)\b/i,
+      /\b(integrate|connect|setup|configure)\s+(a\s+)?(new\s+)?(database|api|service|provider|payment|webhook)\b/i,
+      /\b(refactor|restructure|reorganize|migrate)\b/i,
+      /\b(add|implement)\s+(login|signup|registration|checkout|payment|dashboard)\b/i,
+      /\band\s+(add|implement|create|build)\b/i,
+    ];
+    return majorPatterns.some(p => p.test(prompt));
+  }
+
+  private isMicroEdit(prompt: string): boolean {
+    const microPatterns = [
+      /\b(change|update|set|make|switch)\s+(the\s+)?(color|colour|background|bg)\b/i,
+      /\b(make|change)\s+(the\s+)?(button|text|font|heading|title|label)\s+(bigger|smaller|larger|bolder|lighter|italic)\b/i,
+      /\b(change|update|set)\s+(the\s+)?(font[\s-]?size|text[\s-]?size|size)\b/i,
+      /\b(add|remove|change|update)\s+(the\s+)?(border|shadow|padding|margin|spacing|gap|radius|rounded)\b/i,
+      /\b(change|update|fix|correct)\s+(the\s+)?(text|label|title|heading|placeholder|tooltip)\s+(to|from|that\s+says)\b/i,
+      /\b(hide|show|toggle|remove|disable|enable)\s+(the\s+)?(button|link|icon|image|badge|spinner|divider)\b/i,
+      /\b(center|align|move)\s+(the\s+)?(text|button|image|icon|title|heading|content)\b/i,
+      /\b(increase|decrease|reduce|bump)\s+(the\s+)?(padding|margin|spacing|gap|font|size|width|height|opacity)\b/i,
+      /\b(make\s+it|change\s+it\s+to)\s+(red|blue|green|white|black|gray|grey|purple|orange|yellow|pink|dark|light)\b/i,
+      /\b(rename|change\s+the\s+name)\b/i,
+      /\bfix\s+(the\s+)?(typo|spelling|capitalization)\b/i,
+    ];
+    return microPatterns.some(p => p.test(prompt));
   }
 
   private isFullRegenRequest(prompt: string): boolean {

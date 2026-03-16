@@ -83,9 +83,20 @@ function getErrorConfig(errorType: ErrorType): { icon: typeof AlertTriangle; tit
   }
 }
 
-function getContextAction(errorType: ErrorType, context?: string): { label: string; path: string } | null {
+function getContextAction(errorType: ErrorType, context?: string, classification?: ErrorClassification | null): { label: string; path: string } | null {
   if (context === "preview" && errorType === "render_error") {
     return null;
+  }
+  if (classification?.settingsPath) {
+    const labels: Record<string, string> = {
+      "Connection Error": "Check Connection",
+      "Authentication Error": "Update API Key",
+      "Access Denied": "Check Permissions",
+      "Timeout Error": "Switch Model",
+      "Memory Error": "Change Profile",
+      "Model Not Found": "Configure Model",
+    };
+    return { label: labels[classification.type] || "Open Settings", path: classification.settingsPath };
   }
   if (errorType === "network") {
     return { label: "Check Settings", path: "/settings" };
@@ -197,7 +208,7 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
       const config = getErrorConfig(errorType);
       const Icon = config.icon;
       const canRetry = config.retryable && retryCount < this.maxRetries;
-      const contextAction = getContextAction(errorType, this.props.context);
+      const contextAction = getContextAction(errorType, this.props.context, classification);
 
       return (
         <div className="flex items-center justify-center h-full p-4" data-testid="error-boundary-fallback">

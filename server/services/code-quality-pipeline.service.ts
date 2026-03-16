@@ -6,6 +6,7 @@ import { runReactJsxPass } from "./code-quality/react-jsx-pass";
 import { runImportDependencyResolution } from "./code-quality/import-pass";
 import { runCodeCompleteness } from "./code-quality/completeness-pass";
 import { runCommonLLMMistakes } from "./code-quality/llm-cleanup-pass";
+import { runUIQualityPass } from "./code-quality/ui-quality-pass";
 
 export type { Issue, PassResult, QualityReport, AnalyzeOptions } from "./code-quality/types";
 
@@ -101,12 +102,19 @@ class CodeQualityPipelineService extends BaseService implements PressureReliefCa
     currentCode = afterPass5;
     passResults.push(this.buildPassResult("Common LLM Mistakes", issues5, pass5Start));
 
+    const pass6Start = Date.now();
+    const { code: afterPass6, issues: issues6 } =
+      runUIQualityPass(currentCode);
+    currentCode = afterPass6;
+    passResults.push(this.buildPassResult("UI Quality", issues6, pass6Start));
+
     const allIssues = [
       ...issues1,
       ...issues2,
       ...issues3,
       ...issues4,
       ...issues5,
+      ...issues6,
     ];
     const totalFound = allIssues.length;
     const totalFixed = allIssues.filter((i) => i.fixed).length;

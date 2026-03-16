@@ -1,5 +1,6 @@
 import { BaseService } from "../../lib/base-service";
 import { getActiveLLMClient, LLM_DEFAULTS } from "../../llm-client";
+import { AGENT_EXECUTION_SYSTEM } from "../../prompts/assistants";
 import type OpenAI from "openai";
 import type { AgentJob } from "@shared/agent-types";
 import { getErrorMessage } from "../../lib/errors";
@@ -44,14 +45,12 @@ export class ExecutionEngine extends BaseService {
     this.delegate.updateJobProgress(job.id, "Connecting to LLM...", 10, "[Connecting to LLM...]\n");
 
     try {
-      const systemPrompt = `You are an expert full-stack developer. Generate clean, production-ready code for the following request. Output complete file contents with clear file path markers like "// FILE: path/to/file.tsx".`;
-
       const modelToUse = job.model || llm.model;
 
       const response = await llm.client.chat.completions.create({
         model: modelToUse,
         messages: [
-          { role: "system", content: systemPrompt },
+          { role: "system", content: AGENT_EXECUTION_SYSTEM },
           { role: "user", content: job.prompt }
         ],
         stream: true,

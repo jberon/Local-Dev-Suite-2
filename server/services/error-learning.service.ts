@@ -84,6 +84,48 @@ class ErrorLearningService extends BaseService {
     } catch (err) {
       this.log("Failed to load learned patterns from DB", { error: String(err) });
     }
+    this.loadStatsFromDB();
+  }
+
+  private async loadStatsFromDB(): Promise<void> {
+    try {
+      const entries = await storage.getAutofixHistory({ limit: 1000 });
+      if (entries.length === 0) return;
+
+      for (const entry of entries) {
+        this.errorHistory.push({
+          errorMessage: `[restored] ${entry.source ?? "unknown"} fix session`,
+          code: "",
+          filePath: entry.filePath ?? undefined,
+          timestamp: new Date(entry.createdAt),
+          wasFixed: entry.success,
+          fixApplied: entry.success ? "auto-fix" : undefined,
+          modelUsed: entry.modelUsed ?? undefined,
+        });
+
+        if (entry.modelUsed) {
+          const existing = this.modelErrorTracking.get(entry.modelUsed);
+          if (existing) {
+            existing.errors += entry.errorsFound;
+            existing.fixed += entry.errorsFixed;
+          } else {
+            this.modelErrorTracking.set(entry.modelUsed, {
+              errors: entry.errorsFound,
+              fixed: entry.errorsFixed,
+              patterns: new Map(),
+            });
+          }
+        }
+      }
+
+      while (this.errorHistory.length > this.maxHistorySize) {
+        this.errorHistory.shift();
+      }
+
+      this.log("Loaded error-learning stats from autofix history DB", { entries: entries.length });
+    } catch (err) {
+      this.log("Failed to load stats from DB", { error: String(err) });
+    }
   }
 
   private initializeCommonPatterns(): void {

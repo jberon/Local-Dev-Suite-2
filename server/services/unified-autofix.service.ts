@@ -148,6 +148,11 @@ class UnifiedAutoFixService extends BaseService {
       success: boolean;
       fixType: string;
       strategies: string[];
+      errorCategories?: string[];
+      durationMs?: number | null;
+      attempts?: number;
+      filePath?: string;
+      modelUsed?: string;
       source?: string;
     }) => {
       if (payload.source !== "static") return;
@@ -157,12 +162,15 @@ class UnifiedAutoFixService extends BaseService {
         id: sessionId,
         sessionId,
         projectId: payload.projectId,
+        filePath: payload.filePath,
+        modelUsed: payload.modelUsed,
         errorsFound: payload.errorsFound,
         errorsFixed: payload.errorsFixed,
-        attempts: 1,
+        attempts: payload.attempts ?? 1,
         success: payload.success,
         strategies: payload.strategies,
-        errorCategories: [],
+        errorCategories: payload.errorCategories ?? [],
+        durationMs: payload.durationMs ?? null,
         fixType: payload.fixType as "local" | "llm",
         source: "static",
         createdAt: now,
@@ -247,6 +255,11 @@ class UnifiedAutoFixService extends BaseService {
         success: result.errorsFixed === result.errorsFound,
         fixType: result.strategies.every((s: string) => LOCAL_STRATEGIES.includes(s)) ? "local" : "llm",
         strategies: result.strategies,
+        errorCategories: result.errorCategories ?? [],
+        durationMs: result.durationMs ?? null,
+        attempts: result.totalAttempts ?? 1,
+        filePath: result.filePath ?? options.filePath,
+        modelUsed: result.modelUsed,
         source: "static",
       });
     }
@@ -421,13 +434,14 @@ class UnifiedAutoFixService extends BaseService {
     return this.staticEngine.buildFixPrompt(code, errors, strategy, modelUsed);
   }
 
-  async getFixHistory(limit: number = 50, projectId?: string, options?: { offset?: number; since?: number }): Promise<UnifiedHistoryEntry[]> {
+  async getFixHistory(limit: number = 50, projectId?: string, options?: { offset?: number; since?: number; until?: number }): Promise<UnifiedHistoryEntry[]> {
     try {
       const dbEntries = await storage.getAutofixHistory({
         projectId,
         limit,
         offset: options?.offset,
         since: options?.since,
+        until: options?.until,
       });
       return dbEntries.map(e => ({
         sessionId: e.sessionId,

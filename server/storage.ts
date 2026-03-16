@@ -75,7 +75,7 @@ export interface IStorage {
   getKnowledgeEntryCount(knowledgeBaseId: string): Promise<number>;
 
   createAutofixHistoryEntry(data: InsertAutofixHistoryEntry): Promise<AutofixHistoryEntry>;
-  getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]>;
+  getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number; until?: number }): Promise<AutofixHistoryEntry[]>;
   deleteAutofixHistoryBefore(cutoffTimestamp: number): Promise<number>;
 
   getLearnedErrorPatterns(): Promise<Array<typeof learnedErrorPatterns.$inferSelect>>;
@@ -495,10 +495,11 @@ export class MemoryStorage implements IStorage {
     return entry;
   }
 
-  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]> {
+  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number; until?: number }): Promise<AutofixHistoryEntry[]> {
     let entries = [...this.memAutofixHistory];
     if (options?.projectId) entries = entries.filter(e => e.projectId === options.projectId);
     if (options?.since) entries = entries.filter(e => e.createdAt > options.since!);
+    if (options?.until) entries = entries.filter(e => e.createdAt < options.until!);
     entries.sort((a, b) => b.createdAt - a.createdAt);
     const offset = options?.offset ?? 0;
     const limit = options?.limit ?? 100;
@@ -1267,10 +1268,11 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number }): Promise<AutofixHistoryEntry[]> {
+  async getAutofixHistory(options?: { projectId?: string; limit?: number; offset?: number; since?: number; until?: number }): Promise<AutofixHistoryEntry[]> {
     const conditions = [];
     if (options?.projectId) conditions.push(eq(autofixHistory.projectId, options.projectId));
     if (options?.since) conditions.push(gt(autofixHistory.createdAt, options.since));
+    if (options?.until) conditions.push(lt(autofixHistory.createdAt, options.until));
 
     const query = db!.select().from(autofixHistory)
       .where(conditions.length > 0 ? and(...conditions) : undefined)

@@ -245,7 +245,8 @@ export async function registerRoutes(
     const projectId = req.query.projectId as string | undefined;
     const offset = req.query.offset ? parseInt(req.query.offset as string) : undefined;
     const since = req.query.since ? parseInt(req.query.since as string) : undefined;
-    const history = await unifiedAutoFixService.getFixHistory(limit, projectId, { offset, since });
+    const until = req.query.until ? parseInt(req.query.until as string) : undefined;
+    const history = await unifiedAutoFixService.getFixHistory(limit, projectId, { offset, since, until });
     res.json(history);
   });
 

@@ -8,6 +8,8 @@ import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { logger } from "../lib/logger";
 import { LLM } from "../lib/constants";
+import { safeParseJSON } from "../services/orchestrator/json-parser";
+import { llmAnalyticsInsightsSchema } from "../lib/llm-response-schemas";
 
 const router = Router();
 
@@ -143,25 +145,21 @@ Output as JSON array:
 
   const content = response.choices[0]?.message?.content?.trim() || "[]";
   
-  let parsedInsights: any[] = [];
-  try {
-    const jsonMatch = content.match(/\[[\s\S]*\]/);
-    if (jsonMatch) {
-      parsedInsights = JSON.parse(jsonMatch[0]);
-    }
-  } catch (parseError) {
-    logger.error("Failed to parse insights JSON", {}, parseError instanceof Error ? parseError : new Error(String(parseError)));
+  const parseResult = safeParseJSON(content, llmAnalyticsInsightsSchema);
+  const parsedInsights = parseResult.success ? parseResult.data : [];
+  if (!parseResult.success) {
+    logger.error("Failed to parse insights JSON", { error: parseResult.error });
   }
 
   const savedInsights = [];
   for (const insight of parsedInsights) {
     if (insight.title && insight.description) {
       const saved = await analyticsStorage.saveInsight({
-        type: insight.type || "recommendation",
+        type: insight.type,
         title: insight.title,
         description: insight.description,
-        actionable: insight.actionable ?? true,
-        priority: insight.priority || "medium",
+        actionable: insight.actionable,
+        priority: insight.priority,
         data: { source: "llm_analysis" },
         generatedAt: Date.now(),
         expiresAt: Date.now() + (7 * 24 * 60 * 60 * 1000),

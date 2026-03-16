@@ -2,6 +2,8 @@ import { BaseService } from "../lib/base-service";
 import { getActiveLLMClient, LLM_DEFAULTS } from "../llm-client";
 import { storage } from "../storage";
 import { getErrorMessage } from "../lib/errors";
+import { safeParseJSON } from "./orchestrator/json-parser";
+import { llmContinuousPlanSchema, llmContinuousValidationSchema, llmContinuousDocSchema, llmContinuousDecisionSchema } from "../lib/llm-response-schemas";
 import type { SSEConnection } from "../lib/sse";
 
 export type ContinuousPhase = "idle" | "planning" | "building" | "validating" | "documenting" | "deciding" | "paused";
@@ -258,7 +260,7 @@ Decide the single most impactful next action. Respond in this exact JSON format:
 {"action": "brief description of what to build/improve next", "type": "feature|fix|refactor|docs|test", "prompt": "the detailed prompt to send to the builder", "reasoning": "why this is the best next step"}`;
 
     const result = await this.callLLM(planPrompt, signal);
-    const parsed = this.parseJSON(result);
+    const parsed = this.parseJSONWithSchema(result, llmContinuousPlanSchema);
 
     const action = parsed?.action || "Improve application based on current state";
     const buildPrompt = parsed?.prompt || `Improve the project "${project.name}" by enhancing its features and code quality.`;
@@ -336,7 +338,7 @@ Provide a brief quality assessment in this JSON format:
 {"score": 1-10, "issues": ["issue1", "issue2"], "suggestions": ["suggestion1"], "summary": "brief assessment"}`;
 
     const result = await this.callLLM(validatePrompt, signal);
-    const parsed = this.parseJSON(result);
+    const parsed = this.parseJSONWithSchema(result, llmContinuousValidationSchema);
 
     const score = parsed?.score || 7;
     const summary = parsed?.summary || "Code reviewed";
@@ -376,7 +378,7 @@ ${project.generatedCode.substring(0, 3000)}
 Respond in JSON: {"description": "2-3 sentence project description", "features": ["feature1", "feature2"], "techStack": ["tech1", "tech2"]}`;
 
     const result = await this.callLLM(docPrompt, signal);
-    const parsed = this.parseJSON(result);
+    const parsed = this.parseJSONWithSchema(result, llmContinuousDocSchema);
 
     if (parsed?.description) {
       await storage.updateProject(projectId, { description: parsed.description });
@@ -406,7 +408,7 @@ Should the team continue building, or has the project reached a good state?
 Respond in JSON: {"continue": true/false, "reason": "why", "nextFocus": "what to focus on next iteration"}`;
 
     const result = await this.callLLM(decidePrompt, signal);
-    const parsed = this.parseJSON(result);
+    const parsed = this.parseJSONWithSchema(result, llmContinuousDecisionSchema);
 
     const shouldContinue = parsed?.continue !== false;
     const reason = parsed?.reason || "Continuing to improve the project";
@@ -475,14 +477,9 @@ Respond in JSON: {"continue": true/false, "reason": "why", "nextFocus": "what to
     }
   }
 
-  private parseJSON(text: string): Record<string, any> | null {
-    try {
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        return JSON.parse(jsonMatch[0]);
-      }
-    } catch {}
-    return null;
+  private parseJSONWithSchema<T>(text: string, schema: import("zod").ZodType<T>): T | null {
+    const result = safeParseJSON(text, schema);
+    return result.success ? result.data : null;
   }
 
   private addLogEntry(session: ContinuousSessionState, phase: ContinuousPhase, action: string, result: string, persona?: string, durationMs?: number): void {

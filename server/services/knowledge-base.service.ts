@@ -5,6 +5,8 @@ import { getActiveLLMClient, LLM_DEFAULTS } from "../llm-client";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { logger } from "../lib/logger";
 import { getErrorMessage } from "../lib/errors";
+import { safeParseJSON } from "./orchestrator/json-parser";
+import { llmTopicSuggestionsSchema, llmSearchQueriesSchema, llmKBProcessedEntriesSchema } from "../lib/llm-response-schemas";
 import type { KnowledgeBase, KBResearchEntry } from "@shared/schema";
 
 interface SSEWriter {
@@ -148,12 +150,9 @@ class KnowledgeBaseService extends BaseService {
       });
 
       const content = response.choices[0]?.message?.content?.trim() || "[]";
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const topics = JSON.parse(jsonMatch[0]);
-        if (Array.isArray(topics) && topics.every((t: unknown) => typeof t === "string")) {
-          return topics.slice(0, 12);
-        }
+      const parseResult = safeParseJSON(content, llmTopicSuggestionsSchema);
+      if (parseResult.success) {
+        return parseResult.data.filter((t: unknown) => typeof t === "string").slice(0, 12);
       }
     } catch (err) {
       logger.error("[knowledge-base] Topic suggestion failed", { error: getErrorMessage(err) });
@@ -347,12 +346,9 @@ class KnowledgeBaseService extends BaseService {
       });
 
       const content = response.choices[0]?.message?.content?.trim() || "[]";
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const queries = JSON.parse(jsonMatch[0]);
-        if (Array.isArray(queries)) {
-          return queries.filter((q: unknown) => typeof q === "string").slice(0, count);
-        }
+      const parseResult = safeParseJSON(content, llmSearchQueriesSchema);
+      if (parseResult.success) {
+        return parseResult.data.filter((q: unknown) => typeof q === "string").slice(0, count);
       }
     } catch (err) {
       logger.error("[knowledge-base] Query generation failed", { error: getErrorMessage(err) });
@@ -423,11 +419,9 @@ Return a JSON array of objects with these fields. Only include results with genu
       });
 
       const content = response.choices[0]?.message?.content?.trim() || "[]";
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
+      const parseResult = safeParseJSON(content, llmKBProcessedEntriesSchema);
+      if (parseResult.success) {
+          for (const item of parseResult.data) {
             if (!item.title || !item.content) continue;
             const sourceResult = resultsToProcess.find(
               (r) =>
@@ -450,7 +444,6 @@ Return a JSON array of objects with these fields. Only include results with genu
             });
             entries.push(entry);
           }
-        }
       }
     } catch (err) {
       logger.error("[knowledge-base] Result processing failed", { error: getErrorMessage(err) });

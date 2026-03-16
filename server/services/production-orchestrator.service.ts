@@ -5,6 +5,8 @@ import { llmSettingsSchema, detectModelRole } from "@shared/schema";
 import { z } from "zod";
 import { classifyAppType, getAppTemplate, getClassificationContext, validateGeneratedContent, type AppType, type AppTemplate } from "./app-classifier.service";
 import { getErrorMessage } from "../lib/errors";
+import { safeParseJSON } from "./orchestrator/json-parser";
+import { llmProductionPlanSchema, llmReviewResponseSchema } from "../lib/llm-response-schemas";
 import { BaseOrchestrator } from "./orchestrator/base-orchestrator";
 
 export type QualityProfile = "prototype" | "demo" | "production";
@@ -386,32 +388,27 @@ export class ProductionOrchestrator extends BaseOrchestrator<ProductionEvent> {
       LLM_DEFAULTS.maxTokens.plan
     );
 
-    try {
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        return this.createDefaultPlan(userRequest, appType, template);
-      }
-      
-      const parsed = JSON.parse(jsonMatch[0]);
-      
-      return {
-        summary: parsed.summary || template.description,
-        architecture: parsed.architecture || `React with TypeScript - ${template.stateManagement}`,
-        qualityProfile: (parsed.qualityProfile as QualityProfile) || "demo",
-        designNotes: parsed.designNotes,
-        files: (parsed.files || []).map((f: any) => ({
-          path: f.path,
-          purpose: f.purpose,
-          type: f.type || "component",
-          dependencies: f.dependencies || [],
-        })),
-        testPlan: parsed.testPlan || [],
-        searchQueries: parsed.searchNeeded ? (parsed.searchQueries || []) : [],
-      };
-    } catch (e: unknown) {
-      this.logWarn("Failed to parse AI plan response, using defaults", { error: getErrorMessage(e) });
+    const parseResult = safeParseJSON(response, llmProductionPlanSchema);
+    if (!parseResult.success) {
+      this.logWarn("Failed to parse AI plan response, using defaults", { error: parseResult.error });
       return this.createDefaultPlan(userRequest, appType, template);
     }
+
+    const parsed = parseResult.data;
+    return {
+      summary: parsed.summary || template.description,
+      architecture: parsed.architecture || `React with TypeScript - ${template.stateManagement}`,
+      qualityProfile: (parsed.qualityProfile as QualityProfile) || "demo",
+      designNotes: parsed.designNotes,
+      files: parsed.files.map((f) => ({
+        path: f.path,
+        purpose: f.purpose,
+        type: f.type || "component",
+        dependencies: f.dependencies,
+      })),
+      testPlan: parsed.testPlan,
+      searchQueries: parsed.searchNeeded ? (parsed.searchQueries || []) : [],
+    };
   }
 
   private createDefaultPlan(userRequest: string, appType?: AppType, template?: AppTemplate): ProductionPlan {
@@ -762,16 +759,17 @@ Respond with a JSON object:
         LLM_DEFAULTS.maxTokens.plan
       );
 
-      const jsonMatch = response.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
+      const parseResult = safeParseJSON(response, llmReviewResponseSchema);
+      if (!parseResult.success) {
+        this.logWarn("Failed to parse review response, using defaults", { error: parseResult.error });
         return this.createDefaultReviewSummary();
       }
 
-      const parsed = JSON.parse(jsonMatch[0]);
+      const parsed = parseResult.data;
       return {
         summary: parsed.summary || "Review completed",
         strengths: parsed.strengths || [],
-        issues: (parsed.issues || []).map((i: any) => ({
+        issues: (parsed.issues || []).map((i) => ({
           severity: i.severity || "low",
           file: i.file,
           description: i.description || "",

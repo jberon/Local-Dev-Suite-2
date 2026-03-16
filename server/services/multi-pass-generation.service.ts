@@ -1,6 +1,8 @@
 import logger from "../lib/logger";
 import { BaseService } from "../lib/base-service";
 import { M4_PRO_OPTIMIZED } from "../lib/m4-pro-config";
+import { safeParseJSON } from "./orchestrator/json-parser";
+import { llmMultiPassPlanSchema, llmMultiPassReviewSchema } from "../lib/llm-response-schemas";
 
 type GenerateFunction = (systemPrompt: string, userPrompt: string) => Promise<string>;
 
@@ -436,61 +438,24 @@ ${findingsText}`;
   }
 
   parsePlanJSON(output: string): PlanResult | null {
-    try {
-      const jsonMatch = output.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        return null;
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-
-      return {
-        components: Array.isArray(parsed.components) ? parsed.components : [],
-        stateManagement: typeof parsed.stateManagement === "string" ? parsed.stateManagement : "",
-        dataFlow: typeof parsed.dataFlow === "string" ? parsed.dataFlow : "",
-        uiStructure: typeof parsed.uiStructure === "string" ? parsed.uiStructure : "",
-        keyFeatures: Array.isArray(parsed.keyFeatures) ? parsed.keyFeatures : [],
-      };
-    } catch {
+    const result = safeParseJSON(output, llmMultiPassPlanSchema);
+    if (!result.success) {
       return null;
     }
+    return result.data;
   }
 
   parseReviewJSON(output: string): ReviewResult | null {
-    try {
-      const jsonMatch = output.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        return null;
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]);
-
-      const findings: ReviewFinding[] = Array.isArray(parsed.findings)
-        ? parsed.findings.map((f: Record<string, unknown>) => ({
-            type: ["bug", "missing-feature", "ux-issue", "code-quality"].includes(f.type as string)
-              ? (f.type as ReviewFinding["type"])
-              : "code-quality",
-            severity: ["critical", "major", "minor"].includes(f.severity as string)
-              ? (f.severity as ReviewFinding["severity"])
-              : "minor",
-            description: typeof f.description === "string" ? f.description : "",
-            suggestedFix: typeof f.suggestedFix === "string" ? f.suggestedFix : "",
-            lineReference: typeof f.lineReference === "string" ? f.lineReference : undefined,
-          }))
-        : [];
-
-      const overallScore = typeof parsed.overallScore === "number"
-        ? Math.max(0, Math.min(100, parsed.overallScore))
-        : 0;
-
-      return {
-        findings,
-        overallScore,
-        passesMinimumQuality: overallScore >= 60,
-      };
-    } catch {
+    const result = safeParseJSON(output, llmMultiPassReviewSchema);
+    if (!result.success) {
       return null;
     }
+    const { findings, overallScore } = result.data;
+    return {
+      findings,
+      overallScore,
+      passesMinimumQuality: overallScore >= 60,
+    };
   }
 
   extractCodeFromResponse(output: string): string | null {

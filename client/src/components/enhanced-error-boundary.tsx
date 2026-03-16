@@ -1,22 +1,27 @@
 import { Component, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { AlertTriangle, RefreshCw, Wifi, Clock, FileWarning, HelpCircle } from "lucide-react";
+import { AlertTriangle, RefreshCw, Wifi, Clock, FileWarning, HelpCircle, Settings, ArrowRight } from "lucide-react";
+import { classifyError as classifyErrorString, type ErrorClassification } from "@/lib/error-classifier";
 
 type ErrorType = "network" | "llm_timeout" | "parse_error" | "render_error" | "unknown";
 
 interface Props {
   children: ReactNode;
   fallback?: ReactNode;
+  context?: "preview" | "chat" | "settings" | "general";
   onError?: (error: Error, errorType: ErrorType) => void;
+  onNavigate?: (path: string) => void;
 }
 
 interface State {
   hasError: boolean;
   error: Error | null;
   errorType: ErrorType;
+  classification: ErrorClassification | null;
   retryCount: number;
   isRetrying: boolean;
+  autoRetryScheduled: boolean;
 }
 
 function classifyError(error: Error): ErrorType {
@@ -78,9 +83,23 @@ function getErrorConfig(errorType: ErrorType): { icon: typeof AlertTriangle; tit
   }
 }
 
+function getContextAction(errorType: ErrorType, context?: string): { label: string; path: string } | null {
+  if (context === "preview" && errorType === "render_error") {
+    return null;
+  }
+  if (errorType === "network") {
+    return { label: "Check Settings", path: "/settings" };
+  }
+  if (errorType === "llm_timeout") {
+    return { label: "Switch Model", path: "/settings" };
+  }
+  return null;
+}
+
 export class EnhancedErrorBoundary extends Component<Props, State> {
   private maxRetries = 3;
   private retryDelays = [1000, 2000, 4000];
+  private autoRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(props: Props) {
     super(props);
@@ -88,16 +107,21 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
       hasError: false,
       error: null,
       errorType: "unknown",
+      classification: null,
       retryCount: 0,
       isRetrying: false,
+      autoRetryScheduled: false,
     };
   }
 
   static getDerivedStateFromError(error: Error): Partial<State> {
+    const errorType = classifyError(error);
+    const classification = classifyErrorString(error.message);
     return {
       hasError: true,
       error,
-      errorType: classifyError(error),
+      errorType,
+      classification,
     };
   }
 
@@ -105,16 +129,30 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
     const errorType = classifyError(error);
     console.error(`[ErrorBoundary] ${errorType}:`, error, errorInfo);
     this.props.onError?.(error, errorType);
+
+    const classification = classifyErrorString(error.message);
+    if (classification.transient && this.state.retryCount < 1) {
+      this.autoRetryTimer = setTimeout(() => {
+        this.handleRetry();
+      }, this.retryDelays[0]);
+      this.setState({ autoRetryScheduled: true });
+    }
+  }
+
+  componentWillUnmount() {
+    if (this.autoRetryTimer) {
+      clearTimeout(this.autoRetryTimer);
+    }
   }
 
   handleRetry = async () => {
-    const { errorType, retryCount } = this.state;
+    const { retryCount } = this.state;
 
     if (retryCount >= this.maxRetries) {
       return;
     }
 
-    this.setState({ isRetrying: true });
+    this.setState({ isRetrying: true, autoRetryScheduled: false });
 
     const delay = this.retryDelays[retryCount] || 4000;
     await new Promise((resolve) => setTimeout(resolve, delay));
@@ -123,18 +161,24 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
       hasError: false,
       error: null,
       errorType: "unknown",
+      classification: null,
       retryCount: retryCount + 1,
       isRetrying: false,
     });
   };
 
   handleReset = () => {
+    if (this.autoRetryTimer) {
+      clearTimeout(this.autoRetryTimer);
+    }
     this.setState({
       hasError: false,
       error: null,
       errorType: "unknown",
+      classification: null,
       retryCount: 0,
       isRetrying: false,
+      autoRetryScheduled: false,
     });
   };
 
@@ -143,7 +187,7 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
   };
 
   render() {
-    const { hasError, error, errorType, retryCount, isRetrying } = this.state;
+    const { hasError, error, errorType, classification, retryCount, isRetrying, autoRetryScheduled } = this.state;
 
     if (hasError) {
       if (this.props.fallback) {
@@ -153,10 +197,11 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
       const config = getErrorConfig(errorType);
       const Icon = config.icon;
       const canRetry = config.retryable && retryCount < this.maxRetries;
+      const contextAction = getContextAction(errorType, this.props.context);
 
       return (
-        <div className="flex items-center justify-center h-full p-4">
-          <Card className="max-w-md w-full">
+        <div className="flex items-center justify-center h-full p-4" data-testid="error-boundary-fallback">
+          <Card className="max-w-md w-full rounded-2xl">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-destructive">
                 <Icon className="h-5 w-5" />
@@ -167,12 +212,23 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
               <p className="text-sm text-muted-foreground">
                 {config.description}
               </p>
+              {classification && classification.suggestions.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground">Suggestions</p>
+                  {classification.suggestions.slice(0, 2).map((s, idx) => (
+                    <div key={idx} className="flex items-start gap-2 text-xs text-muted-foreground" data-testid={`suggestion-${idx}`}>
+                      <ArrowRight className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                      <span><span className="font-medium text-foreground">{s.title}:</span> {s.description}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {error && (
                 <details className="text-xs">
-                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                  <summary className="cursor-pointer text-muted-foreground hover:text-foreground transition-colors duration-200">
                     Technical details
                   </summary>
-                  <pre className="mt-2 bg-muted p-3 rounded-md overflow-x-auto max-h-32">
+                  <pre className="mt-2 bg-muted p-3 rounded-lg overflow-x-auto max-h-32">
                     {error.message}
                     {error.stack && `\n\n${error.stack}`}
                   </pre>
@@ -183,22 +239,39 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
                   Retry attempt {retryCount} of {this.maxRetries}
                 </p>
               )}
+              {autoRetryScheduled && (
+                <p className="text-xs text-muted-foreground animate-pulse">
+                  Auto-retrying shortly...
+                </p>
+              )}
             </CardContent>
             <CardFooter className="gap-2 flex-wrap">
               {canRetry && (
                 <Button
                   onClick={this.handleRetry}
                   disabled={isRetrying}
-                  className="gap-2"
+                  className="gap-2 rounded-lg"
                   data-testid="button-retry"
                 >
                   <RefreshCw className={`h-4 w-4 ${isRetrying ? "animate-spin" : ""}`} />
                   {isRetrying ? "Retrying..." : "Retry"}
                 </Button>
               )}
+              {contextAction && this.props.onNavigate && (
+                <Button
+                  variant="outline"
+                  onClick={() => this.props.onNavigate?.(contextAction.path)}
+                  className="gap-2 rounded-lg"
+                  data-testid="button-context-action"
+                >
+                  <Settings className="h-4 w-4" />
+                  {contextAction.label}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={this.handleReset}
+                className="rounded-lg"
                 data-testid="button-dismiss"
               >
                 Dismiss
@@ -206,6 +279,7 @@ export class EnhancedErrorBoundary extends Component<Props, State> {
               <Button
                 variant="ghost"
                 onClick={this.handleReload}
+                className="rounded-lg"
                 data-testid="button-reload"
               >
                 Reload Page
@@ -228,6 +302,7 @@ interface NetworkErrorBoundaryProps {
 export function NetworkErrorBoundary({ children, onRetry }: NetworkErrorBoundaryProps) {
   return (
     <EnhancedErrorBoundary
+      context="general"
       onError={(error, type) => {
         if (type === "network" && onRetry) {
           setTimeout(onRetry, 2000);

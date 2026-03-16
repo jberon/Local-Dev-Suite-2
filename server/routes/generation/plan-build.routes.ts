@@ -6,7 +6,7 @@ import { llmSettingsSchema, dataModelSchema } from "@shared/schema";
 import { generateFullStackProject } from "../../code-generator";
 import { validateGeneratedCode } from "../../generators/validator";
 import { asyncHandler } from "../../lib/async-handler";
-import { SYSTEM_PROMPT } from "../llm";
+import { CODE_GENERATION_SYSTEM as SYSTEM_PROMPT } from "../../prompts/generation";
 import {
   PLANNING_SYSTEM_PROMPT,
   getModelForPhase,

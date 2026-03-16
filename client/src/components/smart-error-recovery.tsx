@@ -78,7 +78,7 @@ export function SmartErrorRecovery({
   if (!error) return null;
 
   const classified = classifyError(error);
-  const { type, suggestions } = classified;
+  const { type, suggestions, severity, recoveryHint } = classified;
   const ErrorIcon = iconMap[classified.icon] || AlertTriangle;
 
   const confidenceUrl = `/api/error-learning/fix-confidence?message=${encodeURIComponent(error)}`;
@@ -104,8 +104,8 @@ export function SmartErrorRecovery({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-foreground" data-testid="text-error-type">{type}</span>
-                <Badge variant="secondary" className="text-xs px-1.5 py-0 bg-destructive/10 text-destructive border-destructive/20">
-                  Failed
+                <Badge variant="secondary" className={`text-xs px-1.5 py-0 ${severity === "critical" ? "bg-destructive/10 text-destructive border-destructive/20" : severity === "warning" ? "bg-amber-500/10 text-amber-600 border-amber-500/20" : "bg-muted text-muted-foreground border-border"}`}>
+                  {severity === "critical" ? "Failed" : severity === "warning" ? "Issue" : "Notice"}
                 </Badge>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1" data-testid="text-error-preview">

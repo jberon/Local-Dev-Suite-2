@@ -21,7 +21,7 @@
  */
 import { storage } from "../storage";
 import { LLM_DEFAULTS, getActiveLLMClient } from "../llm-client";
-import { SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../routes/llm";
+import { CODE_GENERATION_SYSTEM as SYSTEM_PROMPT, REFINEMENT_SYSTEM } from "../prompts/generation";
 import { searchWeb, formatSearchResultsForContext } from "./web-search.service";
 import { shouldUseWebSearch, decideWebSearchAction } from "./web-search-classifier.service";
 import { codeSnippetRAGService } from "./code-snippet-rag.service";

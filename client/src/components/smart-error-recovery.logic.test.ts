@@ -7,6 +7,9 @@ describe("classifyError", () => {
       const result = classifyError("ECONNREFUSED: connect failed");
       expect(result.type).toBe("Connection Error");
       expect(result.icon).toBe("wifi-off");
+      expect(result.severity).toBe("critical");
+      expect(result.transient).toBe(true);
+      expect(result.recoveryHint).toBe("reconnect");
       expect(result.suggestions).toHaveLength(3);
     });
 
@@ -46,6 +49,9 @@ describe("classifyError", () => {
       const result = classifyError("Request timeout after 30s");
       expect(result.type).toBe("Timeout Error");
       expect(result.icon).toBe("refresh");
+      expect(result.severity).toBe("warning");
+      expect(result.transient).toBe(true);
+      expect(result.recoveryHint).toBe("switch-model");
       expect(result.suggestions).toHaveLength(3);
     });
 
@@ -59,10 +65,10 @@ describe("classifyError", () => {
       expect(result.type).toBe("Timeout Error");
     });
 
-    it("provides simplify, smaller model, and resources suggestions", () => {
+    it("provides faster model, simplify, and resources suggestions", () => {
       const result = classifyError("timeout");
-      expect(result.suggestions[0].title).toBe("Simplify your prompt");
-      expect(result.suggestions[1].title).toBe("Use a smaller model");
+      expect(result.suggestions[0].title).toBe("Try a faster model");
+      expect(result.suggestions[1].title).toBe("Simplify your prompt");
       expect(result.suggestions[2].title).toBe("Check system resources");
     });
   });
@@ -72,6 +78,8 @@ describe("classifyError", () => {
       const result = classifyError("Syntax error in generated code");
       expect(result.type).toBe("Validation Error");
       expect(result.icon).toBe("bug");
+      expect(result.severity).toBe("warning");
+      expect(result.recoveryHint).toBe("retry");
       expect(result.suggestions).toHaveLength(3);
     });
 
@@ -90,11 +98,16 @@ describe("classifyError", () => {
       expect(result.type).toBe("Validation Error");
     });
 
-    it("provides rephrase, retry, and break down suggestions", () => {
+    it("classifies unexpected token errors", () => {
+      const result = classifyError("Unexpected token } in JSON");
+      expect(result.type).toBe("Validation Error");
+    });
+
+    it("provides retry, simplify, and rephrase suggestions", () => {
       const result = classifyError("syntax error");
-      expect(result.suggestions[0].title).toBe("Rephrase your prompt");
-      expect(result.suggestions[1].title).toBe("Try again");
-      expect(result.suggestions[2].title).toBe("Break it down");
+      expect(result.suggestions[0].title).toBe("Retry generation");
+      expect(result.suggestions[1].title).toBe("Simplify your request");
+      expect(result.suggestions[2].title).toBe("Rephrase your prompt");
     });
   });
 
@@ -103,6 +116,9 @@ describe("classifyError", () => {
       const result = classifyError("Something went wrong");
       expect(result.type).toBe("Error");
       expect(result.icon).toBe("alert");
+      expect(result.severity).toBe("info");
+      expect(result.transient).toBe(false);
+      expect(result.recoveryHint).toBe("reload");
       expect(result.suggestions).toHaveLength(3);
     });
 
@@ -148,6 +164,29 @@ describe("classifyError", () => {
           expect(s.description.length).toBeGreaterThan(0);
         }
       }
+    });
+  });
+
+  describe("New fields", () => {
+    it("all classifications include severity, transient, and recoveryHint", () => {
+      const errors = ["econnrefused", "timeout", "syntax error", "unknown"];
+      for (const err of errors) {
+        const result = classifyError(err);
+        expect(result.severity).toBeDefined();
+        expect(typeof result.transient).toBe("boolean");
+        expect(result.recoveryHint).toBeDefined();
+      }
+    });
+
+    it("connection errors are critical and transient", () => {
+      const result = classifyError("network error");
+      expect(result.severity).toBe("critical");
+      expect(result.transient).toBe(true);
+    });
+
+    it("unknown errors are non-transient", () => {
+      const result = classifyError("something broke");
+      expect(result.transient).toBe(false);
     });
   });
 });

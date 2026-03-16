@@ -3,21 +3,11 @@ import { LLM_DEFAULTS, getActiveLLMClient } from "../../llm-client";
 import { llmSettingsSchema, LLMSettings } from "@shared/schema";
 import logger from "../../lib/logger";
 import { LLM } from "../../lib/constants";
+import { ERROR_FIX_SYSTEM_DETAILED as ERROR_FIX_SYSTEM_PROMPT, SIMPLE_PLANNING_SYSTEM } from "../../prompts/generation";
 
 export const MAX_AUTO_RETRY = 2;
 
-export const ERROR_FIX_SYSTEM_PROMPT = `You are a code fixer. Fix the errors and return the complete corrected code.
-
-RULES:
-1. Output ONLY valid JavaScript/JSX code - no explanations, no markdown
-2. Start with "function App()" - nothing before it
-3. Fix all syntax errors, missing brackets, undefined variables
-4. Keep the original functionality and design
-5. Use hooks directly (useState, not React.useState)
-6. Do NOT use import statements - hooks are available globally
-7. End with: const root = ReactDOM.createRoot(document.getElementById('root')); root.render(<App />);
-
-CRITICAL: Your entire response must be valid JavaScript. Nothing else.`;
+export { ERROR_FIX_SYSTEM_PROMPT };
 
 export interface ValidationOptions {
   requireRenderCall?: boolean;
@@ -188,28 +178,7 @@ Please provide the complete fixed code with all errors resolved.`;
   };
 }
 
-export const PLANNING_SYSTEM_PROMPT = `You are an expert software architect and planner. Your job is to analyze user requests and create detailed implementation plans.
-
-OUTPUT FORMAT: You MUST respond with valid JSON only. No markdown, no code blocks, just raw JSON.
-
-{
-  "summary": "Brief description of what will be built",
-  "assumptions": ["assumption 1", "assumption 2"],
-  "architecture": "High-level architecture description",
-  "filePlan": [
-    {"path": "App.jsx", "purpose": "Main application component", "dependencies": []},
-    {"path": "components/Header.jsx", "purpose": "Navigation header", "dependencies": ["App.jsx"]}
-  ],
-  "steps": [
-    {"id": "1", "title": "Step title", "description": "What this step does", "type": "architecture"},
-    {"id": "2", "title": "Build components", "description": "Create React components", "type": "component"}
-  ],
-  "risks": ["potential risk 1", "potential risk 2"]
-}
-
-Step types: architecture, component, api, database, styling, testing
-
-Be thorough but concise. Focus on practical implementation details.`;
+export const PLANNING_SYSTEM_PROMPT = SIMPLE_PLANNING_SYSTEM;
 
 export const chatRequestSchema = z.object({
   content: z.string().min(1, "Message content is required"),

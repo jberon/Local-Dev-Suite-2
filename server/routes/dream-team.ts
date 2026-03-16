@@ -6,6 +6,8 @@ import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
 import { LLM } from "../lib/constants";
+import { safeParseJSON } from "../services/orchestrator/json-parser";
+import { llmDiscussionMessagesSchema } from "../lib/llm-response-schemas";
 import { createSSEConnection } from "../lib/sse";
 import { dreamTeamRateLimit } from "../middleware/rate-limiter";
 
@@ -322,9 +324,9 @@ Rules:
   let recommendation = "";
   
   try {
-    const jsonMatch = content.match(/\[[\s\S]*\]/);
-    if (jsonMatch) {
-      messages = JSON.parse(jsonMatch[0]);
+    const parseResult = safeParseJSON(content, llmDiscussionMessagesSchema);
+    if (parseResult.success) {
+      messages = parseResult.data;
       const lastMsg = messages[messages.length - 1];
       if (lastMsg && (lastMsg.type === "suggestion" || lastMsg.content.toLowerCase().includes("recommend"))) {
         recommendation = lastMsg.content;

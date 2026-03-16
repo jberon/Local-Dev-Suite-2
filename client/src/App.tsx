@@ -3,7 +3,7 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ErrorBoundary } from "@/components/error-boundary";
+import { EnhancedErrorBoundary } from "@/components/enhanced-error-boundary";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ExperienceLevelProvider } from "@/contexts/experience-level-context";
 import { lazy, Suspense, useState, useEffect } from "react";
@@ -82,10 +82,10 @@ function App() {
       <ThemeProvider>
         <ExperienceLevelProvider>
           <TooltipProvider>
-            <ErrorBoundary>
+            <EnhancedErrorBoundary>
               <Toaster />
               <Router />
-            </ErrorBoundary>
+            </EnhancedErrorBoundary>
           </TooltipProvider>
         </ExperienceLevelProvider>
       </ThemeProvider>

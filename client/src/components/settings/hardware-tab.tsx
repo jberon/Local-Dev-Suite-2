@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Cpu, HardDrive, Zap, Monitor, RefreshCw, Loader2, Check, Sparkles, Search, AlertTriangle } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { Cpu, HardDrive, Zap, Monitor, RefreshCw, Loader2, Check, Sparkles, Search, AlertTriangle, Gauge, Leaf, Rocket } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface MemoryPressure {
   level: "normal" | "warning" | "critical";
@@ -162,8 +164,39 @@ function ModelCard({ model, role, isRecommended, matchedId }: { model: ModelInfo
   );
 }
 
+type PerformanceProfileId = "efficiency" | "balanced" | "performance";
+
+interface PerformanceProfileInfo {
+  id: PerformanceProfileId;
+  label: string;
+  description: string;
+}
+
+const PROFILE_ICONS: Record<PerformanceProfileId, typeof Gauge> = {
+  efficiency: Leaf,
+  balanced: Gauge,
+  performance: Rocket,
+};
+
 export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) {
   const [applied, setApplied] = useState(false);
+  const [activeProfile, setActiveProfile] = useState<PerformanceProfileId>(() => {
+    return (localStorage.getItem("localforge-perf-profile") as PerformanceProfileId) || "balanced";
+  });
+  const { toast } = useToast();
+
+  const profileMutation = useMutation({
+    mutationFn: async (profile: PerformanceProfileId) => {
+      const res = await apiRequest("POST", "/api/llm/performance-profiles/apply", { profile });
+      return res.json();
+    },
+    onSuccess: (_data, profile) => {
+      setActiveProfile(profile);
+      localStorage.setItem("localforge-perf-profile", profile);
+      queryClient.invalidateQueries({ queryKey: ["/api/llm/hardware"] });
+      toast({ title: "Profile applied", description: `Switched to ${profile} mode.` });
+    },
+  });
 
   const { data: hardware, isLoading, error: hwError, refetch, isRefetching } = useQuery<HardwareData>({
     queryKey: ["/api/llm/hardware"],
@@ -474,6 +507,60 @@ export function HardwareTab({ endpoint, onApplyRecommended }: HardwareTabProps) 
               })}
             </>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Gauge className="w-4 h-4" />
+            Performance Profile
+          </CardTitle>
+          <CardDescription>
+            Choose how LocalForge uses your hardware. Persisted across sessions.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {(["efficiency", "balanced", "performance"] as const).map((profileId) => {
+              const Icon = PROFILE_ICONS[profileId];
+              const isActive = activeProfile === profileId;
+              const labels: Record<PerformanceProfileId, string> = {
+                efficiency: "Efficiency",
+                balanced: "Balanced",
+                performance: "Performance",
+              };
+              const descriptions: Record<PerformanceProfileId, string> = {
+                efficiency: "Lower resources, faster responses",
+                balanced: "Default speed/quality balance",
+                performance: "Maximum quality and parallelism",
+              };
+              return (
+                <button
+                  key={profileId}
+                  onClick={() => profileMutation.mutate(profileId)}
+                  disabled={profileMutation.isPending}
+                  className={`relative flex flex-col items-start gap-2 p-4 rounded-xl border text-left transition-all duration-200 ${
+                    isActive
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                      : "border-border hover:border-primary/40 hover:bg-muted/50"
+                  }`}
+                  data-testid={`button-profile-${profileId}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <Icon className={`w-4 h-4 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
+                    <span className={`text-sm font-medium ${isActive ? "text-primary" : ""}`}>{labels[profileId]}</span>
+                    {isActive && (
+                      <Badge variant="outline" className="text-xs border-primary/30 text-primary">
+                        Active
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{descriptions[profileId]}</p>
+                </button>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
     </div>

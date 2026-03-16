@@ -172,3 +172,139 @@ export function parseReviewResponse(text: string): SafeParseResult<LLMReviewResp
 export function parseRefineResponse(text: string): SafeParseResult<LLMRefineResponse> {
   return safeParseJSON(text, llmRefineResponseSchema);
 }
+
+export const llmSpecialistAnalysisSchema = z.object({
+  needsSpecialists: z.boolean().default(false),
+  teamStrategy: z.string().optional(),
+  specialists: z.array(z.object({
+    name: z.string(),
+    title: z.string(),
+    expertise: z.array(z.string()).default([]),
+    personality: z.string().optional(),
+    catchphrase: z.string().optional(),
+    reasoning: z.string().optional(),
+  })).default([]),
+});
+
+export const llmBusinessCaseSchema = z.object({
+  appName: z.string().default("Untitled App"),
+  tagline: z.string().optional(),
+  problemStatement: z.string().optional(),
+  targetAudience: z.string().default("General users"),
+  valueProposition: z.string().default("Solves user needs"),
+  industry: z.string().optional(),
+  competitors: z.array(z.string()).default([]),
+  differentiators: z.array(z.string()).default([]),
+  coreFeatures: z.array(z.string()).default([]),
+  futureFeatures: z.array(z.string()).default([]),
+  techStack: z.array(z.string()).default(["React", "TypeScript"]),
+  monetization: z.string().optional(),
+  pricingModel: z.string().optional(),
+});
+
+export const llmDiscussionMessageSchema = z.object({
+  personaId: z.string().optional(),
+  content: z.string(),
+  type: z.string().default("opinion"),
+  timestamp: z.number().optional(),
+});
+export const llmDiscussionMessagesSchema = z.array(llmDiscussionMessageSchema);
+
+export const llmTopicSuggestionsSchema = z.array(z.string());
+
+export const llmSearchQueriesSchema = z.array(z.string());
+
+export const llmKBProcessedEntrySchema = z.object({
+  title: z.string(),
+  content: z.string(),
+  summary: z.string().optional(),
+  relevanceScore: z.number().optional(),
+  keyInsights: z.array(z.string()).optional(),
+  applicability: z.string().optional(),
+});
+export const llmKBProcessedEntriesSchema = z.array(llmKBProcessedEntrySchema);
+
+export const llmProductionPlanSchema = z.object({
+  summary: z.string().optional(),
+  architecture: z.string().optional(),
+  qualityProfile: z.enum(["prototype", "demo", "production"]).default("demo"),
+  designNotes: z.string().optional(),
+  searchNeeded: z.boolean().default(false),
+  searchQueries: z.array(z.string()).optional(),
+  files: z.array(z.object({
+    path: z.string(),
+    purpose: z.string().optional(),
+    type: z.string().default("component"),
+    dependencies: z.array(z.string()).default([]),
+  })).default([]),
+  testPlan: z.array(z.object({
+    file: z.string(),
+    tests: z.array(z.string()),
+  })).default([]),
+});
+
+export const llmMultiPassPlanSchema = z.object({
+  components: z.array(z.string()).default([]),
+  stateManagement: z.string().default(""),
+  dataFlow: z.string().default(""),
+  uiStructure: z.string().default(""),
+  keyFeatures: z.array(z.string()).default([]),
+});
+
+export const llmMultiPassReviewSchema = z.object({
+  findings: z.array(z.object({
+    type: z.enum(["bug", "missing-feature", "ux-issue", "code-quality"]).default("code-quality"),
+    severity: z.enum(["critical", "major", "minor"]).default("minor"),
+    description: z.string().default(""),
+    suggestedFix: z.string().default(""),
+    lineReference: z.string().optional(),
+  })).default([]),
+  overallScore: z.number().min(0).max(100).default(0),
+});
+
+export const llmContinuousPlanSchema = z.object({
+  action: z.string().default("Improve application based on current state"),
+  type: z.enum(["feature", "fix", "refactor", "docs", "test"]).default("feature"),
+  prompt: z.string().optional(),
+  reasoning: z.string().optional(),
+});
+
+export const llmContinuousValidationSchema = z.object({
+  score: z.number().min(1).max(10).default(7),
+  issues: z.array(z.string()).default([]),
+  suggestions: z.array(z.string()).default([]),
+  summary: z.string().default("Code reviewed"),
+});
+
+export const llmContinuousDocSchema = z.object({
+  description: z.string().optional(),
+  features: z.array(z.string()).default([]),
+  techStack: z.array(z.string()).default([]),
+});
+
+export const llmContinuousDecisionSchema = z.object({
+  continue: z.boolean().default(true),
+  reason: z.string().default("Continuing to improve the project"),
+  nextFocus: z.string().optional(),
+});
+
+export const llmAnalyticsInsightSchema = z.object({
+  type: z.string().default("recommendation"),
+  title: z.string(),
+  description: z.string(),
+  actionable: z.boolean().default(true),
+  priority: z.string().default("medium"),
+});
+export const llmAnalyticsInsightsSchema = z.array(llmAnalyticsInsightSchema);
+
+export type LLMSpecialistAnalysis = z.infer<typeof llmSpecialistAnalysisSchema>;
+export type LLMBusinessCase = z.infer<typeof llmBusinessCaseSchema>;
+export type LLMDiscussionMessage = z.infer<typeof llmDiscussionMessageSchema>;
+export type LLMProductionPlan = z.infer<typeof llmProductionPlanSchema>;
+export type LLMMultiPassPlan = z.infer<typeof llmMultiPassPlanSchema>;
+export type LLMMultiPassReview = z.infer<typeof llmMultiPassReviewSchema>;
+export type LLMContinuousPlan = z.infer<typeof llmContinuousPlanSchema>;
+export type LLMContinuousValidation = z.infer<typeof llmContinuousValidationSchema>;
+export type LLMContinuousDoc = z.infer<typeof llmContinuousDocSchema>;
+export type LLMContinuousDecision = z.infer<typeof llmContinuousDecisionSchema>;
+export type LLMAnalyticsInsight = z.infer<typeof llmAnalyticsInsightSchema>;

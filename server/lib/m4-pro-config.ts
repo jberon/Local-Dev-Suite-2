@@ -513,6 +513,90 @@ export function getOptimalConfig(availableMemoryGB?: number) {
   }
 }
 
+export type PerformanceProfile = "efficiency" | "balanced" | "performance";
+
+export interface PerformanceProfileConfig {
+  label: string;
+  description: string;
+  temperatureMultiplier: number;
+  contextLengthMultiplier: number;
+  batchSizeMultiplier: number;
+  maxConcurrentRequests: number;
+  qualityBoostEnabled: boolean;
+  maxParallelTasks: number;
+  cacheMaxSizeFactor: number;
+}
+
+const PERFORMANCE_PROFILES: Record<PerformanceProfile, PerformanceProfileConfig> = {
+  efficiency: {
+    label: "Efficiency",
+    description: "Lower resource usage, faster responses. Best for constrained hardware or simple tasks.",
+    temperatureMultiplier: 1.1,
+    contextLengthMultiplier: 0.5,
+    batchSizeMultiplier: 0.5,
+    maxConcurrentRequests: 1,
+    qualityBoostEnabled: false,
+    maxParallelTasks: 1,
+    cacheMaxSizeFactor: 0.5,
+  },
+  balanced: {
+    label: "Balanced",
+    description: "Default profile. Balances speed and quality for typical development workflows.",
+    temperatureMultiplier: 1.0,
+    contextLengthMultiplier: 1.0,
+    batchSizeMultiplier: 1.0,
+    maxConcurrentRequests: 1,
+    qualityBoostEnabled: false,
+    maxParallelTasks: 1,
+    cacheMaxSizeFactor: 1.0,
+  },
+  performance: {
+    label: "Performance",
+    description: "Maximum quality and parallelism. Uses more memory and CPU for best results.",
+    temperatureMultiplier: 0.9,
+    contextLengthMultiplier: 1.5,
+    batchSizeMultiplier: 1.5,
+    maxConcurrentRequests: 2,
+    qualityBoostEnabled: true,
+    maxParallelTasks: 2,
+    cacheMaxSizeFactor: 1.5,
+  },
+};
+
+export { PERFORMANCE_PROFILES };
+
+export function applyPerformanceProfile(
+  baseConfig: typeof M4_PRO_OPTIMIZED,
+  profile: PerformanceProfile
+): typeof M4_PRO_OPTIMIZED {
+  const p = PERFORMANCE_PROFILES[profile];
+  return {
+    ...baseConfig,
+    lmStudio: {
+      ...baseConfig.lmStudio,
+      contextLength: Math.round(baseConfig.lmStudio.contextLength * p.contextLengthMultiplier),
+      batchSize: Math.round(baseConfig.lmStudio.batchSize * p.batchSizeMultiplier),
+    },
+    connection: {
+      ...baseConfig.connection,
+      maxConcurrentRequests: p.maxConcurrentRequests,
+    },
+    performance: {
+      ...baseConfig.performance,
+      maxParallelTasks: p.maxParallelTasks,
+      cacheMaxSizeMB: Math.round(baseConfig.performance.cacheMaxSizeMB * p.cacheMaxSizeFactor),
+    },
+    qualityBoost: {
+      ...baseConfig.qualityBoost,
+      enabled: p.qualityBoostEnabled,
+    },
+  } as typeof M4_PRO_OPTIMIZED;
+}
+
+export function getPerformanceProfileConfig(profile: PerformanceProfile): PerformanceProfileConfig {
+  return PERFORMANCE_PROFILES[profile];
+}
+
 export type M4ProConfig = typeof M4_PRO_OPTIMIZED;
 
 export interface MemoryPressureStatus {

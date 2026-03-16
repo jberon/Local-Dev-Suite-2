@@ -118,6 +118,28 @@ class ErrorLearningService extends BaseService {
         }
       }
 
+      for (const entry of entries) {
+        const categories = (entry.errorCategories as string[]) ?? [];
+        for (const cat of categories) {
+          for (const [patternId, pattern] of Array.from(this.errorPatterns.entries())) {
+            if (pattern.category === cat) {
+              pattern.frequency = (pattern.frequency || 0) + 1;
+              const existing = this.fixSuccessTracking.get(patternId);
+              if (existing) {
+                existing.attempts += 1;
+                if (entry.success) existing.successes += 1;
+              } else {
+                this.fixSuccessTracking.set(patternId, {
+                  attempts: 1,
+                  successes: entry.success ? 1 : 0,
+                });
+              }
+              break;
+            }
+          }
+        }
+      }
+
       while (this.errorHistory.length > this.maxHistorySize) {
         this.errorHistory.shift();
       }

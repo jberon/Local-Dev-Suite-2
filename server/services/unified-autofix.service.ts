@@ -191,7 +191,7 @@ class UnifiedAutoFixService extends BaseService {
     strategies: unknown[];
     errorCategories: unknown[];
     fixType: string;
-    durationMs?: number;
+    durationMs?: number | null;
     source: string;
     createdAt: number;
   }): Promise<void> {

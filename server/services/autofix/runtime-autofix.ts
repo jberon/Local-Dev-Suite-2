@@ -491,16 +491,17 @@ export class RuntimeAutoFixEngine {
       totalTimeMs: session.totalTimeMs
     });
 
-    if (session.resolvedErrors.length > 0) {
-      eventBus.emit("autofix:completed", {
-        projectId: session.projectId,
-        errorsFound: session.originalErrors.length,
-        errorsFixed: session.resolvedErrors.length,
-        success: session.unresolvedErrors.length === 0,
-        fixType: "llm",
-        strategies: ["runtime-autofix"],
-      });
-    }
+    eventBus.emit("autofix:completed", {
+      projectId: session.projectId,
+      errorsFound: session.originalErrors.length,
+      errorsFixed: session.resolvedErrors.length,
+      success: session.unresolvedErrors.length === 0,
+      fixType: "llm",
+      strategies: ["runtime-autofix"],
+      durationMs: session.totalTimeMs ?? null,
+      attempts: session.currentIteration,
+      source: "runtime",
+    });
 
     return session;
   }

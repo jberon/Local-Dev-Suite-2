@@ -104,7 +104,8 @@ export default function KnowledgeBasePage() {
   const queryClient = useQueryClient();
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
-  const { serperConfigured, serperReachable } = useServiceHealth();
+  const { serperConfigured, serperReachable, cloudActive, cloudReachable, cloudProvider } = useServiceHealth();
+  const cloudUnavailable = cloudActive && !cloudReachable;
   const isResearchUnavailable = isOffline || !serperConfigured || !serperReachable;
 
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
@@ -149,7 +150,7 @@ export default function KnowledgeBasePage() {
       if (!res.ok) throw new Error("Failed to suggest topics");
       return res.json();
     },
-    enabled: !!projectId,
+    enabled: !!projectId && !isOffline && !cloudUnavailable,
   });
 
   const { data: searchResults } = useQuery<{ results: (KBResearchEntry & { score: number })[] }>({
@@ -294,15 +295,28 @@ export default function KnowledgeBasePage() {
 
   return (
     <div className="min-h-screen bg-background" data-testid="knowledge-base-page">
-      {isResearchUnavailable && (
-        <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs sticky top-0 z-20" data-testid="banner-kb-offline">
-          <span>
-            {isOffline
-              ? "Research features require an active connection. Existing entries are still available."
-              : !serperConfigured
-                ? "Web research requires a Serper API key. Configure one in Settings. Existing entries are still available."
-                : "Serper web search is currently unreachable. Existing entries are still available."}
-          </span>
+      {(isResearchUnavailable || cloudUnavailable) && (
+        <div className="space-y-0 sticky top-0 z-20" data-testid="banner-kb-offline">
+          {isOffline && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <span>Research and topic suggestions require an active connection. Existing entries are still available.</span>
+            </div>
+          )}
+          {cloudUnavailable && !isOffline && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <span>{cloudProvider} cloud provider is unreachable. Topic suggestions may be unavailable.</span>
+            </div>
+          )}
+          {!isOffline && !serperConfigured && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <span>Web research requires a Serper API key. Configure one in Settings. Existing entries are still available.</span>
+            </div>
+          )}
+          {!isOffline && serperConfigured && !serperReachable && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <span>Serper web search is currently unreachable. Existing entries are still available.</span>
+            </div>
+          )}
         </div>
       )}
       <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur">
@@ -379,6 +393,11 @@ export default function KnowledgeBasePage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex flex-wrap gap-2" data-testid="topic-chips">
+                  {(isOffline || cloudUnavailable) && suggestedTopics.length === 0 && (
+                    <p className="text-xs text-muted-foreground" data-testid="text-topics-unavailable">
+                      Topic suggestions require an active AI connection.
+                    </p>
+                  )}
                   {suggestedTopics.map((topic) => (
                     <button
                       key={topic}

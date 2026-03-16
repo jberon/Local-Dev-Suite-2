@@ -1,10 +1,12 @@
 import { HomeScreen } from "@/components/home-screen";
 import { CommandPalette } from "@/components/command-palette";
+import { ConnectionStatusBanner } from "@/components/connection-status-banner";
 import { HomeSettingsDialog } from "@/components/home/home-settings-dialog";
 import { HooksConfigDialog } from "@/components/hooks-config-dialog";
 import { FeatureManifestPanel } from "@/components/feature-manifest-panel";
 import { BuildProgressPanel } from "@/components/build-progress-panel";
 import { ProjectDashboardPanel } from "@/components/project-dashboard-panel";
+import { useWorkspace } from "@/contexts/workspace-context";
 import type { AgentMode } from "@/components/plan-build-mode-toggle";
 import type { LLMSettings, DataModel } from "@shared/schema";
 import type { Attachment } from "@/hooks/use-file-attachments";
@@ -71,8 +73,19 @@ export function HomeNoProject({
   toast,
   activeProjectId,
 }: HomeNoProjectProps) {
+  const w = useWorkspace();
+
   return (
     <>
+      <ConnectionStatusBanner
+        connectionState={w.connectionState}
+        activeProvider={w.activeProvider}
+        wasReconnected={w.wasReconnected}
+        dismissReconnected={w.dismissReconnected}
+        onRetry={w.checkConnection}
+        testModeActive={w.testModeActive}
+        testModeConnected={w.testModeConnected}
+      />
       <HomeScreen
         projects={projects}
         onCreateProject={createProject}

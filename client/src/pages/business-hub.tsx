@@ -54,8 +54,9 @@ export default function BusinessHubPage() {
   const queryClient = useQueryClient();
   const { connectionState } = useLLMConnection();
   const isOffline = connectionState === "disconnected";
-  const { serperConfigured, serperReachable } = useServiceHealth();
+  const { serperConfigured, serperReachable, cloudActive, cloudReachable, cloudProvider } = useServiceHealth();
   const serperUnavailable = !serperConfigured || !serperReachable;
+  const cloudUnavailable = cloudActive && !cloudReachable;
 
   const [budget, setBudget] = useState("50.00");
   const [pace, setPace] = useState("balanced");
@@ -208,16 +209,30 @@ export default function BusinessHubPage() {
 
   return (
     <div className="h-full flex flex-col bg-background" data-testid="business-hub-page">
-      {(isOffline || serperUnavailable) && (
-        <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs" data-testid="banner-business-hub-offline">
-          <WifiOff className="h-3.5 w-3.5" />
-          <span>
-            {isOffline
-              ? "AI features are unavailable while disconnected."
-              : !serperConfigured
-                ? "Web research requires a Serper API key. Configure one in Settings for real market data."
-                : "Serper web search is currently unreachable. Market research will use AI-only analysis."}
-          </span>
+      {(isOffline || serperUnavailable || cloudUnavailable) && (
+        <div className="space-y-0" data-testid="banner-business-hub-offline">
+          {isOffline && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <WifiOff className="h-3.5 w-3.5" />
+              <span>AI features are unavailable while disconnected.</span>
+            </div>
+          )}
+          {cloudUnavailable && !isOffline && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <WifiOff className="h-3.5 w-3.5" />
+              <span>{cloudProvider} cloud provider is unreachable. AI features may be limited.</span>
+            </div>
+          )}
+          {serperUnavailable && !isOffline && (
+            <div className="flex items-center justify-center gap-2 px-3 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs">
+              <WifiOff className="h-3.5 w-3.5" />
+              <span>
+                {!serperConfigured
+                  ? "Web research requires a Serper API key. Configure one in Settings for real market data."
+                  : "Serper web search is currently unreachable. Market research will use AI-only analysis."}
+              </span>
+            </div>
+          )}
         </div>
       )}
       <div className="border-b border-border/30 px-6 py-4 space-y-3">

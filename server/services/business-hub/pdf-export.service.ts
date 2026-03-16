@@ -1,5 +1,7 @@
-import * as PDFDocument from "pdfkit";
+import PDFKit from "pdfkit";
 import type { HubDeliverable } from "@shared/schema";
+
+const PDFDocument = (PDFKit as any).default || PDFKit;
 
 const PHASE_ORDER = ["research", "strategy", "marketing", "growth", "finance", "review"];
 

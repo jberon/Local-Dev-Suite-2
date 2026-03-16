@@ -211,7 +211,7 @@ router.get("/:id/business-hub/deliverables/:delivId/export", asyncHandler(async 
 router.get("/:id/business-hub/export", asyncHandler(async (req, res) => {
   const projectId = req.params.id;
   const format = (req.query.format as string) || "pdf";
-  const statusFilter = (req.query.status as string) || "all";
+  const statusFilter = (req.query.status as string) || "approved";
 
   const project = await storage.getProject(projectId);
   if (!project) {

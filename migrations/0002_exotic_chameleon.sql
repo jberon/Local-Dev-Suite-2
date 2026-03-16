@@ -1,0 +1,2 @@
+ALTER TABLE "business_hub_deliverables" ADD COLUMN "sources" jsonb DEFAULT '[]'::jsonb;--> statement-breakpoint
+ALTER TABLE "business_hub_deliverables" ADD COLUMN "data_origin" text DEFAULT 'ai-only' NOT NULL;

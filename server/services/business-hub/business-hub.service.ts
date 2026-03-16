@@ -4,7 +4,7 @@ import { storage } from "../../storage";
 import { getActiveLLMClient, LLM_DEFAULTS } from "../../llm-client";
 import { searchWeb, formatSearchResultsForContext } from "../web-search.service";
 import { getPhaseExecutives, getExecutivePersona, getAllExecutives, type ExecutivePersona } from "./executive-personas";
-import type { BusinessHub, HubActivity, HubDeliverable, ExecutiveId, BusinessHubPhase, Strategy } from "@shared/schema";
+import type { BusinessHub, HubActivity, HubDeliverable, ExecutiveId, BusinessHubPhase, Strategy, SourceAttribution } from "@shared/schema";
 import { logger } from "../../lib/logger";
 
 interface HubSession {
@@ -274,18 +274,41 @@ class BusinessHubService extends BaseService {
       : "";
 
     let webContext = "";
-    if (phase === "research" && serperApiKey) {
+    let webSources: SourceAttribution[] = [];
+    const hubConfig = (hub.config || {}) as Record<string, unknown>;
+    const webSearchEnabled = hubConfig.webSearchEnabled !== false;
+    const searchablePhases: BusinessHubPhase[] = ["research", "strategy", "marketing", "growth", "finance"];
+    if (searchablePhases.includes(phase) && serperApiKey && webSearchEnabled) {
       try {
-        const queries = this.getResearchQueries(project, phase);
-        const results = await Promise.all(
-          queries.map(q => searchWeb(q, serperApiKey))
-        );
-        const validResults = results.filter(r => r.success).flatMap(r => r.results);
-        if (validResults.length > 0) {
-          webContext = `\n\nMarket Research (from web):\n${validResults.map(r => `- ${r.title}: ${r.snippet} (${r.url})`).join("\n")}`;
+        const queries = this.getPhaseSearchQueries(project, phase, strategy);
+        if (queries.length > 0) {
+          const results = await Promise.all(
+            queries.map(q => searchWeb(q, serperApiKey))
+          );
+          const validResults = results.filter(r => r.success).flatMap(r => r.results);
+          if (validResults.length > 0) {
+            webSources = validResults
+              .filter(r => /^https?:\/\//i.test(r.url))
+              .map(r => ({
+                url: r.url,
+                title: r.title,
+                snippet: r.snippet,
+                type: phase === "research"
+                  ? "competitor-site" as const
+                  : phase === "strategy" || phase === "finance"
+                    ? "market-data" as const
+                    : "web-search" as const,
+              }));
+            const phaseLabel = phase === "research" ? "Competitor & Market Research"
+              : phase === "strategy" ? "Market Sizing & Benchmark Data"
+              : phase === "marketing" ? "Marketing Channel Research"
+              : phase === "growth" ? "Growth Strategy Research"
+              : "Financial Benchmark Data";
+            webContext = `\n\n${phaseLabel} (from live web search — cite these sources in your analysis):\n${validResults.map((r, i) => `[${i + 1}] ${r.title}: ${r.snippet} (Source: ${r.url})`).join("\n")}`;
+          }
         }
       } catch (err) {
-        logger.warn("Web search failed during business hub research", { error: String(err) });
+        logger.warn("Web search failed during business hub phase", { phase, error: String(err) });
       }
     }
 
@@ -325,6 +348,7 @@ class BusinessHubService extends BaseService {
         }
 
         if (parsed.deliverable) {
+          const dataOrigin = webSources.length > 0 ? "web-researched" : "ai-only";
           const deliverable = await storage.createHubDeliverable({
             hubId: hub.id,
             type: parsed.deliverable.type || "competitor-analysis",
@@ -332,12 +356,16 @@ class BusinessHubService extends BaseService {
             content: parsed.deliverable.content || response,
             executiveId: execId,
             status: "draft",
+            sources: webSources as any,
+            dataOrigin,
           });
           this.broadcast(session, "deliverable_created", {
             id: deliverable.id,
             type: deliverable.type,
             title: deliverable.title,
             executiveId: execId,
+            dataOrigin,
+            sourceCount: webSources.length,
           });
         }
 
@@ -375,16 +403,45 @@ class BusinessHubService extends BaseService {
     }
   }
 
-  private getResearchQueries(
+  private getPhaseSearchQueries(
     project: { name: string; description?: string },
-    _phase: string
+    phase: BusinessHubPhase,
+    strategy: Strategy
   ): string[] {
     const appDesc = project.description || project.name;
-    return [
-      `${appDesc} app market size competitors 2025`,
-      `marketing strategy small budget indie app ${appDesc}`,
-      `app monetization pricing strategy ${appDesc} category`,
-    ];
+    const audience = strategy.targetAudience || "";
+    const model = strategy.businessModel || "";
+
+    switch (phase) {
+      case "research":
+        return [
+          `${appDesc} competitors comparison features pricing 2025`,
+          `${appDesc} market size TAM SAM SOM 2025`,
+          `${appDesc} industry trends growth rate analysis`,
+        ];
+      case "strategy":
+        return [
+          `${appDesc} ${model || "SaaS"} business model benchmarks revenue`,
+          `${appDesc} TAM SAM SOM market sizing data ${audience}`,
+          `${model || "app"} pricing benchmarks ${appDesc} category 2025`,
+        ];
+      case "marketing":
+        return [
+          `${appDesc} marketing channels customer acquisition cost ${audience}`,
+          `${appDesc} content marketing SEO strategy examples`,
+        ];
+      case "growth":
+        return [
+          `${appDesc} growth hacking strategies user acquisition 2025`,
+          `${appDesc} viral loop referral program benchmarks`,
+        ];
+      case "finance":
+        return [
+          `${appDesc} ${model || "SaaS"} unit economics benchmarks LTV CAC`,
+        ];
+      default:
+        return [];
+    }
   }
 
   private buildPhasePrompt(
@@ -405,27 +462,53 @@ class BusinessHubService extends BaseService {
     const spentDisplay = `$${(budgetSpent / 100).toFixed(2)}`;
     const remainingDisplay = `$${(budgetRemaining / 100).toFixed(2)}`;
 
+    const sourceInstruction = webContext
+      ? `\nIMPORTANT: You have real web research data below. Use it to ground your analysis with actual competitor names, real pricing data, and specific market figures. Cite source URLs using [Source: URL] format in your deliverable content so the user can verify claims. Clearly distinguish between facts from web research and your own AI reasoning.`
+      : "";
+
     const phaseInstructions: Record<string, string> = {
       research: `Analyze the app "${project.name}" and its market. ${project.description ? `App description: ${project.description}` : ""}
 Research: Who are the competitors? What's the market size? Who is the target audience? What business models work in this space?
-${webContext}`,
+${webContext}${sourceInstruction}
+
+When producing a competitor-analysis deliverable, use this structure:
+## Competitor Landscape
+| Competitor | Key Features | Pricing | Strengths | Weaknesses |
+|---|---|---|---|---|
+(Fill with REAL competitor data from web research when available)
+
+## Market Sizing
+- TAM (Total Addressable Market): ...
+- SAM (Serviceable Available Market): ...
+- SOM (Serviceable Obtainable Market): ...
+
+## Target Audience Profile
+...`,
 
       strategy: `Based on research, define or refine the business strategy for "${project.name}".
 Decide on: business model (freemium/subscription/one-time/marketplace), target audience, value proposition, competitive positioning, and pricing approach.
-Output a "strategyUpdate" object with fields: businessModel, targetAudience, valueProposition, competitiveAdvantage, pricingApproach, keyChannels (array).`,
+Output a "strategyUpdate" object with fields: businessModel, targetAudience, valueProposition, competitiveAdvantage, pricingApproach, keyChannels (array).
+${webContext}${sourceInstruction}
+
+Use any market sizing and pricing benchmark data to justify your strategy choices with real numbers.`,
 
       marketing: `Create actionable marketing plans for "${project.name}".
 Budget remaining: ${remainingDisplay} total. Create ACTUAL marketing copy and plans — not just descriptions of what to do.
-Produce a deliverable: marketing copy, social media plan, launch plan, or brand guidelines. Include specific copy that's ready to use.`,
+Produce a deliverable: marketing copy, social media plan, launch plan, or brand guidelines. Include specific copy that's ready to use.
+${webContext}${sourceInstruction}`,
 
       growth: `Design growth experiments and user acquisition strategy for "${project.name}".
 Budget remaining: ${remainingDisplay}. Focus on the highest-ROI channels for this budget level.
-Create specific experiment proposals with hypothesis, metric, budget, and timeline. Produce a growth roadmap or SEO strategy deliverable.`,
+Create specific experiment proposals with hypothesis, metric, budget, and timeline. Produce a growth roadmap or SEO strategy deliverable.
+${webContext}${sourceInstruction}`,
 
       finance: `Review the budget allocation and financial projections for "${project.name}".
 Total budget: ${budgetDisplay}. Spent: ${spentDisplay}. Remaining: ${remainingDisplay}.
 Recommend how to allocate the remaining budget. Create a financial projection deliverable if one doesn't exist.
-Be specific with dollar amounts and expected returns.`,
+Be specific with dollar amounts and expected returns.
+${webContext}${sourceInstruction}
+
+Use benchmark data (LTV, CAC, conversion rates) from web research when available to ground projections in real industry figures.`,
 
       review: `Review the overall progress of the business strategy for "${project.name}".
 Iteration: ${iteration}. Budget: ${budgetDisplay} total, ${spentDisplay} spent.

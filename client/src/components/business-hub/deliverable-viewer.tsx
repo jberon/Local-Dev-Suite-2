@@ -15,10 +15,21 @@ import {
   Rocket,
   Type,
   Code,
+  Globe,
+  Brain,
+  ExternalLink,
+  Link2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+
+interface DeliverableSource {
+  url: string;
+  title: string;
+  snippet?: string;
+  type: "web-search" | "competitor-site" | "market-data";
+}
 
 interface Deliverable {
   id: string;
@@ -28,6 +39,8 @@ interface Deliverable {
   content: string;
   executiveId: string;
   status: string;
+  sources?: DeliverableSource[];
+  dataOrigin?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -114,6 +127,9 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
           const statusConfig = STATUS_CONFIG[d.status] || STATUS_CONFIG.draft;
           const StatusIcon = statusConfig.icon;
 
+          const sources = (d.sources || []) as DeliverableSource[];
+          const isWebResearched = d.dataOrigin === "web-researched" || sources.length > 0;
+
           return (
             <Card key={d.id} className="overflow-hidden" data-testid={`deliverable-${d.id}`}>
               <CardHeader
@@ -124,7 +140,7 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
                   <span className="text-lg shrink-0">{EXEC_EMOJIS[d.executiveId] || "📄"}</span>
                   <div className="flex-1 min-w-0">
                     <CardTitle className="text-sm line-clamp-1">{d.title}</CardTitle>
-                    <div className="flex items-center gap-2 mt-1">
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
                       <Badge variant="secondary" className="text-[10px] py-0">
                         {TYPE_LABELS[d.type] || d.type}
                       </Badge>
@@ -132,6 +148,28 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
                         <StatusIcon className="h-3 w-3" />
                         {statusConfig.label}
                       </span>
+                      {isWebResearched ? (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] py-0 border-emerald-500/30 text-emerald-600 dark:text-emerald-400"
+                          data-testid={`badge-web-researched-${d.id}`}
+                        >
+                          <Globe className="h-2.5 w-2.5 mr-0.5" />
+                          Web Researched
+                          {sources.length > 0 && (
+                            <span className="ml-0.5 opacity-70">({sources.length})</span>
+                          )}
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] py-0 border-violet-500/30 text-violet-600 dark:text-violet-400"
+                          data-testid={`badge-ai-only-${d.id}`}
+                        >
+                          <Brain className="h-2.5 w-2.5 mr-0.5" />
+                          AI Analysis
+                        </Badge>
+                      )}
                     </div>
                   </div>
                   {isExpanded ? (
@@ -152,6 +190,45 @@ export function DeliverableViewer({ deliverables, projectId }: DeliverableViewer
                       </div>
                     )}
                   </div>
+                  {sources.length > 0 && (
+                    <div
+                      className="bg-emerald-500/5 border border-emerald-500/20 rounded-lg p-3 space-y-2"
+                      data-testid={`sources-panel-${d.id}`}
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                        <Link2 className="h-3 w-3" />
+                        Sources ({sources.length})
+                      </div>
+                      <div className="space-y-1.5">
+                        {sources.map((src, idx) => (
+                          <a
+                            key={idx}
+                            href={src.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-start gap-2 text-xs group hover:bg-emerald-500/5 rounded p-1.5 -mx-1.5 transition-colors duration-200"
+                            data-testid={`source-link-${d.id}-${idx}`}
+                          >
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] py-0 shrink-0 mt-0.5 border-emerald-500/30"
+                            >
+                              {src.type === "competitor-site" ? "Competitor" : src.type === "market-data" ? "Market Data" : "Web"}
+                            </Badge>
+                            <div className="flex-1 min-w-0">
+                              <div className="font-medium text-foreground group-hover:text-emerald-600 dark:group-hover:text-emerald-400 line-clamp-1 transition-colors duration-200">
+                                {src.title}
+                              </div>
+                              {src.snippet && (
+                                <div className="text-muted-foreground line-clamp-1 mt-0.5">{src.snippet}</div>
+                              )}
+                            </div>
+                            <ExternalLink className="h-3 w-3 shrink-0 mt-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <Button
                       variant="outline"

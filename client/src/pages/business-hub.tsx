@@ -133,6 +133,14 @@ export default function BusinessHubPage() {
     setIsStarting(true);
     try {
       const budgetCents = Math.round(parseFloat(budget) * 100);
+      let serperApiKey: string | undefined;
+      try {
+        const saved = localStorage.getItem("llm-settings");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.serperApiKey) serperApiKey = parsed.serperApiKey;
+        }
+      } catch {}
       await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
         budget: budgetCents,
         config: {
@@ -140,6 +148,7 @@ export default function BusinessHubPage() {
           maxIterations: parseInt(maxIterations),
           webSearchEnabled: true,
         },
+        ...(serperApiKey ? { serperApiKey } : {}),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
       toast({ title: "Executive team started", description: "Your AI business team is now working." });

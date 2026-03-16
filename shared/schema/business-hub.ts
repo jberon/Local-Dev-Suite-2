@@ -115,6 +115,14 @@ export const insertHubActivitySchema = createInsertSchema(businessHubActivities)
 export type InsertHubActivity = z.infer<typeof insertHubActivitySchema>;
 export type HubActivity = typeof businessHubActivities.$inferSelect;
 
+export const sourceAttributionSchema = z.object({
+  url: z.string(),
+  title: z.string(),
+  snippet: z.string().optional(),
+  type: z.enum(["web-search", "competitor-site", "market-data"]).default("web-search"),
+});
+export type SourceAttribution = z.infer<typeof sourceAttributionSchema>;
+
 export const businessHubDeliverables = pgTable("business_hub_deliverables", {
   id: varchar("id", { length: 36 }).primaryKey(),
   hubId: varchar("hub_id", { length: 36 }).notNull(),
@@ -123,6 +131,8 @@ export const businessHubDeliverables = pgTable("business_hub_deliverables", {
   content: text("content").notNull(),
   executiveId: text("executive_id").notNull(),
   status: text("status").notNull().default("draft"),
+  sources: jsonb("sources").default([]),
+  dataOrigin: text("data_origin").notNull().default("ai-only"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 }, (table) => [

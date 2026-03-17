@@ -245,30 +245,49 @@ class NetlifyProvider implements DeployProviderInterface {
 
   async getDeployLogs(deployId: string, apiToken: string): Promise<DeployLogEntry[]> {
     try {
-      const res = await fetch(`${this.apiBase}/deploys/${deployId}`, {
-        headers: { "Authorization": `Bearer ${apiToken}` },
-      });
-      if (!res.ok) return [];
-      const deploy = await res.json();
+      const [deployRes, logRes] = await Promise.all([
+        fetch(`${this.apiBase}/deploys/${deployId}`, {
+          headers: { "Authorization": `Bearer ${apiToken}` },
+        }),
+        fetch(`${this.apiBase}/deploys/${deployId}/log`, {
+          headers: { "Authorization": `Bearer ${apiToken}` },
+        }),
+      ]);
+
       const entries: DeployLogEntry[] = [];
 
-      if (deploy.created_at) {
-        entries.push({ timestamp: deploy.created_at, message: `Deploy created (${deploy.id?.slice(0, 8)})`, level: "info" });
-      }
-      if (deploy.state === "ready") {
-        entries.push({ timestamp: deploy.published_at || deploy.updated_at || deploy.created_at, message: "Deploy published successfully", level: "info" });
-      }
-      if (deploy.state === "error") {
-        entries.push({ timestamp: deploy.updated_at || deploy.created_at, message: `Deploy failed: ${deploy.error_message || "Unknown error"}`, level: "error" });
-      }
-      if (deploy.deploy_ssl_url) {
-        entries.push({ timestamp: deploy.published_at || deploy.created_at, message: `SSL URL: ${deploy.deploy_ssl_url}`, level: "info" });
-      }
-      if (deploy.summary?.messages) {
-        for (const msg of deploy.summary.messages) {
-          entries.push({ timestamp: deploy.created_at, message: msg.title || msg.description || String(msg), level: "info" });
+      if (logRes.ok) {
+        const logText = await logRes.text();
+        const lines = logText.split("\n").filter((l: string) => l.trim());
+        for (const line of lines) {
+          const isError = /error|fail|ERR!/i.test(line);
+          const isWarning = /warn|WARN/i.test(line);
+          entries.push({
+            timestamp: new Date().toISOString(),
+            message: line,
+            level: isError ? "error" : isWarning ? "warning" : "info",
+          });
         }
       }
+
+      if (deployRes.ok) {
+        const deploy = await deployRes.json();
+        if (deploy.created_at) {
+          entries.unshift({ timestamp: deploy.created_at, message: `Deploy started (${deploy.id?.slice(0, 8)})`, level: "info" });
+        }
+        if (deploy.state === "ready" && deploy.published_at) {
+          entries.push({ timestamp: deploy.published_at, message: "Deploy published successfully", level: "info" });
+        }
+        if (deploy.state === "error") {
+          entries.push({ timestamp: deploy.updated_at || deploy.created_at, message: `Deploy failed: ${deploy.error_message || "Unknown error"}`, level: "error" });
+        }
+        if (deploy.summary?.messages) {
+          for (const msg of deploy.summary.messages) {
+            entries.push({ timestamp: deploy.created_at, message: msg.title || msg.description || String(msg), level: "info" });
+          }
+        }
+      }
+
       return entries;
     } catch {
       return [];
@@ -277,17 +296,21 @@ class NetlifyProvider implements DeployProviderInterface {
 
   async getSiteAnalytics(siteId: string, apiToken: string): Promise<DeployAnalytics> {
     try {
-      const [siteRes, deploysRes] = await Promise.all([
+      const [siteRes, deploysRes, formsRes] = await Promise.all([
         fetch(`${this.apiBase}/sites/${siteId}`, {
           headers: { "Authorization": `Bearer ${apiToken}` },
         }),
-        fetch(`${this.apiBase}/sites/${siteId}/deploys?per_page=5`, {
+        fetch(`${this.apiBase}/sites/${siteId}/deploys?per_page=100`, {
           headers: { "Authorization": `Bearer ${apiToken}` },
         }),
+        fetch(`${this.apiBase}/sites/${siteId}/forms`, {
+          headers: { "Authorization": `Bearer ${apiToken}` },
+        }).catch(() => null),
       ]);
 
       const site = siteRes.ok ? await siteRes.json() : null;
       const deploys: any[] = deploysRes.ok ? await deploysRes.json() : [];
+      const forms: any[] = formsRes && formsRes.ok ? await formsRes.json() : [];
       const latest = deploys[0];
 
       let deployDuration: number | undefined;
@@ -300,6 +323,25 @@ class NetlifyProvider implements DeployProviderInterface {
         "building": "building", "ready": "live", "error": "failed",
       };
 
+      let bandwidth: DeployAnalytics["bandwidth"] | undefined;
+      if (site?.account_slug) {
+        try {
+          const bwRes = await fetch(`${this.apiBase}/accounts/${site.account_slug}/bandwidth`, {
+            headers: { "Authorization": `Bearer ${apiToken}` },
+          });
+          if (bwRes.ok) {
+            const bw = await bwRes.json();
+            bandwidth = {
+              used: Math.round((bw.used || 0) / (1024 * 1024 * 1024) * 100) / 100,
+              limit: Math.round((bw.included || 100 * 1024 * 1024 * 1024) / (1024 * 1024 * 1024)),
+              unit: "GB",
+            };
+          }
+        } catch {}
+      }
+
+      const totalFormSubmissions = forms.reduce((sum: number, f: any) => sum + (f.submission_count || 0), 0);
+
       return {
         provider: "netlify",
         siteId,
@@ -309,12 +351,8 @@ class NetlifyProvider implements DeployProviderInterface {
         currentStatus: latest ? (statusMap[latest.state] || "pending") : "pending",
         siteUrl: site?.ssl_url || site?.url,
         totalDeploys: deploys.length,
-        bandwidth: site?.capabilities?.bandwidth ? {
-          used: site.published_deploy?.published_at ? 0 : 0,
-          limit: 100,
-          unit: "GB",
-        } : undefined,
-        formSubmissions: site?.capabilities?.forms?.submissions,
+        bandwidth,
+        formSubmissions: totalFormSubmissions > 0 ? totalFormSubmissions : undefined,
       };
     } catch {
       return { provider: "netlify", siteId, currentStatus: "failed" };
@@ -507,10 +545,10 @@ class RailwayProvider implements DeployProviderInterface {
 
   async getDeployLogs(deployId: string, apiToken: string): Promise<DeployLogEntry[]> {
     try {
-      const res = await this.gql(apiToken, `
+      const deploymentsRes = await this.gql(apiToken, `
         query($id: String!) {
           project(id: $id) {
-            deployments(first: 5) {
+            deployments(first: 10) {
               edges {
                 node {
                   id
@@ -524,14 +562,64 @@ class RailwayProvider implements DeployProviderInterface {
         }
       `, { id: deployId });
 
-      if (res.errors) return [];
+      if (deploymentsRes.errors) return [];
 
-      const deployments = res.data?.project?.deployments?.edges || [];
-      return deployments.map((edge: any) => ({
-        timestamp: edge.node.createdAt || new Date().toISOString(),
-        message: `Deploy ${edge.node.id?.slice(0, 8)} — ${edge.node.status || "unknown"}`,
-        level: edge.node.status === "FAILED" || edge.node.status === "CRASHED" ? "error" as const : "info" as const,
-      }));
+      const deployments = deploymentsRes.data?.project?.deployments?.edges || [];
+      const entries: DeployLogEntry[] = [];
+
+      for (const edge of deployments) {
+        const d = edge.node;
+        entries.push({
+          timestamp: d.createdAt || new Date().toISOString(),
+          message: `Deploy ${d.id?.slice(0, 8)} started`,
+          level: "info",
+        });
+
+        if (d.status === "SUCCESS") {
+          entries.push({
+            timestamp: d.updatedAt || d.createdAt,
+            message: `Deploy ${d.id?.slice(0, 8)} completed successfully`,
+            level: "info",
+          });
+        } else if (d.status === "FAILED" || d.status === "CRASHED") {
+          entries.push({
+            timestamp: d.updatedAt || d.createdAt,
+            message: `Deploy ${d.id?.slice(0, 8)} ${d.status.toLowerCase()}`,
+            level: "error",
+          });
+        } else if (d.status) {
+          entries.push({
+            timestamp: d.updatedAt || d.createdAt,
+            message: `Deploy ${d.id?.slice(0, 8)} status: ${d.status}`,
+            level: "info",
+          });
+        }
+
+        try {
+          const buildRes = await this.gql(apiToken, `
+            query($deploymentId: String!) {
+              deploymentLogs(deploymentId: $deploymentId, limit: 50) {
+                timestamp
+                message
+                severity
+              }
+            }
+          `, { deploymentId: d.id });
+
+          if (!buildRes.errors && buildRes.data?.deploymentLogs) {
+            for (const log of buildRes.data.deploymentLogs) {
+              entries.push({
+                timestamp: log.timestamp || d.createdAt,
+                message: log.message,
+                level: log.severity === "error" ? "error" : log.severity === "warn" ? "warning" : "info",
+              });
+            }
+          }
+        } catch {}
+      }
+
+      entries.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      return entries;
     } catch {
       return [];
     }
@@ -544,12 +632,13 @@ class RailwayProvider implements DeployProviderInterface {
           project(id: $id) {
             id
             name
-            deployments(first: 1) {
+            deployments(first: 100) {
               edges {
                 node {
                   id
                   status
                   createdAt
+                  updatedAt
                   staticUrl
                 }
               }
@@ -563,19 +652,28 @@ class RailwayProvider implements DeployProviderInterface {
       }
 
       const project = res.data?.project;
-      const latest = project?.deployments?.edges?.[0]?.node;
+      const allDeploys = project?.deployments?.edges || [];
+      const latest = allDeploys[0]?.node;
+
       const statusMap: Record<string, DeployStatus> = {
         "BUILDING": "building", "DEPLOYING": "deploying", "SUCCESS": "live",
         "FAILED": "failed", "CRASHED": "failed",
       };
+
+      let deployDuration: number | undefined;
+      if (latest?.createdAt && latest?.updatedAt) {
+        deployDuration = Math.round((new Date(latest.updatedAt).getTime() - new Date(latest.createdAt).getTime()) / 1000);
+      }
 
       return {
         provider: "railway",
         siteId,
         siteName: project?.name,
         lastDeployTime: latest?.createdAt,
+        deployDuration,
         currentStatus: latest ? (statusMap[latest.status] || "pending") : "pending",
         siteUrl: latest?.staticUrl ? `https://${latest.staticUrl}` : `https://railway.app/project/${siteId}`,
+        totalDeploys: allDeploys.length,
       };
     } catch {
       return { provider: "railway", siteId, currentStatus: "failed" };

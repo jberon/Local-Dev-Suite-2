@@ -123,7 +123,7 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
   const [copied, setCopied] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showToken, setShowToken] = useState(false);
-  const [showMonitoring, setShowMonitoring] = useState(false);
+  const [monitoringDismissed, setMonitoringDismissed] = useState(false);
 
   const stored = getStoredPrefs();
   const [provider, setProvider] = useState<DeployProvider>(stored?.provider || "netlify");
@@ -226,6 +226,7 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
   const fullPublishUrl = publishStatus?.url ? `${window.location.origin}${publishStatus.url}` : null;
 
   const hasMonitorableDeployment = latestDeployment && ["live", "failed"].includes(latestDeployment.status);
+  const showMonitoring = hasMonitorableDeployment && !monitoringDismissed;
 
   return (
     <div className="space-y-4">
@@ -442,7 +443,7 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() => setShowMonitoring(!showMonitoring)}
+                  onClick={() => setMonitoringDismissed(!monitoringDismissed)}
                   data-testid="button-toggle-monitoring"
                 >
                   <Activity className="h-4 w-4" />
@@ -485,7 +486,7 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => setShowMonitoring(!showMonitoring)}
+                  onClick={() => setMonitoringDismissed(false)}
                   data-testid="button-view-failure-logs"
                 >
                   <Terminal className="h-3 w-3 mr-1" />

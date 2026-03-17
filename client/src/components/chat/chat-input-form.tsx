@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Send, Loader2, Mic, MicOff, Paperclip, Puzzle, ArrowUp, Paintbrush, ClipboardList } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Send, Loader2, Mic, MicOff, Paperclip, Puzzle, ArrowUp, Paintbrush, ClipboardList, ListPlus, Pause, Play, X, GripVertical, Pencil, Check, ChevronDown, ChevronRight, AlertCircle, CheckCircle2 } from "lucide-react";
 import type { DataModel } from "@shared/schema";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { useFileAttachments, type Attachment } from "@/hooks/use-file-attachments";
@@ -9,6 +10,7 @@ import { AttachmentPreview, DropZoneOverlay } from "../attachment-preview";
 import { PlanBuildModeToggle, type AgentMode } from "../plan-build-mode-toggle";
 import { DesignKeywordPicker, type DesignKeyword } from "../design-keyword-picker";
 import { IntegrationsPanel, getEnabledIntegrationPrompt } from "../integrations-panel";
+import { usePromptQueueSafe, type QueueItem } from "@/contexts/prompt-queue-context";
 
 interface QueueStatus {
   pending: number;
@@ -91,16 +93,30 @@ export function ChatInputForm({
     );
   }, []);
 
+  const promptQueue = usePromptQueueSafe();
+  const [queueExpanded, setQueueExpanded] = useState(false);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if ((input.trim() || hasAttachments) && !isLoading && !disabled) {
-      let finalPrompt = input.trim();
-      if (enabledIntegrations.length > 0) {
-        const enhancement = getEnabledIntegrationPrompt(enabledIntegrations);
-        if (enhancement) {
-          finalPrompt += "\n\n" + enhancement;
-        }
+    if ((!input.trim() && !hasAttachments) || disabled) return;
+
+    let finalPrompt = input.trim();
+    if (enabledIntegrations.length > 0) {
+      const enhancement = getEnabledIntegrationPrompt(enabledIntegrations);
+      if (enhancement) {
+        finalPrompt += "\n\n" + enhancement;
       }
+    }
+
+    if (isLoading && promptQueue && finalPrompt) {
+      promptQueue.enqueue(finalPrompt);
+      setInput("");
+      clearAttachments();
+      setQueueExpanded(true);
+      return;
+    }
+
+    if (!isLoading) {
       onSendMessage(finalPrompt, undefined, attachments.length > 0 ? attachments : undefined);
       setInput("");
       clearAttachments();
@@ -226,12 +242,12 @@ export function ChatInputForm({
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={(!input.trim() && !hasAttachments) || isLoading || disabled || queueStatus?.isFull}
+                  disabled={(!input.trim() && !hasAttachments) || disabled || queueStatus?.isFull}
                   className="rounded-full"
                   data-testid="button-send"
                 >
-                  {isLoading ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                  {isLoading && input.trim() ? (
+                    <ListPlus className="h-4 w-4" />
                   ) : (
                     <ArrowUp className="h-4 w-4" />
                   )}
@@ -391,26 +407,42 @@ export function ChatInputForm({
               <Button
                 type="submit"
                 size="icon"
-                disabled={(!input.trim() && !hasAttachments) || isLoading || disabled || queueStatus?.isFull}
+                disabled={(!input.trim() && !hasAttachments) || disabled || queueStatus?.isFull}
                 data-testid="button-send"
-                title={queueStatus?.isFull ? "Queue is full - please wait" : queueStatus?.isOverloaded ? `Queue ${queueStatus.utilizationPercent}% full` : "Send message"}
+                title={isLoading && input.trim() ? "Add to queue" : "Send message"}
               >
-                {isLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                {isLoading && input.trim() ? (
+                  <ListPlus className="h-4 w-4" />
                 ) : (
                   <Send className="h-4 w-4" />
                 )}
               </Button>
             </div>
           </div>
+          {promptQueue && promptQueue.items.length > 0 && (
+            <PromptQueuePanel
+              queue={promptQueue}
+              expanded={queueExpanded}
+              onToggleExpanded={() => setQueueExpanded(!queueExpanded)}
+            />
+          )}
           <div className="flex items-center justify-between mt-2.5">
-            <p className="text-sm text-muted-foreground">
-              {isListening ? (
-                <span className="text-red-500">Listening... Click mic to stop</span>
-              ) : (
-                "Enter to send \u00B7 Shift+Enter for new line"
+            <div className="flex items-center gap-2">
+              <p className="text-sm text-muted-foreground">
+                {isListening ? (
+                  <span className="text-red-500">Listening... Click mic to stop</span>
+                ) : isLoading && promptQueue ? (
+                  "Enter to queue next prompt"
+                ) : (
+                  "Enter to send \u00B7 Shift+Enter for new line"
+                )}
+              </p>
+              {promptQueue && promptQueue.pendingCount > 0 && (
+                <Badge variant="secondary" className="text-xs px-1.5 py-0" data-testid="badge-queue-count">
+                  {promptQueue.pendingCount} queued
+                </Badge>
               )}
-            </p>
+            </div>
             {onAgentModeChange && (
               <PlanBuildModeToggle
                 mode={agentMode}
@@ -434,6 +466,223 @@ export function ChatInputForm({
           )}
         </form>
       </div>
+    </div>
+  );
+}
+
+function QueueItemStatusIcon({ status }: { status: QueueItem["status"] }) {
+  switch (status) {
+    case "executing":
+      return <Loader2 className="h-3.5 w-3.5 text-primary animate-spin shrink-0" />;
+    case "completed":
+      return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />;
+    case "failed":
+      return <AlertCircle className="h-3.5 w-3.5 text-red-500 shrink-0" />;
+    default:
+      return <div className="h-3.5 w-3.5 rounded-full border-2 border-muted-foreground/30 shrink-0" />;
+  }
+}
+
+interface PromptQueuePanelProps {
+  queue: NonNullable<ReturnType<typeof usePromptQueueSafe>>;
+  expanded: boolean;
+  onToggleExpanded: () => void;
+}
+
+function PromptQueuePanel({ queue, expanded, onToggleExpanded }: PromptQueuePanelProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  const visibleItems = queue.items.filter(i => i.status !== "completed" || Date.now() - i.createdAt < 60000);
+  if (visibleItems.length === 0) return null;
+
+  const handleStartEdit = (item: QueueItem) => {
+    setEditingId(item.id);
+    setEditText(item.prompt);
+  };
+
+  const handleSaveEdit = (id: string) => {
+    if (editText.trim()) {
+      queue.editPrompt(id, editText.trim());
+    }
+    setEditingId(null);
+    setEditText("");
+  };
+
+  const handleDragStart = (index: number) => {
+    setDragIndex(index);
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    if (dragIndex !== null && dragIndex !== index) {
+      const pendingItems = visibleItems.filter(i => i.status === "pending");
+      const fromItem = pendingItems[dragIndex];
+      const toItem = pendingItems[index];
+      if (fromItem && toItem) {
+        const realFrom = queue.items.indexOf(fromItem);
+        const realTo = queue.items.indexOf(toItem);
+        if (realFrom >= 0 && realTo >= 0) {
+          queue.reorder(realFrom, realTo);
+          setDragIndex(index);
+        }
+      }
+    }
+  };
+
+  const handleDragEnd = () => {
+    setDragIndex(null);
+  };
+
+  const pendingItems = visibleItems.filter(i => i.status === "pending");
+  const executingItem = visibleItems.find(i => i.status === "executing");
+
+  return (
+    <div className="mt-2 rounded-xl border border-border/40 bg-muted/20 overflow-hidden" data-testid="panel-prompt-queue">
+      <button
+        onClick={onToggleExpanded}
+        className="flex items-center justify-between w-full px-3 py-2 hover:bg-muted/30 transition-colors duration-200"
+        data-testid="button-toggle-queue"
+      >
+        <div className="flex items-center gap-2">
+          {expanded ? <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
+          <span className="text-xs font-medium text-muted-foreground">
+            Prompt Queue
+          </span>
+          {queue.pendingCount > 0 && (
+            <Badge variant="secondary" className="text-xs px-1.5 py-0">
+              {queue.pendingCount}
+            </Badge>
+          )}
+          {queue.paused && (
+            <Badge variant="outline" className="text-xs px-1.5 py-0 text-amber-500 border-amber-500/30">
+              Paused
+            </Badge>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              queue.paused ? queue.resume() : queue.pause();
+            }}
+            className="h-6 px-1.5"
+            data-testid="button-queue-pause"
+          >
+            {queue.paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+          </Button>
+          {(visibleItems.some(i => i.status === "completed" || i.status === "failed")) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                queue.clearCompleted();
+              }}
+              className="h-6 px-1.5 text-xs"
+              data-testid="button-queue-clear"
+            >
+              Clear
+            </Button>
+          )}
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-border/30 max-h-[200px] overflow-y-auto">
+          {executingItem && (
+            <div className="flex items-start gap-2 px-3 py-2 bg-primary/5 border-b border-border/20" data-testid={`queue-item-${executingItem.id}`}>
+              <QueueItemStatusIcon status="executing" />
+              <p className="text-xs text-foreground flex-1 line-clamp-2">{executingItem.prompt}</p>
+            </div>
+          )}
+
+          {pendingItems.map((item, index) => (
+            <div
+              key={item.id}
+              draggable
+              onDragStart={() => handleDragStart(index)}
+              onDragOver={(e) => handleDragOver(e, index)}
+              onDragEnd={handleDragEnd}
+              className="flex items-start gap-2 px-3 py-2 border-b border-border/20 last:border-b-0 hover:bg-muted/30 transition-colors duration-200 group"
+              data-testid={`queue-item-${item.id}`}
+            >
+              <GripVertical className="h-3.5 w-3.5 text-muted-foreground/40 mt-0.5 cursor-grab shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <QueueItemStatusIcon status={item.status} />
+              {editingId === item.id ? (
+                <div className="flex-1 flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveEdit(item.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    className="flex-1 text-xs bg-background border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    autoFocus
+                    data-testid={`input-edit-queue-${item.id}`}
+                  />
+                  <Button variant="ghost" size="sm" className="h-5 w-5 p-0" onClick={() => handleSaveEdit(item.id)}>
+                    <Check className="h-3 w-3" />
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground flex-1 line-clamp-2">{item.prompt}</p>
+              )}
+              {item.status === "pending" && editingId !== item.id && (
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 w-5 p-0"
+                    onClick={() => handleStartEdit(item)}
+                    data-testid={`button-edit-queue-${item.id}`}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 w-5 p-0 text-destructive"
+                    onClick={() => queue.remove(item.id)}
+                    data-testid={`button-remove-queue-${item.id}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {visibleItems.filter(i => i.status === "failed").map((item) => (
+            <div key={item.id} className="flex items-start gap-2 px-3 py-2 border-b border-border/20 last:border-b-0 bg-red-500/5" data-testid={`queue-item-${item.id}`}>
+              <QueueItemStatusIcon status="failed" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-muted-foreground line-clamp-1">{item.prompt}</p>
+                {item.error && <p className="text-xs text-red-500 mt-0.5 line-clamp-1">{item.error}</p>}
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-5 w-5 p-0 text-destructive shrink-0"
+                onClick={() => queue.remove(item.id)}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          ))}
+
+          {visibleItems.length === 0 && (
+            <div className="px-3 py-4 text-center">
+              <p className="text-xs text-muted-foreground">Queue is empty</p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

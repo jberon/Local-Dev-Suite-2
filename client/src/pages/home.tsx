@@ -7,6 +7,8 @@ import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog"
 import { HomePanelsProvider } from "@/contexts/home-panels-context";
 import { GenerationProvider } from "@/contexts/generation-context";
 import { WorkspaceProvider } from "@/contexts/workspace-context";
+import { PromptQueueProvider } from "@/contexts/prompt-queue-context";
+import { usePromptQueueExecutor } from "@/hooks/use-prompt-queue-executor";
 import { MobileHomeLayout } from "@/components/mobile-home-layout";
 import { ActivityBar } from "@/components/home/activity-bar";
 import { WebSearchDialog } from "@/components/home/web-search-dialog";
@@ -21,7 +23,9 @@ export default function Home() {
   return (
     <GenerationProvider>
       <HomePanelsProvider>
-        <HomeInner />
+        <PromptQueueProvider>
+          <HomeInner />
+        </PromptQueueProvider>
       </HomePanelsProvider>
     </GenerationProvider>
   );
@@ -29,6 +33,12 @@ export default function Home() {
 
 function HomeInner() {
   const w = useProjectWorkspace();
+
+  usePromptQueueExecutor({
+    isGenerating: w.isGenerating,
+    handleIntelligentGenerate: w.handleIntelligentGenerate,
+    lastGenerationError: w.lastError?.message ?? null,
+  });
 
   if (!w.activeProjectId) {
     return (

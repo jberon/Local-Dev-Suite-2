@@ -59,7 +59,7 @@ interface ProjectTaskItem {
 const STATUS_CONFIG: Record<string, { label: string; color: string; bgColor: string }> = {
   draft: { label: "Draft", color: "text-zinc-400", bgColor: "bg-zinc-500/10 border-zinc-500/20" },
   planning: { label: "Planning", color: "text-blue-400", bgColor: "bg-blue-500/10 border-blue-500/20" },
-  planned: { label: "Ready", color: "text-purple-400", bgColor: "bg-purple-500/10 border-purple-500/20" },
+  planned: { label: "Planned", color: "text-purple-400", bgColor: "bg-purple-500/10 border-purple-500/20" },
   building: { label: "Building", color: "text-orange-400", bgColor: "bg-orange-500/10 border-orange-500/20" },
   done: { label: "Done", color: "text-emerald-400", bgColor: "bg-emerald-500/10 border-emerald-500/20" },
   failed: { label: "Failed", color: "text-red-400", bgColor: "bg-red-500/10 border-red-500/20" },
@@ -68,9 +68,9 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bgColor: str
 const COLUMN_ORDER = ["draft", "planned", "building", "done"] as const;
 const COLUMN_LABELS: Record<string, string> = {
   draft: "Draft",
-  planned: "Ready to Build",
-  building: "In Progress",
-  done: "Complete",
+  planned: "Planned",
+  building: "Building",
+  done: "Done",
 };
 
 interface TaskBoardPanelProps {
@@ -431,7 +431,7 @@ function TaskCard({
             </Badge>
             {hasInstructions && (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-purple-500/20 bg-purple-500/10 text-purple-400">
-                AI Plan Ready
+                AI Planned
               </Badge>
             )}
           </div>

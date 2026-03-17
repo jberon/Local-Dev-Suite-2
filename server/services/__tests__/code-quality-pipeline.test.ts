@@ -51,7 +51,7 @@ describe("CodeQualityPipelineService", () => {
     expect(report.totalIssuesFound).toBe(0);
     expect(report.totalIssuesFixed).toBe(0);
     expect(report.overallScore).toBe(100);
-    expect(report.passResults).toHaveLength(6);
+    expect(report.passResults).toHaveLength(7);
     expect(report.summary).toContain("No issues found");
     expect(report.originalCode).toBe("const x = 1;");
     expect(report.fixedCode).toBe("const x = 1;");
@@ -127,6 +127,7 @@ describe("CodeQualityPipelineService", () => {
       "Code Completeness",
       "Common LLM Mistakes",
       "UI Quality",
+      "Security",
     ]);
   });
 

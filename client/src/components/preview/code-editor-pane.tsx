@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FileCode, Save } from "lucide-react";
@@ -41,6 +42,8 @@ export interface CodeEditorPaneProps {
   editingFileContent: string | null;
   handleFileContentChange: (value: string | undefined) => void;
   fileEditorRef: React.MutableRefObject<editor.IStandaloneCodeEditor | null>;
+  targetLine?: number | null;
+  onTargetLineHandled?: () => void;
 }
 
 export function CodeEditorPane({
@@ -56,7 +59,19 @@ export function CodeEditorPane({
   editingFileContent,
   handleFileContentChange,
   fileEditorRef,
+  targetLine,
+  onTargetLineHandled,
 }: CodeEditorPaneProps) {
+  useEffect(() => {
+    if (targetLine && fileEditorRef.current) {
+      const ed = fileEditorRef.current;
+      ed.revealLineInCenter(targetLine);
+      ed.setPosition({ lineNumber: targetLine, column: 1 });
+      ed.focus();
+      onTargetLineHandled?.();
+    }
+  }, [targetLine, fileEditorRef, onTargetLineHandled]);
+
   return (
     <div className="flex h-full">
       <FileExplorer

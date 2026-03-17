@@ -69,6 +69,7 @@ export function useProjectWorkspace() {
   const [promptEnhancerInput, setPromptEnhancerInput] = useState("");
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(true);
   const [selectedFile, setSelectedFile] = useState<GeneratedFile | null>(null);
+  const [selectedFileLine, setSelectedFileLine] = useState<number | null>(null);
 
   const [settings, setSettings] = useState<LLMSettings>({
     endpoint: "http://localhost:1234/v1",
@@ -490,6 +491,8 @@ export function useProjectWorkspace() {
     setLivePreviewEnabled,
     selectedFile,
     setSelectedFile,
+    selectedFileLine,
+    setSelectedFileLine,
 
     settings,
     setSettings,

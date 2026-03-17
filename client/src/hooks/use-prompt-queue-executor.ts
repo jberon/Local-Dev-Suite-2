@@ -5,20 +5,24 @@ const STALL_TIMEOUT_MS = 30000;
 
 interface UsePromptQueueExecutorOptions {
   isGenerating: boolean;
+  isPlanning?: boolean;
   handleIntelligentGenerate: (content: string) => void;
   lastGenerationError?: string | null;
 }
 
 export function usePromptQueueExecutor({
   isGenerating,
+  isPlanning = false,
   handleIntelligentGenerate,
   lastGenerationError,
 }: UsePromptQueueExecutorOptions) {
   const queue = usePromptQueue();
-  const wasGeneratingRef = useRef(false);
+  const wasBusyRef = useRef(false);
   const executingIdRef = useRef<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isBusy = isGenerating || isPlanning;
 
   const clearStallTimer = useCallback(() => {
     if (stallTimerRef.current) {
@@ -32,7 +36,7 @@ export function usePromptQueueExecutor({
 
     debounceRef.current = setTimeout(() => {
       const next = queue.nextPending;
-      if (!next || queue.paused || isGenerating) return;
+      if (!next || queue.paused || isBusy) return;
 
       executingIdRef.current = next.id;
       queue.setStatus(next.id, "executing");
@@ -43,7 +47,7 @@ export function usePromptQueueExecutor({
 
       clearStallTimer();
       stallTimerRef.current = setTimeout(() => {
-        if (executingIdRef.current === next.id && !wasGeneratingRef.current) {
+        if (executingIdRef.current === next.id && !wasBusyRef.current) {
           queue.setStatus(next.id, "failed", "Generation did not start — item timed out");
           executingIdRef.current = null;
         }
@@ -51,17 +55,17 @@ export function usePromptQueueExecutor({
 
       handleIntelligentGenerate(next.prompt);
     }, 500);
-  }, [queue.nextPending, queue.paused, isGenerating, queue.setStatus, handleIntelligentGenerate, clearStallTimer]);
+  }, [queue.nextPending, queue.paused, isBusy, queue.setStatus, handleIntelligentGenerate, clearStallTimer]);
 
   useEffect(() => {
-    if (isGenerating) {
-      wasGeneratingRef.current = true;
+    if (isBusy) {
+      wasBusyRef.current = true;
       clearStallTimer();
       return;
     }
 
-    if (wasGeneratingRef.current) {
-      wasGeneratingRef.current = false;
+    if (wasBusyRef.current) {
+      wasBusyRef.current = false;
 
       if (executingIdRef.current) {
         if (lastGenerationError) {
@@ -80,7 +84,7 @@ export function usePromptQueueExecutor({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [isGenerating, queue.paused, queue.nextPending, lastGenerationError, startNext, queue.setStatus, clearStallTimer]);
+  }, [isBusy, queue.paused, queue.nextPending, lastGenerationError, startNext, queue.setStatus, clearStallTimer]);
 
   useEffect(() => {
     return () => {

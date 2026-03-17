@@ -36,6 +36,7 @@ function HomeInner() {
 
   usePromptQueueExecutor({
     isGenerating: w.isGenerating,
+    isPlanning: w.isPlanning,
     handleIntelligentGenerate: w.handleIntelligentGenerate,
     lastGenerationError: w.lastError?.message ?? null,
   });

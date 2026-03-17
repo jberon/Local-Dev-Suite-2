@@ -155,6 +155,7 @@ export function PreviewPanel({
     isFileSaving,
     handleCreateFile,
     handleDeleteFile,
+    handleUpsertFile,
     handleSaveFile,
     handleSelectFile,
     handleFileContentChange,
@@ -475,6 +476,7 @@ export function PreviewPanel({
                 handleSelectFile={handleSelectFile}
                 handleCreateFile={handleCreateFile}
                 handleDeleteFile={handleDeleteFile}
+                handleUpsertFile={handleUpsertFile}
                 isGenerating={isGenerating}
                 hasFileChanges={hasFileChanges}
                 isFileSaving={isFileSaving}
@@ -482,6 +484,7 @@ export function PreviewPanel({
                 editingFileContent={editingFileContent}
                 handleFileContentChange={handleFileContentChange}
                 fileEditorRef={fileEditorRef}
+                projectId={projectId}
               />
             ) : activeTab === "search" ? (
               <SearchTabContent

@@ -17,6 +17,7 @@ interface UseFileOperationsReturn {
   isFileSaving: boolean;
   handleCreateFile: ((path: string, content: string) => Promise<void>) | undefined;
   handleDeleteFile: ((path: string) => Promise<void>) | undefined;
+  handleUpsertFile: ((path: string, content: string) => Promise<void>) | undefined;
   handleSaveFile: () => Promise<void>;
   handleSelectFile: (file: GeneratedFile) => void;
   handleFileContentChange: (value: string | undefined) => void;
@@ -61,8 +62,21 @@ export function useFileOperations({
     }
   }, [projectId, selectedFile, onFilesUpdate, toast]);
 
+  const handleUpsertFileImpl = useCallback(async (path: string, content: string) => {
+    if (!projectId) return;
+    try {
+      await apiRequest("PATCH", `/api/projects/${projectId}/files`, { path, content });
+      await queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      onFilesUpdate?.();
+      toast({ title: "Asset Uploaded", description: `Saved ${path}` });
+    } catch (error: unknown) {
+      toast({ title: "Error", description: getErrorMessage(error) || "Failed to upload asset", variant: "destructive" });
+    }
+  }, [projectId, onFilesUpdate, toast]);
+
   const handleCreateFile = projectId ? handleCreateFileImpl : undefined;
   const handleDeleteFile = projectId ? handleDeleteFileImpl : undefined;
+  const handleUpsertFile = projectId ? handleUpsertFileImpl : undefined;
 
   const handleSaveFile = useCallback(async () => {
     if (!projectId || !selectedFile || editingFileContent === null) return;
@@ -120,6 +134,7 @@ export function useFileOperations({
     isFileSaving,
     handleCreateFile,
     handleDeleteFile,
+    handleUpsertFile,
     handleSaveFile,
     handleSelectFile,
     handleFileContentChange,

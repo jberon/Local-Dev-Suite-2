@@ -29,6 +29,7 @@ import {
   Download,
 } from "lucide-react";
 import { NewFileDialog, DeleteFileDialog } from "@/components/file-explorer-dialogs";
+import { AssetManagerPanel, isAssetFile } from "@/components/asset-manager-panel";
 import type { GeneratedFile } from "@shared/schema";
 
 interface FileTreeNode {
@@ -46,8 +47,10 @@ interface FileExplorerProps {
   onCreateFile?: (path: string, content: string) => void;
   onDeleteFile?: (path: string) => void;
   onRenameFile?: (oldPath: string, newPath: string) => void;
+  onUpsertFile?: (path: string, content: string) => void;
   isGenerating?: boolean;
   className?: string;
+  projectId?: string;
 }
 
 function buildFileTree(files: GeneratedFile[]): FileTreeNode[] {
@@ -269,8 +272,10 @@ export function FileExplorer({
   onSelectFile,
   onCreateFile,
   onDeleteFile,
+  onUpsertFile,
   isGenerating,
   className = "",
+  projectId,
 }: FileExplorerProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => {
@@ -414,6 +419,17 @@ export function FileExplorer({
           )}
         </div>
       </ScrollArea>
+
+      {projectId && (
+        <AssetManagerPanel
+          files={files}
+          projectId={projectId}
+          onCreateFile={onCreateFile}
+          onDeleteFile={onDeleteFile ? (path) => setDeleteConfirm(path) : undefined}
+          onSelectFile={onSelectFile}
+          onUpsertFile={onUpsertFile}
+        />
+      )}
       
       {files.length > 0 && (
         <div className="p-2 border-t">

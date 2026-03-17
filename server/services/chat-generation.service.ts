@@ -1429,6 +1429,24 @@ export class ChatGenerationService extends BaseService {
       }
 
       try {
+        const projectAssets = (project.generatedFiles as Array<{ path?: string; content?: string }> | undefined) || [];
+        const assetExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "woff", "woff2", "ttf", "otf", "eot", "csv"]);
+        const assetPaths = projectAssets
+          .map(f => f.path || "")
+          .filter(p => {
+            const ext = p.split(".").pop()?.toLowerCase() || "";
+            return assetExtensions.has(ext);
+          });
+        if (assetPaths.length > 0) {
+          const assetContext = `\n\n## AVAILABLE PROJECT ASSETS\nThe following static assets are available in the project. Reference them using relative imports (e.g., import logo from './assets/logo.png'):\n${assetPaths.map(p => `- ${p}`).join("\n")}`;
+          baseSystemMessage += assetContext;
+          logger.info("[asset-context] Injected asset paths into system prompt", { count: assetPaths.length });
+        }
+      } catch (assetErr: unknown) {
+        logger.warn("[asset-context] Failed to inject asset context (non-blocking)", { message: getErrorMessage(assetErr) });
+      }
+
+      try {
         const appTypeDecision = progressiveAppTypesService.detectAppType(content, project.generatedCode);
         if (appTypeDecision.type !== "component") {
           const typePrompt = progressiveAppTypesService.getSystemPromptForType(appTypeDecision.type);

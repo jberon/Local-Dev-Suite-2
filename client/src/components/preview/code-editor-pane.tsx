@@ -44,6 +44,8 @@ export interface CodeEditorPaneProps {
   fileEditorRef: React.MutableRefObject<editor.IStandaloneCodeEditor | null>;
   targetLine?: number | null;
   onTargetLineHandled?: () => void;
+  projectId?: string;
+  handleUpsertFile?: (path: string, content: string) => void;
 }
 
 export function CodeEditorPane({
@@ -61,6 +63,8 @@ export function CodeEditorPane({
   fileEditorRef,
   targetLine,
   onTargetLineHandled,
+  projectId,
+  handleUpsertFile,
 }: CodeEditorPaneProps) {
   useEffect(() => {
     if (targetLine && fileEditorRef.current) {
@@ -80,8 +84,10 @@ export function CodeEditorPane({
         onSelectFile={handleSelectFile}
         onCreateFile={handleCreateFile}
         onDeleteFile={handleDeleteFile}
+        onUpsertFile={handleUpsertFile}
         isGenerating={isGenerating}
         className="w-64 border-r"
+        projectId={projectId}
       />
       <div className="flex-1 flex flex-col">
         {selectedFile ? (

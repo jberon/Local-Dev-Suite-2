@@ -95,7 +95,9 @@ function loadCloudSettings(): CloudSettings {
       const result = cloudSettingsSchema.safeParse(parsed);
       if (result.success) return result.data as CloudSettings;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[settings] Failed to load cloud settings from localStorage", err);
+  }
   return DEFAULT_CLOUD_SETTINGS;
 }
 

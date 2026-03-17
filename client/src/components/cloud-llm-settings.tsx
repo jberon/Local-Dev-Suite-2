@@ -144,7 +144,8 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
         const data = await res.json();
         setTestModeStatus(data);
       }
-    } catch {
+    } catch (err) {
+      console.warn("[cloud-settings] Failed to fetch test mode status (non-blocking)", err);
     }
   };
 

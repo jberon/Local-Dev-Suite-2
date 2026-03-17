@@ -188,7 +188,7 @@ export function ChatInputForm({
                 placeholder="Describe what you want to change..."
                 className="resize-none border-0 bg-transparent text-sm focus-visible:ring-0 shadow-none min-h-[44px]"
                 rows={2}
-                disabled={isLoading || disabled}
+                disabled={disabled}
                 data-testid="input-chat"
               />
               <div className="flex items-center justify-between px-2 pb-2">
@@ -198,7 +198,7 @@ export function ChatInputForm({
                     size="icon"
                     variant="ghost"
                     onClick={() => setShowIntegrations(!showIntegrations)}
-                    disabled={isLoading}
+                    disabled={disabled}
                     className={`toggle-elevate ${showIntegrations || enabledIntegrations.length > 0 ? "toggle-elevated" : ""}`}
                     data-testid="button-integrations"
                   >
@@ -209,7 +209,7 @@ export function ChatInputForm({
                     size="icon"
                     variant="ghost"
                     onClick={() => setShowKeywords(!showKeywords)}
-                    disabled={isLoading}
+                    disabled={disabled}
                     className={`toggle-elevate ${showKeywords || selectedKeywords.length > 0 ? "toggle-elevated" : ""}`}
                     data-testid="button-design-keywords"
                   >
@@ -220,7 +220,7 @@ export function ChatInputForm({
                     size="icon"
                     variant="ghost"
                     onClick={openFilePicker}
-                    disabled={isLoading}
+                    disabled={disabled}
                     data-testid="button-attach-file"
                   >
                     <Paperclip className="h-4 w-4" />
@@ -231,7 +231,7 @@ export function ChatInputForm({
                       size="icon"
                       variant={isListening ? "default" : "ghost"}
                       onClick={toggleListening}
-                      disabled={isLoading}
+                      disabled={disabled}
                       className={isListening ? "bg-red-500 animate-pulse" : ""}
                       data-testid="button-voice-input"
                     >
@@ -332,7 +332,7 @@ export function ChatInputForm({
               placeholder="Describe what you want to change... (drop files here)"
               className="resize-none pr-32 text-sm"
               rows={3}
-              disabled={isLoading || disabled}
+              disabled={disabled}
               data-testid="input-chat"
             />
             <div className="absolute right-2 bottom-2 flex items-center gap-1">
@@ -341,7 +341,7 @@ export function ChatInputForm({
                 size="icon"
                 variant="ghost"
                 onClick={() => setShowIntegrations(!showIntegrations)}
-                disabled={isLoading}
+                disabled={disabled}
                 className={`toggle-elevate ${showIntegrations || enabledIntegrations.length > 0 ? "toggle-elevated text-primary" : ""}`}
                 data-testid="button-integrations"
                 title="Add integrations"
@@ -353,7 +353,7 @@ export function ChatInputForm({
                 size="icon"
                 variant="ghost"
                 onClick={() => setShowKeywords(!showKeywords)}
-                disabled={isLoading}
+                disabled={disabled}
                 className={`toggle-elevate ${showKeywords || selectedKeywords.length > 0 ? "toggle-elevated text-primary" : ""}`}
                 data-testid="button-design-keywords"
                 title="Design style keywords"
@@ -365,7 +365,7 @@ export function ChatInputForm({
                 size="icon"
                 variant="ghost"
                 onClick={openFilePicker}
-                disabled={isLoading}
+                disabled={disabled}
                 data-testid="button-attach-file"
               >
                 <Paperclip className="h-4 w-4" />
@@ -376,7 +376,7 @@ export function ChatInputForm({
                   size="icon"
                   variant={isListening ? "default" : "ghost"}
                   onClick={toggleListening}
-                  disabled={isLoading}
+                  disabled={disabled}
                   className={isListening ? "bg-red-500 hover:bg-red-600 animate-pulse" : ""}
                   data-testid="button-voice-input"
                 >

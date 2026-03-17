@@ -1,6 +1,8 @@
 import { useEffect, useRef, useCallback } from "react";
 import { usePromptQueue } from "@/contexts/prompt-queue-context";
 
+const STALL_TIMEOUT_MS = 30000;
+
 interface UsePromptQueueExecutorOptions {
   isGenerating: boolean;
   handleIntelligentGenerate: (content: string) => void;
@@ -16,6 +18,14 @@ export function usePromptQueueExecutor({
   const wasGeneratingRef = useRef(false);
   const executingIdRef = useRef<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearStallTimer = useCallback(() => {
+    if (stallTimerRef.current) {
+      clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    }
+  }, []);
 
   const startNext = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -31,13 +41,22 @@ export function usePromptQueueExecutor({
         localStorage.setItem("localforge-build-mode", next.buildMode);
       }
 
+      clearStallTimer();
+      stallTimerRef.current = setTimeout(() => {
+        if (executingIdRef.current === next.id && !wasGeneratingRef.current) {
+          queue.setStatus(next.id, "failed", "Generation did not start — item timed out");
+          executingIdRef.current = null;
+        }
+      }, STALL_TIMEOUT_MS);
+
       handleIntelligentGenerate(next.prompt);
     }, 500);
-  }, [queue.nextPending, queue.paused, isGenerating, queue.setStatus, handleIntelligentGenerate]);
+  }, [queue.nextPending, queue.paused, isGenerating, queue.setStatus, handleIntelligentGenerate, clearStallTimer]);
 
   useEffect(() => {
     if (isGenerating) {
       wasGeneratingRef.current = true;
+      clearStallTimer();
       return;
     }
 
@@ -61,5 +80,12 @@ export function usePromptQueueExecutor({
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [isGenerating, queue.paused, queue.nextPending, lastGenerationError, startNext, queue.setStatus]);
+  }, [isGenerating, queue.paused, queue.nextPending, lastGenerationError, startNext, queue.setStatus, clearStallTimer]);
+
+  useEffect(() => {
+    return () => {
+      clearStallTimer();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [clearStallTimer]);
 }

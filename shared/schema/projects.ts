@@ -194,3 +194,43 @@ export const publishedApps = pgTable("published_apps", {
 export const insertPublishedAppSchema = createInsertSchema(publishedApps);
 export type PublishedAppDb = typeof publishedApps.$inferSelect;
 export type InsertPublishedApp = z.infer<typeof insertPublishedAppSchema>;
+
+export const projectTaskStatuses = ["draft", "planning", "planned", "building", "done", "failed"] as const;
+export type ProjectTaskStatus = (typeof projectTaskStatuses)[number];
+
+export const projectTasks = pgTable("project_tasks", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: varchar("status", { length: 20 }).notNull().default("draft"),
+  aiInstructions: jsonb("ai_instructions"),
+  position: bigint("position", { mode: "number" }).notNull().default(0),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("project_tasks_project_idx").on(table.projectId),
+  index("project_tasks_status_idx").on(table.status),
+]);
+
+export const projectTaskSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  status: z.enum(projectTaskStatuses),
+  aiInstructions: z.any().nullable().optional(),
+  position: z.number(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+export const insertProjectTaskSchema = createInsertSchema(projectTasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type ProjectTask = z.infer<typeof projectTaskSchema>;
+export type ProjectTaskDb = typeof projectTasks.$inferSelect;
+export type InsertProjectTask = z.infer<typeof insertProjectTaskSchema>;

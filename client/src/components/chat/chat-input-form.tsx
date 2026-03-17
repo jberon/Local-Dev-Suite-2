@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Send, Loader2, Mic, MicOff, Paperclip, Puzzle, ArrowUp, Paintbrush } from "lucide-react";
+import { Send, Loader2, Mic, MicOff, Paperclip, Puzzle, ArrowUp, Paintbrush, ClipboardList } from "lucide-react";
 import type { DataModel } from "@shared/schema";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
 import { useFileAttachments, type Attachment } from "@/hooks/use-file-attachments";
@@ -29,6 +29,8 @@ interface ChatInputFormProps {
   isMobile: boolean;
   externalPrompt?: string;
   disabled?: boolean;
+  onQueueTask?: (title: string, description?: string) => void;
+  showQueueOption?: boolean;
 }
 
 export function ChatInputForm({
@@ -41,6 +43,8 @@ export function ChatInputForm({
   isMobile,
   externalPrompt,
   disabled = false,
+  onQueueTask,
+  showQueueOption = false,
 }: ChatInputFormProps) {
   const [input, setInput] = useState("");
   const [selectedKeywords, setSelectedKeywords] = useState<DesignKeyword[]>([]);
@@ -359,6 +363,23 @@ export function ChatInputForm({
                   ) : (
                     <Mic className="h-4 w-4" />
                   )}
+                </Button>
+              )}
+              {showQueueOption && onQueueTask && input.trim() && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => {
+                    onQueueTask(input.trim());
+                    setInput("");
+                  }}
+                  disabled={!input.trim()}
+                  data-testid="button-queue-task"
+                  title="Queue as task for later"
+                  className="text-purple-400 hover:text-purple-300"
+                >
+                  <ClipboardList className="h-4 w-4" />
                 </Button>
               )}
               <Button

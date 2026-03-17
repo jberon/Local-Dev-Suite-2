@@ -6,7 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle } from "lucide-react";
+import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList } from "lucide-react";
 import { FileExplorer } from "@/components/file-explorer";
 import { DatabasePanel } from "@/components/database-panel";
 import { AIInsightsPanel } from "@/components/ai-insights-panel";
@@ -21,6 +21,7 @@ import { ComponentLibraryPanel } from "@/components/component-library-panel";
 import { VersionHistoryPanel } from "@/components/version-history-panel";
 import { ErrorRecoveryPanel } from "@/components/error-recovery-panel";
 import { ShareProjectDialog } from "@/components/share-project-dialog";
+import { TaskBoardPanel } from "@/components/task-board-panel";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedFileExplorer = memo(FileExplorer);
@@ -86,6 +87,7 @@ export function SidePanels() {
     showVersionHistory,
     showErrorRecovery,
     showShareDialog,
+    showTaskBoard,
   } = w.panels;
 
   return (
@@ -258,6 +260,22 @@ export function SidePanels() {
               isFixing={isFixingError}
               lastPrompt={activeProject?.lastPrompt}
             />
+          </PanelBody>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showTaskBoard} onOpenChange={(v) => setPanel('showTaskBoard', v)}>
+        <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
+          <PanelHeader icon={ClipboardList} title="Task Board" description="Plan, queue, and track build tasks with AI-drafted instructions" />
+          <PanelBody className="p-4">
+            {activeProjectId ? (
+              <TaskBoardPanel projectId={activeProjectId} />
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <ClipboardList className="h-8 w-8 text-muted-foreground/40 mb-3" />
+                <p className="text-sm text-muted-foreground">Select a project to view its task board</p>
+              </div>
+            )}
           </PanelBody>
         </SheetContent>
       </Sheet>

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles, MoreHorizontal, ChevronUp, ChevronDown, Search } from "lucide-react";
+import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles, MoreHorizontal, ChevronUp, ChevronDown, Search, ClipboardList } from "lucide-react";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 interface BarItem {
@@ -39,6 +39,7 @@ const MORE_ITEMS: BarItem[] = [
   { key: "image-import", icon: ImageIcon, label: "Import Design", panelKey: "showImageImport", stateKey: "", feature: "image-import", action: "set" },
   { key: "hooks", icon: Zap, label: "Hooks", panelKey: "showHooksConfig", stateKey: "showHooksConfig", feature: "hooks-config" },
   { key: "research", icon: Search, label: "Research", panelKey: "showKnowledgeBase", stateKey: "showKnowledgeBase" },
+  { key: "task-board", icon: ClipboardList, label: "Task Board", panelKey: "showTaskBoard", stateKey: "showTaskBoard" },
 ];
 
 export function ActivityBar() {
@@ -66,6 +67,7 @@ export function ActivityBar() {
     showComponentLibrary: w.panels.showComponentLibrary,
     showVersionHistory: w.panels.showVersionHistory,
     showErrorRecovery: w.panels.showErrorRecovery,
+    showTaskBoard: w.panels.showTaskBoard,
   };
 
   const getActive = (stateKey: string): boolean => {

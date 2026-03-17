@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns, projectTasks } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry, ProjectTask, InsertProjectTask } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt, lt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -81,6 +81,12 @@ export interface IStorage {
   getLearnedErrorPatterns(): Promise<Array<typeof learnedErrorPatterns.$inferSelect>>;
   upsertLearnedErrorPattern(data: typeof learnedErrorPatterns.$inferInsert): Promise<typeof learnedErrorPatterns.$inferSelect>;
   deleteLearnedErrorPattern(id: string): Promise<boolean>;
+
+  getProjectTasks(projectId: string): Promise<ProjectTask[]>;
+  getProjectTask(id: string): Promise<ProjectTask | undefined>;
+  createProjectTask(data: InsertProjectTask): Promise<ProjectTask>;
+  updateProjectTask(id: string, updates: Partial<InsertProjectTask>): Promise<ProjectTask | undefined>;
+  deleteProjectTask(id: string): Promise<boolean>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -538,6 +544,47 @@ export class MemoryStorage implements IStorage {
 
   async deleteLearnedErrorPattern(id: string): Promise<boolean> {
     return this.memLearnedPatterns.delete(id);
+  }
+
+  private memProjectTasks = new Map<string, ProjectTask>();
+
+  async getProjectTasks(projectId: string): Promise<ProjectTask[]> {
+    return Array.from(this.memProjectTasks.values())
+      .filter(t => t.projectId === projectId)
+      .sort((a, b) => a.position - b.position);
+  }
+
+  async getProjectTask(id: string): Promise<ProjectTask | undefined> {
+    return this.memProjectTasks.get(id);
+  }
+
+  async createProjectTask(data: InsertProjectTask): Promise<ProjectTask> {
+    const now = Date.now();
+    const task: ProjectTask = {
+      id: randomUUID(),
+      projectId: data.projectId,
+      title: data.title,
+      description: data.description ?? null,
+      status: (data.status as ProjectTask["status"]) ?? "draft",
+      aiInstructions: data.aiInstructions ?? null,
+      position: data.position ?? 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.memProjectTasks.set(task.id, task);
+    return task;
+  }
+
+  async updateProjectTask(id: string, updates: Partial<InsertProjectTask>): Promise<ProjectTask | undefined> {
+    const existing = this.memProjectTasks.get(id);
+    if (!existing) return undefined;
+    const updated: ProjectTask = { ...existing, ...updates, updatedAt: Date.now() } as ProjectTask;
+    this.memProjectTasks.set(id, updated);
+    return updated;
+  }
+
+  async deleteProjectTask(id: string): Promise<boolean> {
+    return this.memProjectTasks.delete(id);
   }
 }
 
@@ -1313,6 +1360,54 @@ export class DatabaseStorage implements IStorage {
 
   async deleteLearnedErrorPattern(id: string): Promise<boolean> {
     const result = await db!.delete(learnedErrorPatterns).where(eq(learnedErrorPatterns.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getProjectTasks(projectId: string): Promise<ProjectTask[]> {
+    const rows = await db!.select().from(projectTasks)
+      .where(eq(projectTasks.projectId, projectId))
+      .orderBy(projectTasks.position);
+    return rows as ProjectTask[];
+  }
+
+  async getProjectTask(id: string): Promise<ProjectTask | undefined> {
+    const [row] = await db!.select().from(projectTasks).where(eq(projectTasks.id, id));
+    return row as ProjectTask | undefined;
+  }
+
+  async createProjectTask(data: InsertProjectTask): Promise<ProjectTask> {
+    const now = Date.now();
+    const [row] = await db!.insert(projectTasks).values({
+      id: randomUUID(),
+      projectId: data.projectId,
+      title: data.title,
+      description: data.description ?? null,
+      status: data.status ?? "draft",
+      aiInstructions: data.aiInstructions ?? null,
+      position: data.position ?? 0,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    return row as ProjectTask;
+  }
+
+  async updateProjectTask(id: string, updates: Partial<InsertProjectTask>): Promise<ProjectTask | undefined> {
+    const updateData: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.description !== undefined) updateData.description = updates.description;
+    if (updates.status !== undefined) updateData.status = updates.status;
+    if (updates.aiInstructions !== undefined) updateData.aiInstructions = updates.aiInstructions;
+    if (updates.position !== undefined) updateData.position = updates.position;
+
+    const [row] = await db!.update(projectTasks)
+      .set(updateData)
+      .where(eq(projectTasks.id, id))
+      .returning();
+    return row as ProjectTask | undefined;
+  }
+
+  async deleteProjectTask(id: string): Promise<boolean> {
+    const result = await db!.delete(projectTasks).where(eq(projectTasks.id, id)).returning();
     return result.length > 0;
   }
 }

@@ -308,3 +308,24 @@ export type LLMContinuousValidation = z.infer<typeof llmContinuousValidationSche
 export type LLMContinuousDoc = z.infer<typeof llmContinuousDocSchema>;
 export type LLMContinuousDecision = z.infer<typeof llmContinuousDecisionSchema>;
 export type LLMAnalyticsInsight = z.infer<typeof llmAnalyticsInsightSchema>;
+
+export const llmTaskPlanStepSchema = z.object({
+  order: z.number(),
+  title: z.string(),
+  description: z.string(),
+  fileTargets: z.array(z.string()).default([]),
+  codeHints: z.string().optional(),
+});
+
+export const llmTaskPlanResponseSchema = z.object({
+  summary: z.string(),
+  approach: z.string(),
+  steps: z.array(llmTaskPlanStepSchema).default([]),
+  dependencies: z.array(z.string()).default([]),
+  estimatedComplexity: z.enum(["low", "medium", "high"]).default("medium"),
+  risks: z.array(z.string()).default([]),
+  acceptanceCriteria: z.array(z.string()).default([]),
+});
+
+export type LLMTaskPlanStep = z.infer<typeof llmTaskPlanStepSchema>;
+export type LLMTaskPlanResponse = z.infer<typeof llmTaskPlanResponseSchema>;

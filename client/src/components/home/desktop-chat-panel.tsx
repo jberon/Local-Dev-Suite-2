@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/chat-panel";
 import { SmartErrorRecovery } from "@/components/smart-error-recovery";
@@ -10,6 +11,8 @@ import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan
 import type { DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion } from "@shared/schema";
 import type { Action } from "@/components/action-group-row";
 import { History, Copy } from "lucide-react";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 const MemoizedChatPanel = memo(ChatPanel);
 const MemoizedAIThinkingPanel = memo(AIThinkingPanel);
@@ -98,6 +101,32 @@ export function DesktopChatPanel({
   handleSendMessage,
   externalPrompt,
 }: DesktopChatPanelProps) {
+  const { toast } = useToast();
+
+  const queueTaskMutation = useMutation({
+    mutationFn: async ({ title, description }: { title: string; description?: string }) => {
+      if (!activeProjectId) throw new Error("No active project");
+      const res = await apiRequest("POST", `/api/projects/${activeProjectId}/tasks`, { title, description });
+      return res.json();
+    },
+    onSuccess: async (task) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", activeProjectId, "tasks"] });
+      toast({ title: "Task queued", description: task.title });
+      if (activeProjectId) {
+        try {
+          await apiRequest("POST", `/api/projects/${activeProjectId}/tasks/${task.id}/plan`);
+        } catch {}
+      }
+    },
+    onError: () => {
+      toast({ title: "Failed to queue task", variant: "destructive" });
+    },
+  });
+
+  const handleQueueTask = useCallback((title: string, description?: string) => {
+    queueTaskMutation.mutate({ title, description });
+  }, [queueTaskMutation]);
+
   return (
     <div className="flex flex-col h-full border-r border-border/40 bg-background">
       <div className="flex items-center justify-between gap-2 px-4 h-11 min-h-[44px] border-b border-border/40 bg-muted/20 backdrop-blur-sm shrink-0">
@@ -216,6 +245,7 @@ export function DesktopChatPanel({
           isBuilding={isBuilding}
           projectId={activeProjectId}
           externalPrompt={externalPrompt}
+          onQueueTask={activeProjectId ? handleQueueTask : undefined}
         />
       </div>
     </div>

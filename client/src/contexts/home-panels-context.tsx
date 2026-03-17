@@ -20,6 +20,7 @@ interface HomePanelsState {
   showErrorRecovery: boolean;
   showPromptEnhancer: boolean;
   showShareDialog: boolean;
+  showTaskBoard: boolean;
 }
 
 interface HomePanelsContextValue extends HomePanelsState {
@@ -53,6 +54,7 @@ const initialState: HomePanelsState = {
   showErrorRecovery: false,
   showPromptEnhancer: false,
   showShareDialog: false,
+  showTaskBoard: false,
 };
 
 function homePanelsReducer(state: HomePanelsState, action: HomePanelsAction): HomePanelsState {

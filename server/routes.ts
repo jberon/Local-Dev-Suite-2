@@ -37,6 +37,7 @@ import selfEditRoutes from "./routes/self-edit";
 import continuousWorkRoutes from "./routes/continuous-work";
 import knowledgeBaseRoutes from "./routes/knowledge-base";
 import componentMemoryRoutes from "./routes/component-memory";
+import taskPlannerRoutes from "./routes/task-planner";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -207,6 +208,9 @@ export async function registerRoutes(
 
   // --- Continuous Work Mode (Autopilot) ---
   app.use("/api/projects", apiRateLimiter, continuousWorkRoutes);
+
+  // --- Task Planner ---
+  app.use("/api/projects", apiRateLimiter, taskPlannerRoutes);
 
   // --- Generation Metrics ---
   app.get("/api/generation-metrics", apiRateLimiter, async (_req, res) => {

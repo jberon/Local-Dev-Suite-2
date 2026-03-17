@@ -4,8 +4,9 @@ import { storage } from "../storage";
 import { getErrorMessage } from "../lib/errors";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import { llmTaskPlanResponseSchema } from "../lib/llm-response-schemas";
-import { TASK_PLANNER_SYSTEM, JSON_ASSISTANT_SYSTEM } from "../prompts/assistants";
+import { TASK_PLANNER_SYSTEM } from "../prompts/assistants";
 import { eventBus } from "../lib/event-bus";
+import logger from "../lib/logger";
 import type { SSEConnection } from "../lib/sse";
 import type { ProjectTask } from "@shared/schema";
 
@@ -19,6 +20,7 @@ export interface PlanningJob {
 }
 
 class TaskPlannerService extends BaseService {
+  private readonly logger = logger;
   private activeJobs = new Map<string, PlanningJob>();
   private sseConnections = new Map<string, Set<SSEConnection>>();
   private abortControllers = new Map<string, AbortController>();
@@ -199,12 +201,16 @@ class TaskPlannerService extends BaseService {
     const abortController = new AbortController();
     this.abortControllers.set(taskId, abortController);
 
-    await storage.updateProjectTask(taskId, { status: "planning" });
+    try {
+      await storage.updateProjectTask(taskId, { status: "planning" });
+    } catch (statusErr) {
+      this.logger.warn("Failed to set planning status", { taskId, error: getErrorMessage(statusErr) });
+    }
     this.broadcast(projectId, "planning_started", { taskId, title: task.title });
 
     try {
-      const client = getActiveLLMClient();
-      if (!client) {
+      const { client: llmClient } = getActiveLLMClient();
+      if (!llmClient) {
         throw new Error("No LLM client available");
       }
 
@@ -212,7 +218,7 @@ class TaskPlannerService extends BaseService {
       const userPrompt = this.buildPlanningPrompt(task, codeContext);
 
       this.logger.info("Starting LLM planning", { taskId, lowPriority });
-      const response = await client.chat.completions.create({
+      const response = await llmClient.chat.completions.create({
         model: LLM_DEFAULTS.model,
         messages: [
           { role: "system", content: TASK_PLANNER_SYSTEM },
@@ -260,7 +266,11 @@ class TaskPlannerService extends BaseService {
       job.error = errorMsg;
       job.completedAt = Date.now();
 
-      await storage.updateProjectTask(taskId, { status: "draft" });
+      try {
+        await storage.updateProjectTask(taskId, { status: "draft" });
+      } catch (storageErr) {
+        this.logger.warn("Failed to reset task status", { taskId, error: getErrorMessage(storageErr) });
+      }
       this.broadcast(projectId, "planning_failed", {
         taskId,
         title: task.title,

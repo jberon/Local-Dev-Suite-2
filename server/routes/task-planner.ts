@@ -5,13 +5,26 @@ import { storage } from "../storage";
 import { taskPlannerService } from "../services/task-planner.service";
 import { createSSEConnection } from "../lib/sse";
 import logger from "../lib/logger";
-import { randomUUID } from "crypto";
 
 const router = Router();
 
 router.get("/:projectId/tasks", asyncHandler(async (req, res) => {
   const tasks = await storage.getProjectTasks(req.params.projectId);
   res.json(tasks);
+}));
+
+router.get("/:projectId/tasks/stream", asyncHandler(async (req, res) => {
+  const sse = createSSEConnection(req, res, "task-planner-stream");
+  taskPlannerService.addSSEConnection(req.params.projectId, sse);
+
+  const tasks = await storage.getProjectTasks(req.params.projectId);
+  const jobs = taskPlannerService.getActiveJobs().filter(j => j.projectId === req.params.projectId);
+  sse.sendData({ type: "initial_state", tasks, planningJobs: jobs });
+}));
+
+router.get("/:projectId/tasks/planning/status", asyncHandler(async (req, res) => {
+  const jobs = taskPlannerService.getActiveJobs().filter(j => j.projectId === req.params.projectId);
+  res.json({ jobs });
 }));
 
 router.get("/:projectId/tasks/:taskId", asyncHandler(async (req, res) => {
@@ -126,20 +139,6 @@ router.post("/:projectId/tasks/:taskId/start-build", asyncHandler(async (req, re
 router.post("/:projectId/tasks/:taskId/cancel-plan", asyncHandler(async (req, res) => {
   const cancelled = taskPlannerService.cancelPlanning(req.params.taskId);
   res.json({ success: cancelled });
-}));
-
-router.get("/:projectId/tasks/planning/status", asyncHandler(async (req, res) => {
-  const jobs = taskPlannerService.getActiveJobs().filter(j => j.projectId === req.params.projectId);
-  res.json({ jobs });
-}));
-
-router.get("/:projectId/tasks/stream", asyncHandler(async (req, res) => {
-  const sse = createSSEConnection(req, res, "task-planner-stream");
-  taskPlannerService.addSSEConnection(req.params.projectId, sse);
-
-  const tasks = await storage.getProjectTasks(req.params.projectId);
-  const jobs = taskPlannerService.getActiveJobs().filter(j => j.projectId === req.params.projectId);
-  sse.sendData({ type: "initial_state", tasks, planningJobs: jobs });
 }));
 
 router.post("/:projectId/tasks/plan-all", asyncHandler(async (req, res) => {

@@ -36,6 +36,13 @@
       "when": 1773634016524,
       "tag": "0004_gigantic_mercury",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1773718031943,
+      "tag": "0005_bitter_doomsday",
+      "breakpoints": true
     }
   ]
 }

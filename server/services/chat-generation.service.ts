@@ -39,6 +39,7 @@ import {
 } from "../routes/generation/shared";
 import { logger } from "../lib/logger";
 import { BaseService } from "../lib/base-service";
+import { eventBus } from "../lib/event-bus";
 import { generationTracker } from "./generation-tracker.service";
 import { codeQualityPipelineService } from "./code-quality-pipeline.service";
 import { iterativeRefinementService } from "./iterative-refinement.service";
@@ -1262,7 +1263,6 @@ export class ChatGenerationService extends BaseService {
   ): Promise<void> {
     const startTime = Date.now();
 
-    const { eventBus } = require("../lib/event-bus");
     eventBus.emit("generation:started", { generationId: `chat_${startTime}`, projectId });
 
     const project = await storage.getProject(projectId);
@@ -1747,10 +1747,7 @@ export class ChatGenerationService extends BaseService {
     const finalProject = await storage.getProject(projectId);
     generationTracker.complete(projectId);
 
-    try {
-      const { eventBus } = require("../lib/event-bus");
-      eventBus.emit("generation:completed", { projectId, code: finalProject?.generatedCode || "" });
-    } catch {}
+    eventBus.emit("generation:completed", { projectId, code: finalProject?.generatedCode || "" });
 
     sse.write({ type: "done", project: finalProject });
   }

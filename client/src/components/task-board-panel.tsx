@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -91,6 +91,30 @@ export function TaskBoardPanel({ projectId }: TaskBoardPanelProps) {
     enabled: !!projectId,
     refetchInterval: 5000,
   });
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    const url = `/api/projects/${projectId}/tasks/stream`;
+    const es = new EventSource(url);
+
+    const refresh = () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "tasks"] });
+    };
+
+    es.addEventListener("planning_started", refresh);
+    es.addEventListener("planning_progress", refresh);
+    es.addEventListener("planning_complete", refresh);
+    es.addEventListener("planning_failed", refresh);
+
+    es.onerror = () => {
+      es.close();
+    };
+
+    return () => {
+      es.close();
+    };
+  }, [projectId]);
 
   const createMutation = useMutation({
     mutationFn: async (data: { title: string; description?: string }) => {

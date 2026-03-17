@@ -1,5 +1,5 @@
 import { memo, useCallback } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/chat-panel";
 import { SmartErrorRecovery } from "@/components/smart-error-recovery";
@@ -10,7 +10,7 @@ import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan
 import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
 import type { DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion } from "@shared/schema";
 import type { Action } from "@/components/action-group-row";
-import { History, Copy } from "lucide-react";
+import { History, Copy, Loader2 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -103,6 +103,14 @@ export function DesktopChatPanel({
 }: DesktopChatPanelProps) {
   const { toast } = useToast();
 
+  const { data: planningStatus } = useQuery<{ jobs: Array<{ taskId: string; title: string; status: string }> }>({
+    queryKey: ["/api/projects", activeProjectId, "tasks", "planning", "status"],
+    enabled: !!activeProjectId,
+    refetchInterval: 3000,
+  });
+
+  const activePlanningJobs = planningStatus?.jobs?.filter(j => j.status === "planning") ?? [];
+
   const queueTaskMutation = useMutation({
     mutationFn: async ({ title, description }: { title: string; description?: string }) => {
       if (!activeProjectId) throw new Error("No active project");
@@ -136,6 +144,15 @@ export function DesktopChatPanel({
         </div>
       </div>
       
+      {activePlanningJobs.length > 0 && (
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-border/40 bg-muted/30 shrink-0" data-testid="indicator-background-planning">
+          <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">
+            Planning {activePlanningJobs.length} background {activePlanningJobs.length === 1 ? "task" : "tasks"}
+          </span>
+        </div>
+      )}
+
       {lastError && !isGenerating && (
         <div className="p-3 border-b shrink-0">
           <SmartErrorRecovery

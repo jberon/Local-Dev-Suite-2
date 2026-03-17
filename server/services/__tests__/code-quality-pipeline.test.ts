@@ -57,7 +57,7 @@ describe("CodeQualityPipelineService", () => {
     expect(report.fixedCode).toBe("const x = 1;");
   });
 
-  it("should run all five passes in order", async () => {
+  it("should run all seven passes in order", async () => {
     await codeQualityPipelineService.analyzeAndFix("const x = 1;");
 
     expect(runStructuralIntegrity).toHaveBeenCalledWith("const x = 1;");

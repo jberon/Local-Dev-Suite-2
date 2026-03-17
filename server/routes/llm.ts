@@ -244,6 +244,62 @@ router.post("/enhance-prompt", enhancePromptRateLimit, asyncHandler(async (req, 
   });
 }));
 
+const polishPromptSchema = z.object({
+  prompt: z.string().min(1),
+  weakDimensions: z.array(z.string()),
+  settings: llmSettingsSchema,
+});
+
+router.post("/polish-prompt", enhancePromptRateLimit, asyncHandler(async (req, res) => {
+  const parsed = polishPromptSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
+  }
+
+  const { prompt, weakDimensions, settings } = parsed.data;
+
+  const { client: openai, isCloud } = getActiveLLMClient({
+    endpoint: settings.endpoint,
+    model: settings.model,
+    temperature: LLM_DEFAULTS.temperature.creative,
+  });
+
+  const dimensionGuidance = weakDimensions.map(d => {
+    switch (d) {
+      case "concise": return "- Make it more concise and direct, removing vague language";
+      case "logical": return "- Add clear structure: what to build, how it should work, what it should look like";
+      case "explicit": return "- Add specific component names, colors, sizes, or data types";
+      case "adaptive": return "- Reference existing project context where relevant";
+      case "reflective": return "- Consider edge cases: error states, loading states, empty states, responsive behavior";
+      default: return "";
+    }
+  }).filter(Boolean).join("\n");
+
+  const systemPrompt = `You are a prompt improvement assistant. Rewrite the user's prompt to be clearer and more effective for an AI code generator. Preserve the user's original intent completely.
+
+Focus on improving these weak areas:
+${dimensionGuidance}
+
+Rules:
+- Return ONLY the improved prompt text, no explanations or preamble
+- Keep the same general request but make it more specific and actionable
+- Do not add features the user didn't ask for
+- Keep it under 200 words`;
+
+  const response = await openai.chat.completions.create({
+    model: isCloud ? (settings.model || "gpt-4o-mini") : (settings.model || "local-model"),
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: prompt },
+    ],
+    temperature: LLM_DEFAULTS.temperature.creative,
+    max_tokens: 600,
+  });
+
+  const polished = response.choices[0]?.message?.content?.trim() || prompt;
+  res.json({ original: prompt, polished });
+}));
+
 const fixCodeSchema = z.object({
   code: z.string().min(1),
   errors: z.array(z.string()),

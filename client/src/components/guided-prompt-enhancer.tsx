@@ -1,11 +1,11 @@
 import { useState, useMemo } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sparkles,
-  Star,
   Layout,
   Palette,
   Database,
@@ -15,14 +15,23 @@ import {
   Wand2,
   X,
   Check,
-  BookTemplate,
   LayoutDashboard,
   ShoppingCart,
   MessageSquare,
   Shield,
   BookOpen,
   Rocket,
+  Circle,
+  CheckCircle2,
+  Target,
+  ListOrdered,
+  Eye,
+  Compass,
+  RefreshCw,
 } from "lucide-react";
+import { analyzeClear, type ClearDimension } from "@/lib/clear-analysis";
+import { apiRequest } from "@/lib/queryClient";
+import { useWorkspace } from "@/contexts/workspace-context";
 
 interface GuidedPromptEnhancerProps {
   currentPrompt: string;
@@ -159,18 +168,20 @@ const TEMPLATES: Template[] = [
   },
 ];
 
-function analyzePrompt(prompt: string): ElementAnalysis[] {
-  const lowerPrompt = prompt.toLowerCase();
+const CLEAR_ICONS: Record<string, typeof Target> = {
+  concise: Target,
+  logical: ListOrdered,
+  explicit: Eye,
+  adaptive: Compass,
+  reflective: RefreshCw,
+};
 
+function analyzeElements(prompt: string): ElementAnalysis[] {
+  const lowerPrompt = prompt.toLowerCase();
   return ELEMENT_CATEGORIES.map((category) => ({
     ...category,
     detected: category.keywords.some((keyword) => lowerPrompt.includes(keyword)),
   }));
-}
-
-function calculateQualityScore(analysis: ElementAnalysis[]): number {
-  const detectedCount = analysis.filter((a) => a.detected).length;
-  return Math.ceil((detectedCount / analysis.length) * 5);
 }
 
 export function GuidedPromptEnhancer({
@@ -181,13 +192,35 @@ export function GuidedPromptEnhancer({
   onClose,
 }: GuidedPromptEnhancerProps) {
   const [expandedTemplate, setExpandedTemplate] = useState<string | null>(null);
+  const [polishedPrompt, setPolishedPrompt] = useState<string | null>(null);
 
-  const analysis = useMemo(() => analyzePrompt(currentPrompt), [currentPrompt]);
-  const qualityScore = useMemo(() => calculateQualityScore(analysis), [analysis]);
-  const hasMissingElements = useMemo(
-    () => analysis.some((a) => !a.detected),
-    [analysis]
-  );
+  const w = useWorkspace();
+  const projectContext = useMemo(() => ({
+    hasCode: !!w.activeProject?.generatedCode,
+    hasDataModel: !!(w.activeProject?.generatedFiles?.some((f: { path: string }) => f.path.includes("schema") || f.path.includes("model"))),
+    hasFiles: !!w.activeProject?.generatedFiles?.length,
+    fileCount: w.activeProject?.generatedFiles?.length || 0,
+    projectName: w.activeProject?.name,
+  }), [w.activeProject]);
+
+  const clearAnalysis = useMemo(() => analyzeClear(currentPrompt, projectContext), [currentPrompt, projectContext]);
+  const elementAnalysis = useMemo(() => analyzeElements(currentPrompt), [currentPrompt]);
+  const hasMissingElements = useMemo(() => elementAnalysis.some((a) => !a.detected), [elementAnalysis]);
+  const weakDimensions = useMemo(() => clearAnalysis.dimensions.filter(d => d.score === 0).map(d => d.key), [clearAnalysis]);
+
+  const polishMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/llm/polish-prompt", {
+        prompt: currentPrompt,
+        weakDimensions,
+        settings: w.settings,
+      });
+      return res.json();
+    },
+    onSuccess: (data: { polished: string }) => {
+      setPolishedPrompt(data.polished);
+    },
+  });
 
   const handleChipClick = (chipText: string) => {
     const enhanced = currentPrompt ? `${currentPrompt} ${chipText}` : chipText;
@@ -197,6 +230,17 @@ export function GuidedPromptEnhancer({
   const handleTemplateSelect = (templatePrompt: string) => {
     onSelectTemplate(templatePrompt);
     onClose();
+  };
+
+  const handleAcceptPolished = () => {
+    if (polishedPrompt) {
+      onEnhancePrompt(polishedPrompt);
+      setPolishedPrompt(null);
+    }
+  };
+
+  const handleRejectPolished = () => {
+    setPolishedPrompt(null);
   };
 
   if (!isVisible) {
@@ -216,8 +260,8 @@ export function GuidedPromptEnhancer({
           <div className="flex items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-yellow-500" />
-              <h3 className="font-semibold text-sm">Prompt Enhancement</h3>
-              <p id="prompt-enhancer-desc" className="sr-only">Analyze and enhance your prompt with suggestions for layout, styling, data, interactivity, and responsiveness</p>
+              <h3 className="font-semibold text-sm">Prompt Coach</h3>
+              <p id="prompt-enhancer-desc" className="sr-only">Analyze and enhance your prompt using the CLEAR framework</p>
             </div>
             <Button
               size="icon"
@@ -230,62 +274,107 @@ export function GuidedPromptEnhancer({
           </div>
 
           {currentPrompt && (
-            <ScrollArea className="h-auto">
+            <ScrollArea className="h-auto max-h-[60vh]">
               <div className="space-y-4 pr-4">
-                {/* Section 1: Prompt Analysis */}
                 <div>
                   <div className="flex items-center justify-between mb-3">
                     <h4 className="text-xs font-semibold uppercase text-muted-foreground">
-                      Analysis
+                      CLEAR Score
                     </h4>
-                    <div className="flex items-center gap-0.5">
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`h-3 w-3 ${
-                            i < qualityScore
-                              ? "fill-yellow-500 text-yellow-500"
-                              : "text-muted-foreground/30"
-                          }`}
-                        />
-                      ))}
-                    </div>
+                    <span className={`text-xs font-semibold ${clearAnalysis.overallScore >= 4 ? "text-emerald-500" : clearAnalysis.overallScore >= 2 ? "text-amber-500" : "text-red-400"}`} data-testid="text-clear-score">
+                      {clearAnalysis.overallScore}/{clearAnalysis.maxScore}
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
-                    {analysis.map((item) => (
-                      <div key={item.category} className="flex items-center gap-2">
-                        {item.detected ? (
-                          <Badge
-                            variant="secondary"
-                            className="no-default-active-elevate gap-1 bg-green-500/10 text-green-700 dark:text-green-400 border-green-200 dark:border-green-900"
-                            data-testid={`badge-included-${item.category}`}
-                          >
-                            <Check className="h-3 w-3" />
-                            {item.category}
-                          </Badge>
-                        ) : (
-                          <Badge
-                            variant="secondary"
-                            className="no-default-active-elevate gap-1 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900"
-                            data-testid={`badge-missing-${item.category}`}
-                          >
-                            {item.category}
-                          </Badge>
-                        )}
-                      </div>
-                    ))}
+                  <div className="space-y-2">
+                    {clearAnalysis.dimensions.map((dim) => {
+                      const DimIcon = CLEAR_ICONS[dim.key] || Circle;
+                      const isMet = dim.score > 0;
+                      return (
+                        <div
+                          key={dim.key}
+                          className={`flex items-start gap-2.5 rounded-xl px-3 py-2 transition-colors duration-200 ${isMet ? "bg-emerald-500/5" : "bg-muted/40"}`}
+                          data-testid={`clear-dimension-${dim.key}`}
+                        >
+                          <div className="mt-0.5 shrink-0">
+                            {isMet ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                            ) : (
+                              <Circle className="h-4 w-4 text-muted-foreground/40" />
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <DimIcon className="h-3 w-3 text-muted-foreground" />
+                              <span className={`text-xs font-medium ${isMet ? "text-foreground" : "text-muted-foreground"}`}>
+                                {dim.label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-muted-foreground/70 mt-0.5 leading-relaxed">
+                              {dim.tip}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Section 2: Quick-Add Chips */}
+                {polishedPrompt && (
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-2" data-testid="polished-prompt-preview">
+                    <p className="text-xs font-medium text-primary">Polished version:</p>
+                    <p className="text-sm leading-relaxed">{polishedPrompt}</p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="default"
+                        onClick={handleAcceptPolished}
+                        className="h-7 text-xs rounded-lg"
+                        data-testid="button-accept-polished"
+                      >
+                        <Check className="h-3 w-3 mr-1" />
+                        Use this
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={handleRejectPolished}
+                        className="h-7 text-xs rounded-lg"
+                        data-testid="button-reject-polished"
+                      >
+                        <X className="h-3 w-3 mr-1" />
+                        Keep original
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {weakDimensions.length > 0 && !polishedPrompt && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => polishMutation.mutate()}
+                      disabled={polishMutation.isPending}
+                      className="h-8 text-xs rounded-lg gap-1.5"
+                      data-testid="button-polish-prompt"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      {polishMutation.isPending ? "Polishing..." : "Polish my prompt"}
+                    </Button>
+                    {polishMutation.isError && (
+                      <span className="text-xs text-red-400" data-testid="text-polish-error">Could not reach LLM</span>
+                    )}
+                  </div>
+                )}
+
                 {hasMissingElements && (
                   <div>
                     <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-3">
-                      Suggested Enhancements
+                      Quick Add
                     </h4>
                     <div className="space-y-3">
-                      {analysis
+                      {elementAnalysis
                         .filter((a) => !a.detected)
                         .map((item) => (
                           <div key={item.category}>
@@ -320,11 +409,10 @@ export function GuidedPromptEnhancer({
 
           {!currentPrompt && (
             <div className="text-xs text-muted-foreground text-center py-2">
-              Start typing a prompt above to see analysis and suggestions
+              Start typing a prompt above to see CLEAR analysis and coaching
             </div>
           )}
 
-          {/* Section 3: Template Starters */}
           <div className="mt-4 pt-4 border-t">
             <h4 className="text-xs font-semibold uppercase text-muted-foreground mb-3">
               Templates

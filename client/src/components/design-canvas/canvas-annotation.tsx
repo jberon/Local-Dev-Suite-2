@@ -36,7 +36,13 @@ export function CanvasAnnotation({
 
   const handleDragStart = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onDragStart(0, 0);
+    const el = (e.currentTarget as HTMLElement).closest("[data-testid]");
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      onDragStart(e.clientX - rect.left, e.clientY - rect.top);
+    } else {
+      onDragStart(0, 0);
+    }
   };
 
   if (annotation.type === "arrow" && annotation.arrowFrom && annotation.arrowTo) {
@@ -44,45 +50,67 @@ export function CanvasAnnotation({
     const to = annotation.arrowTo;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
-    const angle = Math.atan2(dy, dx);
-    const len = Math.sqrt(dx * dx + dy * dy);
+
+    const svgLeft = Math.min(from.x, to.x) - 10;
+    const svgTop = Math.min(from.y, to.y) - 10;
+    const svgW = Math.abs(dx) + 20;
+    const svgH = Math.abs(dy) + 20;
 
     return (
-      <svg
-        className="absolute pointer-events-none"
-        style={{
-          left: Math.min(from.x, to.x) - 10,
-          top: Math.min(from.y, to.y) - 10,
-          width: Math.abs(dx) + 20,
-          height: Math.abs(dy) + 20,
-        }}
+      <div
+        className="absolute group"
+        style={{ left: svgLeft, top: svgTop, width: svgW, height: svgH }}
         data-testid={`canvas-annotation-${annotation.id}`}
       >
-        <defs>
-          <marker
-            id={`arrowhead-${annotation.id}`}
-            markerWidth="8"
-            markerHeight="6"
-            refX="7"
-            refY="3"
-            orient="auto"
-          >
-            <polygon
-              points="0 0, 8 3, 0 6"
-              className="fill-muted-foreground"
-            />
-          </marker>
-        </defs>
-        <line
-          x1={from.x - Math.min(from.x, to.x) + 10}
-          y1={from.y - Math.min(from.y, to.y) + 10}
-          x2={to.x - Math.min(from.x, to.x) + 10}
-          y2={to.y - Math.min(from.y, to.y) + 10}
-          className="stroke-muted-foreground"
-          strokeWidth="1.5"
-          markerEnd={`url(#arrowhead-${annotation.id})`}
-        />
-      </svg>
+        <svg
+          className="absolute inset-0"
+          width={svgW}
+          height={svgH}
+        >
+          <defs>
+            <marker
+              id={`arrowhead-${annotation.id}`}
+              markerWidth="8"
+              markerHeight="6"
+              refX="7"
+              refY="3"
+              orient="auto"
+            >
+              <polygon
+                points="0 0, 8 3, 0 6"
+                className="fill-muted-foreground"
+              />
+            </marker>
+          </defs>
+          <line
+            x1={from.x - svgLeft}
+            y1={from.y - svgTop}
+            x2={to.x - svgLeft}
+            y2={to.y - svgTop}
+            className="stroke-muted-foreground"
+            strokeWidth="1.5"
+            markerEnd={`url(#arrowhead-${annotation.id})`}
+          />
+          <line
+            x1={from.x - svgLeft}
+            y1={from.y - svgTop}
+            x2={to.x - svgLeft}
+            y2={to.y - svgTop}
+            stroke="transparent"
+            strokeWidth="12"
+            className="cursor-pointer"
+          />
+        </svg>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute -top-2 -right-2 h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-background/80 backdrop-blur-sm rounded-full shadow-sm"
+          onClick={(e) => { e.stopPropagation(); onDelete(); }}
+          data-testid={`button-delete-annotation-${annotation.id}`}
+        >
+          <Trash2 className="h-3 w-3 text-muted-foreground hover:text-destructive" />
+        </Button>
+      </div>
     );
   }
 

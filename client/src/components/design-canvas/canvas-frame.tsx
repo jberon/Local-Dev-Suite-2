@@ -78,7 +78,13 @@ export function CanvasFrame({
 
   const handleDragStart = (e: React.MouseEvent) => {
     e.stopPropagation();
-    onDragStart(0, 0);
+    const el = (e.currentTarget as HTMLElement).closest("[data-frame-root]");
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      onDragStart(e.clientX - rect.left, e.clientY - rect.top);
+    } else {
+      onDragStart(0, 0);
+    }
   };
 
   return (

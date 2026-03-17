@@ -50,6 +50,7 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
   const [selectedViewport, setSelectedViewport] = useState<ViewportKey>("desktop");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [arrowStart, setArrowStart] = useState<{ x: number; y: number } | null>(null);
 
   const canvasQueryKey = ["/api/projects", projectId, "canvas"];
@@ -216,21 +217,25 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
     }
     if (draggingId && canvasRef.current) {
       const world = canvasToWorld(e.clientX, e.clientY);
-      const x = world.x - dragOffset.x;
-      const y = world.y - dragOffset.y;
-      const isFrame = frames.some(f => f.id === draggingId);
-      if (isFrame) {
-        updateFrameMutation.mutate({ frameId: draggingId, updates: { posX: Math.round(x), posY: Math.round(y) } });
-      } else {
-        updateAnnotationMutation.mutate({ annotationId: draggingId, updates: { posX: Math.round(x), posY: Math.round(y) } });
-      }
+      setDragPos({ x: world.x - dragOffset.x, y: world.y - dragOffset.y });
     }
-  }, [isPanning, panStart, draggingId, dragOffset, frames, canvasToWorld, updateFrameMutation, updateAnnotationMutation]);
+  }, [isPanning, panStart, draggingId, dragOffset, canvasToWorld]);
 
   const handleMouseUp = useCallback(() => {
+    if (draggingId && dragPos) {
+      const posX = Math.round(dragPos.x);
+      const posY = Math.round(dragPos.y);
+      const isFrame = frames.some(f => f.id === draggingId);
+      if (isFrame) {
+        updateFrameMutation.mutate({ frameId: draggingId, updates: { posX, posY } });
+      } else {
+        updateAnnotationMutation.mutate({ annotationId: draggingId, updates: { posX, posY } });
+      }
+    }
     setIsPanning(false);
     setDraggingId(null);
-  }, []);
+    setDragPos(null);
+  }, [draggingId, dragPos, frames, updateFrameMutation, updateAnnotationMutation]);
 
   const handleDragStart = useCallback((id: string, offsetX: number, offsetY: number) => {
     setDraggingId(id);
@@ -483,30 +488,42 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
             transformOrigin: "0 0",
           }}
         >
-          {annotations.map((annotation) => (
-            <CanvasAnnotation
-              key={annotation.id}
-              annotation={annotation}
-              onUpdate={(updates) => updateAnnotationMutation.mutate({ annotationId: annotation.id, updates })}
-              onDelete={() => deleteAnnotationMutation.mutate(annotation.id)}
-              onDragStart={(ox, oy) => handleDragStart(annotation.id, ox, oy)}
-            />
-          ))}
+          {annotations.map((annotation) => {
+            const isDragging = draggingId === annotation.id && dragPos;
+            const displayAnnotation = isDragging
+              ? { ...annotation, posX: Math.round(dragPos.x), posY: Math.round(dragPos.y) }
+              : annotation;
+            return (
+              <CanvasAnnotation
+                key={annotation.id}
+                annotation={displayAnnotation}
+                onUpdate={(updates) => updateAnnotationMutation.mutate({ annotationId: annotation.id, updates })}
+                onDelete={() => deleteAnnotationMutation.mutate(annotation.id)}
+                onDragStart={(ox, oy) => handleDragStart(annotation.id, ox, oy)}
+              />
+            );
+          })}
 
-          {frames.map((frame) => (
-            <CanvasFrame
-              key={frame.id}
-              frame={frame}
-              onGenerate={(prompt) => generateFrameMutation.mutate({ frameId: frame.id, prompt })}
-              onApprove={() => approveFrameMutation.mutate(frame.id)}
-              onDelete={() => deleteFrameMutation.mutate(frame.id)}
-              onUpdate={(updates) => updateFrameMutation.mutate({ frameId: frame.id, updates })}
-              onPromoteDesign={(code) => handlePromoteDesign(frame.id, code)}
-              onDragStart={(ox, oy) => handleDragStart(frame.id, ox, oy)}
-              isGenerating={generateFrameMutation.isPending && generateFrameMutation.variables?.frameId === frame.id}
-              isPromoting={promoteFrameMutation.isPending && promoteFrameMutation.variables === frame.id}
-            />
-          ))}
+          {frames.map((frame) => {
+            const isDragging = draggingId === frame.id && dragPos;
+            const displayFrame = isDragging
+              ? { ...frame, posX: Math.round(dragPos.x), posY: Math.round(dragPos.y) }
+              : frame;
+            return (
+              <CanvasFrame
+                key={frame.id}
+                frame={displayFrame}
+                onGenerate={(prompt) => generateFrameMutation.mutate({ frameId: frame.id, prompt })}
+                onApprove={() => approveFrameMutation.mutate(frame.id)}
+                onDelete={() => deleteFrameMutation.mutate(frame.id)}
+                onUpdate={(updates) => updateFrameMutation.mutate({ frameId: frame.id, updates })}
+                onPromoteDesign={(code) => handlePromoteDesign(frame.id, code)}
+                onDragStart={(ox, oy) => handleDragStart(frame.id, ox, oy)}
+                isGenerating={generateFrameMutation.isPending && generateFrameMutation.variables?.frameId === frame.id}
+                isPromoting={promoteFrameMutation.isPending && promoteFrameMutation.variables === frame.id}
+              />
+            );
+          })}
         </div>
 
         {isLoading && (

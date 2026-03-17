@@ -64,6 +64,13 @@
       "when": 1773721599621,
       "tag": "0008_dizzy_dorian_gray",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1773757124701,
+      "tag": "0009_cooing_tarantula",
+      "breakpoints": true
     }
   ]
 }

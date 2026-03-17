@@ -6,7 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList } from "lucide-react";
+import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList, PenTool } from "lucide-react";
 import { FileExplorer } from "@/components/file-explorer";
 import { DatabasePanel } from "@/components/database-panel";
 import { AIInsightsPanel } from "@/components/ai-insights-panel";
@@ -22,6 +22,7 @@ import { VersionHistoryPanel } from "@/components/version-history-panel";
 import { ErrorRecoveryPanel } from "@/components/error-recovery-panel";
 import { ShareProjectDialog } from "@/components/share-project-dialog";
 import { TaskBoardPanel } from "@/components/task-board-panel";
+import { DesignCanvas } from "@/components/design-canvas/design-canvas";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedFileExplorer = memo(FileExplorer);
@@ -88,6 +89,7 @@ export function SidePanels() {
     showErrorRecovery,
     showShareDialog,
     showTaskBoard,
+    showDesignCanvas,
   } = w.panels;
 
   return (
@@ -274,6 +276,29 @@ export function SidePanels() {
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <ClipboardList className="h-8 w-8 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">Select a project to view its task board</p>
+              </div>
+            )}
+          </PanelBody>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showDesignCanvas} onOpenChange={(v) => setPanel('showDesignCanvas', v)}>
+        <SheetContent side="right" className="w-[95vw] max-w-[1400px] sm:max-w-[1400px] p-0">
+          <PanelHeader icon={PenTool} title="Design Canvas" description="Explore and compare design mockups on a spatial canvas" />
+          <PanelBody>
+            {activeProjectId ? (
+              <DesignCanvas
+                projectId={activeProjectId}
+                onUseDesign={(code) => {
+                  setPanel('showDesignCanvas', false);
+                  toast({ title: "Design applied", description: "The approved design code has been promoted to your project." });
+                }}
+                onClose={() => setPanel('showDesignCanvas', false)}
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <PenTool className="h-8 w-8 text-muted-foreground/40 mb-3" />
+                <p className="text-sm text-muted-foreground">Select a project to open the design canvas</p>
               </div>
             )}
           </PanelBody>

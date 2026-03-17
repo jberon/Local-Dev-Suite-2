@@ -6,7 +6,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 ## User Preferences
 - Uses dark mode by default
 - **Apple-like Design Language:** Clean, minimal, spacious UI with system font stack (-apple-system, BlinkMacSystemFont, SF Pro, system-ui), warm neutrals, frosted glass surfaces (backdrop-blur-lg on overlays/banners, backdrop-blur on headers), generous whitespace, rounded-2xl cards, rounded-xl dropdowns/overlays/panels, rounded-lg buttons/inputs, subtle shadows, smooth 200ms transitions. Text sizing standard: text-sm (14px) for secondary text, text-xs (12px) for tertiary metadata/badges — no text-[10px] in primary user-facing surfaces.
-- **Decluttered Navigation:** Activity bar shows only 5 essential items (Files, Components, Versions, Errors, Share) with a "More tools" toggle for advanced features; header shows project selector, settings, overflow "..." menu, and deploy button
+- **Decluttered Navigation:** Activity bar shows 6 essential items (Files, Versions, Errors, Canvas, Share, and a "More tools" toggle for advanced features); header shows project selector, settings, overflow "..." menu, and deploy button
 - LM Studio endpoint configurable via unified Settings page (`/settings`)
 - Temperature slider for LLM creativity control
 - Dual model support: Configure separate models for planning vs building phases
@@ -34,6 +34,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **Privacy & Ownership:** Features like PrivacyBadge, DataLocalityDashboard, and Air-Gap Mode ensure user data control.
 - **Platform Self-Edit System:** Allows modifying LocalForge's source code via natural language with safety guardrails.
 - **Background Task Planner:** Kanban board where AI autonomously drafts detailed build instructions for queued tasks.
+- **Visual Design Canvas:** Spatial, zoomable canvas for exploring and comparing design mockups before committing to code. Create design frames at mobile/tablet/desktop viewports, generate UI mockups via LLM prompts, compare variants side-by-side, approve designs, and promote approved frames to project code. Includes text annotations for design notes. Canvas state (frames, annotations, positions) persists per project in PostgreSQL. Accessible from the activity bar.
 - **Auto Component Selection:** Automatically matches and injects relevant component patterns from a 32-template registry into LLM system prompts during code generation.
 - **Live Dev Server Preview:** Automatically starts a Vite dev server for real-time app preview with hot updates, falling back to `esbuild-wasm` in-browser preview.
 - **Developer Experience:** Includes Live Preview, Version History, Project Snapshots (automatic checkpoint timeline with diffs and rollback), Component Library, Share/Export, Error Recovery, Guided Prompt Enhancer, Command Palette, and multi-agent collaboration (Dream Team).

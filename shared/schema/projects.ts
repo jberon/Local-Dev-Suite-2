@@ -314,3 +314,100 @@ export type ProjectSnapshot = z.infer<typeof projectSnapshotSchema>;
 export type ProjectSnapshotDb = typeof projectSnapshots.$inferSelect;
 export type InsertProjectSnapshot = z.infer<typeof insertProjectSnapshotSchema>;
 export type FileDiff = z.infer<typeof fileDiffSchema>;
+
+export const canvasViewportSizes = ["mobile", "tablet", "desktop", "custom"] as const;
+export type CanvasViewportSize = (typeof canvasViewportSizes)[number];
+
+export const canvasFrameStatuses = ["empty", "generating", "ready", "approved", "failed"] as const;
+export type CanvasFrameStatus = (typeof canvasFrameStatuses)[number];
+
+export const designCanvasFrames = pgTable("design_canvas_frames", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  label: text("label").notNull(),
+  prompt: text("prompt"),
+  generatedCode: text("generated_code"),
+  viewportSize: varchar("viewport_size", { length: 20 }).notNull().default("desktop"),
+  viewportWidth: bigint("viewport_width", { mode: "number" }).notNull().default(1280),
+  viewportHeight: bigint("viewport_height", { mode: "number" }).notNull().default(800),
+  posX: bigint("pos_x", { mode: "number" }).notNull().default(0),
+  posY: bigint("pos_y", { mode: "number" }).notNull().default(0),
+  width: bigint("width", { mode: "number" }).notNull().default(400),
+  height: bigint("height", { mode: "number" }).notNull().default(300),
+  status: varchar("status", { length: 20 }).notNull().default("empty"),
+  error: text("error"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("design_canvas_frames_project_idx").on(table.projectId),
+]);
+
+export const designCanvasFrameSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  label: z.string(),
+  prompt: z.string().nullable().optional(),
+  generatedCode: z.string().nullable().optional(),
+  viewportSize: z.enum(canvasViewportSizes),
+  viewportWidth: z.number(),
+  viewportHeight: z.number(),
+  posX: z.number(),
+  posY: z.number(),
+  width: z.number(),
+  height: z.number(),
+  status: z.enum(canvasFrameStatuses),
+  error: z.string().nullable().optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+});
+
+export const insertDesignCanvasFrameSchema = createInsertSchema(designCanvasFrames).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type DesignCanvasFrame = z.infer<typeof designCanvasFrameSchema>;
+export type DesignCanvasFrameDb = typeof designCanvasFrames.$inferSelect;
+export type InsertDesignCanvasFrame = z.infer<typeof insertDesignCanvasFrameSchema>;
+
+export const designCanvasAnnotations = pgTable("design_canvas_annotations", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  type: varchar("type", { length: 20 }).notNull().default("text"),
+  content: text("content").notNull(),
+  posX: bigint("pos_x", { mode: "number" }).notNull().default(0),
+  posY: bigint("pos_y", { mode: "number" }).notNull().default(0),
+  width: bigint("width", { mode: "number" }).notNull().default(200),
+  height: bigint("height", { mode: "number" }).notNull().default(40),
+  arrowFrom: jsonb("arrow_from"),
+  arrowTo: jsonb("arrow_to"),
+  color: varchar("color", { length: 20 }).notNull().default("default"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("design_canvas_annotations_project_idx").on(table.projectId),
+]);
+
+export const designCanvasAnnotationSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  type: z.enum(["text", "arrow"]),
+  content: z.string(),
+  posX: z.number(),
+  posY: z.number(),
+  width: z.number(),
+  height: z.number(),
+  arrowFrom: z.object({ x: z.number(), y: z.number() }).nullable().optional(),
+  arrowTo: z.object({ x: z.number(), y: z.number() }).nullable().optional(),
+  color: z.string(),
+  createdAt: z.number(),
+});
+
+export const insertDesignCanvasAnnotationSchema = createInsertSchema(designCanvasAnnotations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type DesignCanvasAnnotation = z.infer<typeof designCanvasAnnotationSchema>;
+export type DesignCanvasAnnotationDb = typeof designCanvasAnnotations.$inferSelect;
+export type InsertDesignCanvasAnnotation = z.infer<typeof insertDesignCanvasAnnotationSchema>;

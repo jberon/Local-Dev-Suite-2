@@ -1994,6 +1994,46 @@ export class ChatGenerationService extends BaseService {
 
     sse.write({ type: "done", project: finalProject });
   }
+
+  async generateDesignFrame(opts: {
+    prompt: string;
+    viewportSize: string;
+    viewportWidth: number;
+    viewportHeight: number;
+  }): Promise<{ code: string }> {
+    const { client: openai } = getActiveLLMClient({
+      endpoint: LLM.DEFAULT_ENDPOINT,
+      model: LLM_DEFAULTS.model,
+      temperature: 0.7,
+    });
+
+    const systemPrompt = `You are a UI/UX code generator. Generate a single, self-contained HTML page with inline CSS and no external dependencies. The design should be a visual mockup for a ${opts.viewportSize} viewport (${opts.viewportWidth}x${opts.viewportHeight}px).
+
+Rules:
+- Output ONLY valid HTML wrapped in \`\`\`html ... \`\`\` code fences.
+- Use modern CSS (flexbox, grid, CSS custom properties).
+- Make it visually polished with proper spacing, typography, and colors.
+- Use system fonts (-apple-system, BlinkMacSystemFont, system-ui, sans-serif).
+- Include responsive design considerations.
+- Do NOT include <script> tags or JavaScript.
+- The design should be self-contained in a single HTML file.`;
+
+    const response = await openai.chat.completions.create({
+      model: LLM_DEFAULTS.model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: opts.prompt },
+      ],
+      temperature: 0.7,
+      max_tokens: LLM_DEFAULTS.maxTokens.quickApp,
+    });
+
+    const raw = response.choices?.[0]?.message?.content || "";
+    const htmlMatch = raw.match(/```html\s*([\s\S]*?)```/);
+    const code = htmlMatch ? htmlMatch[1].trim() : raw.trim();
+
+    return { code };
+  }
 }
 
 export const chatGenerationService = new ChatGenerationService();

@@ -566,12 +566,91 @@ interface PublishedApp {
   url: string;
 }
 
+function extractImportsFromFiles(files: Array<{ path: string; content: string }>): string[] {
+  const imports = new Set<string>();
+  const importRegex = /import\s+(?:(?:\*\s+as\s+\w+)|(?:\{[^}]+\})|(?:\w+))?\s*(?:,\s*(?:\{[^}]+\}|\w+))?\s*from\s+['"]([^'"./][^'"]*)['"]/g;
+  
+  for (const file of files) {
+    if (!file.path?.match(/\.(tsx?|jsx?)$/)) continue;
+    let match;
+    while ((match = importRegex.exec(file.content)) !== null) {
+      const pkg = match[1];
+      const basePkg = pkg.startsWith("@") ? pkg.split("/").slice(0, 2).join("/") : pkg.split("/")[0];
+      if (basePkg !== "react" && basePkg !== "react-dom") {
+        imports.add(basePkg);
+      }
+    }
+  }
+  return Array.from(imports);
+}
+
+function stripImportsAndExports(code: string): string {
+  return code
+    .replace(/^import\s+.*from\s+['"][^'"]*['"];?\s*$/gm, "")
+    .replace(/^import\s+['"][^'"]*['"];?\s*$/gm, "")
+    .replace(/^export\s+default\s+/gm, "")
+    .replace(/^export\s+/gm, "")
+    .trim();
+}
+
 function bundleProjectToHtml(projectName: string, files: Array<{ path: string; content: string }>, generatedCode?: string | null): string {
   const cssFiles = files.filter(f => f.path?.endsWith(".css"));
-  const jsFiles = files.filter(f => !f.path?.endsWith(".css"));
-  const cssContent = cssFiles.map(f => f.content).join("\n");
-  const jsContent = jsFiles.map(f => `// ${f.path}\n${f.content}`).join("\n\n");
-  const codeToUse = jsContent || generatedCode || "";
+  const jsFiles = files.filter(f => f.path?.endsWith(".tsx") || f.path?.endsWith(".ts") || f.path?.endsWith(".jsx") || f.path?.endsWith(".js"));
+  const jsonFiles = files.filter(f => f.path?.endsWith(".json") && !f.path?.includes("package.json") && !f.path?.includes("tsconfig"));
+
+  const cssContent = cssFiles
+    .map(f => f.content
+      .replace(/@tailwind\s+\w+;/g, "")
+      .replace(/@import\s+[^;]+;/g, "")
+      .trim()
+    )
+    .filter(c => c.length > 0)
+    .join("\n");
+
+  const externalPackages = extractImportsFromFiles(jsFiles);
+
+  const cdnScripts: string[] = [];
+  const knownCDNs: Record<string, string> = {
+    "lucide-react": "https://cdn.jsdelivr.net/npm/lucide-react@0.400.0/dist/umd/lucide-react.min.js",
+    "recharts": "https://cdn.jsdelivr.net/npm/recharts@2.10.3/umd/Recharts.min.js",
+    "framer-motion": "https://cdn.jsdelivr.net/npm/framer-motion@11.0.0/dist/framer-motion.js",
+    "axios": "https://cdn.jsdelivr.net/npm/axios@1.7.0/dist/axios.min.js",
+    "date-fns": "https://cdn.jsdelivr.net/npm/date-fns@3.6.0/cdn.min.js",
+    "chart.js": "https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js",
+  };
+
+  for (const pkg of externalPackages) {
+    if (knownCDNs[pkg]) {
+      cdnScripts.push(`  <script src="${knownCDNs[pkg]}" crossorigin></script>`);
+    }
+  }
+
+  const sortedFiles = [...jsFiles].sort((a, b) => {
+    const aIsEntry = a.path.includes("main.") || a.path.includes("App.");
+    const bIsEntry = b.path.includes("main.") || b.path.includes("App.");
+    if (aIsEntry && !bIsEntry) return 1;
+    if (!aIsEntry && bIsEntry) return -1;
+    return 0;
+  });
+
+  const processedCode = sortedFiles
+    .map(f => `// --- ${f.path} ---\n${stripImportsAndExports(f.content)}`)
+    .join("\n\n");
+
+  const codeToUse = processedCode || (generatedCode ? stripImportsAndExports(generatedCode) : "");
+
+  const jsonDataScripts = jsonFiles
+    .map(f => {
+      const varName = f.path.replace(/[^a-zA-Z0-9]/g, "_").replace(/^_+/, "");
+      try {
+        JSON.parse(f.content);
+        return `    window.__DATA_${varName} = ${f.content};`;
+      } catch {
+        return "";
+      }
+    })
+    .filter(s => s.length > 0)
+    .join("\n");
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -583,15 +662,21 @@ function bundleProjectToHtml(projectName: string, files: Array<{ path: string; c
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
+${cdnScripts.join("\n")}
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; }
     ${cssContent}
   </style>
 </head>
 <body>
   <div id="root"></div>
-  <script type="text/babel">
-    const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext } = React;
+  <script>
+${jsonDataScripts}
+  </script>
+  <script type="text/babel" data-type="module">
+    const { useState, useEffect, useRef, useCallback, useMemo, useReducer, useContext, createContext, forwardRef, memo, lazy, Suspense, Fragment } = React;
+    const { createPortal } = ReactDOM;
     ${codeToUse}
   </script>
 </body>

@@ -195,6 +195,40 @@ export const insertPublishedAppSchema = createInsertSchema(publishedApps);
 export type PublishedAppDb = typeof publishedApps.$inferSelect;
 export type InsertPublishedApp = z.infer<typeof insertPublishedAppSchema>;
 
+export const deployProviders = ["netlify", "railway"] as const;
+export type DeployProviderType = (typeof deployProviders)[number];
+
+export const deployStatuses = ["pending", "uploading", "building", "deploying", "live", "failed"] as const;
+export type DeployStatusType = (typeof deployStatuses)[number];
+
+export const deployments = pgTable("deployments", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  provider: varchar("provider", { length: 20 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  url: text("url"),
+  siteId: text("site_id"),
+  deployExternalId: text("deploy_external_id"),
+  error: text("error"),
+  logs: jsonb("logs").default([]),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("deployments_project_idx").on(table.projectId),
+  index("deployments_status_idx").on(table.status),
+]);
+
+export const insertDeploymentSchema = createInsertSchema(deployments).omit({ id: true });
+export type DeploymentDb = typeof deployments.$inferSelect;
+export type InsertDeployment = z.infer<typeof insertDeploymentSchema>;
+
+export const deploySettingsSchema = z.object({
+  provider: z.enum(deployProviders),
+  apiToken: z.string().min(1),
+  defaultProjectName: z.string().optional(),
+});
+export type DeploySettingsType = z.infer<typeof deploySettingsSchema>;
+
 export const projectTaskStatuses = ["draft", "planning", "planned", "building", "done", "failed"] as const;
 export type ProjectTaskStatus = (typeof projectTaskStatuses)[number];
 

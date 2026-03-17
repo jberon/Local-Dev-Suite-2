@@ -40,6 +40,7 @@ import continuousWorkRoutes from "./routes/continuous-work";
 import knowledgeBaseRoutes from "./routes/knowledge-base";
 import componentMemoryRoutes from "./routes/component-memory";
 import taskPlannerRoutes from "./routes/task-planner";
+import deployRoutes from "./routes/deploy";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -200,6 +201,7 @@ export async function registerRoutes(
   // --- Integration ---
   app.use("/api", apiRateLimiter, templateRoutes);
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
+  app.use("/api/deploy", apiRateLimiter, deployRoutes);
 
   // --- Component Memory ---
   app.use("/api/component-memory", apiRateLimiter, componentMemoryRoutes);

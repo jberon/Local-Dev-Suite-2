@@ -2,6 +2,7 @@ import { spawn, ChildProcess } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import * as crypto from "crypto";
 import { EventEmitter } from "events";
 import { logger } from "../lib/logger";
 import { BaseService, ManagedMap } from "../lib/base-service";
@@ -31,6 +32,7 @@ interface RunningProject {
   logs: string[];
   status: BuildStatus["status"];
   projectPath: string;
+  fileHashes: Map<string, string>;
 }
 
 class LocalProjectBuilderService extends BaseService {
@@ -121,6 +123,10 @@ class LocalProjectBuilderService extends BaseService {
     return path.join(this.localForgeDir, `${sanitized}-${shortId}`);
   }
 
+  private hashContent(content: string): string {
+    return crypto.createHash("md5").update(content).digest("hex");
+  }
+
   async writeProjectFiles(
     projectId: string,
     projectName: string,
@@ -132,6 +138,7 @@ class LocalProjectBuilderService extends BaseService {
 
     this.ensureDirectoryExists(projectPath);
 
+    const hashes = new Map<string, string>();
     for (const file of files) {
       const safePath = this.sanitizeFilePath(file.path, projectPath);
       if (!safePath) {
@@ -142,7 +149,13 @@ class LocalProjectBuilderService extends BaseService {
       const fileDir = path.dirname(safePath);
       this.ensureDirectoryExists(fileDir);
       fs.writeFileSync(safePath, file.content, "utf-8");
+      hashes.set(file.path, this.hashContent(file.content));
       this.appendLog(projectId, `Written: ${file.path}`);
+    }
+
+    const project = this.runningProjects.get(projectId);
+    if (project) {
+      project.fileHashes = hashes;
     }
 
     this.appendLog(projectId, `Project files written to: ${projectPath}`);
@@ -151,11 +164,90 @@ class LocalProjectBuilderService extends BaseService {
     return projectPath;
   }
 
+  async hotUpdate(
+    projectId: string,
+    projectName: string,
+    files: ProjectFile[]
+  ): Promise<{ updatedFiles: string[]; deletedFiles: string[]; needsRestart: boolean; port?: number }> {
+    const project = this.runningProjects.get(projectId);
+    if (!project || project.status !== "running") {
+      throw new Error("Project is not running, cannot hot-update");
+    }
+
+    const projectPath = project.projectPath;
+    const updatedFiles: string[] = [];
+    const deletedFiles: string[] = [];
+    let needsRestart = false;
+
+    this.appendLog(projectId, "Hot-updating files...");
+
+    const incomingPaths = new Set(files.map(f => f.path));
+
+    for (const file of files) {
+      const safePath = this.sanitizeFilePath(file.path, projectPath);
+      if (!safePath) continue;
+
+      const newHash = this.hashContent(file.content);
+      const existingHash = project.fileHashes.get(file.path);
+
+      if (existingHash === newHash) continue;
+
+      const fileDir = path.dirname(safePath);
+      this.ensureDirectoryExists(fileDir);
+      fs.writeFileSync(safePath, file.content, "utf-8");
+      project.fileHashes.set(file.path, newHash);
+      updatedFiles.push(file.path);
+
+      if (file.path === "package.json" || file.path === "./package.json") {
+        needsRestart = true;
+      }
+    }
+
+    for (const existingPath of project.fileHashes.keys()) {
+      if (!incomingPaths.has(existingPath)) {
+        const safePath = this.sanitizeFilePath(existingPath, projectPath);
+        if (safePath && fs.existsSync(safePath)) {
+          fs.unlinkSync(safePath);
+          deletedFiles.push(existingPath);
+          this.appendLog(projectId, `Deleted: ${existingPath}`);
+        }
+        project.fileHashes.delete(existingPath);
+      }
+    }
+
+    const totalChanges = updatedFiles.length + deletedFiles.length;
+    if (totalChanges === 0) {
+      this.appendLog(projectId, "No files changed, skipping update");
+    } else {
+      this.appendLog(projectId, `Hot-updated ${updatedFiles.length} file(s), deleted ${deletedFiles.length} file(s)`);
+    }
+
+    let newPort: number | undefined;
+    if (needsRestart) {
+      this.appendLog(projectId, "package.json changed, reinstalling dependencies...");
+      await this.installDependencies(projectId, projectPath);
+      await this.stopProject(projectId);
+      newPort = await this.startDevServer(projectId, projectName, projectPath);
+      this.emit("serverReady", { projectId, port: newPort });
+    }
+
+    this.emit("hotUpdate", { projectId, updatedFiles, deletedFiles, needsRestart });
+    logger.info("Hot-update completed", { projectId, updatedCount: updatedFiles.length, deletedCount: deletedFiles.length, needsRestart });
+
+    return { updatedFiles, deletedFiles, needsRestart, port: newPort };
+  }
+
+  isProjectRunning(projectId: string): boolean {
+    const project = this.runningProjects.get(projectId);
+    return !!project && project.status === "running";
+  }
+
   async installDependencies(projectId: string, projectPath: string): Promise<void> {
     return new Promise((resolve, reject) => {
       const running = this.runningProjects.get(projectId);
       if (running) {
         running.status = "installing";
+        this.emit("statusUpdate", { projectId, status: "installing", port: running.port });
       }
       this.appendLog(projectId, "Installing dependencies (npm install)...");
 
@@ -213,6 +305,7 @@ class LocalProjectBuilderService extends BaseService {
       env: { ...process.env, NODE_ENV: "development", PORT: port.toString() },
     });
 
+    const existingHashes = this.runningProjects.get(projectId)?.fileHashes || new Map();
     const runningProject: RunningProject = {
       projectId,
       projectName,
@@ -221,9 +314,11 @@ class LocalProjectBuilderService extends BaseService {
       logs: this.runningProjects.get(projectId)?.logs || [],
       status: "building",
       projectPath,
+      fileHashes: existingHashes,
     };
 
     this.runningProjects.set(projectId, runningProject);
+    this.emit("statusUpdate", { projectId, status: "building", port });
 
     devServer.stdout.on("data", (data) => {
       const output = data.toString();
@@ -232,6 +327,7 @@ class LocalProjectBuilderService extends BaseService {
       if (output.includes("Local:") || output.includes("ready in") || output.includes("VITE")) {
         runningProject.status = "running";
         this.appendLog(projectId, `Dev server ready at http://localhost:${port}`);
+        this.emit("statusUpdate", { projectId, status: "running", port });
         this.emit("serverReady", { projectId, port });
       }
     });
@@ -242,8 +338,10 @@ class LocalProjectBuilderService extends BaseService {
 
     devServer.on("close", (code) => {
       if (runningProject.status !== "stopped") {
-        runningProject.status = code === 0 ? "stopped" : "error";
+        const newStatus = code === 0 ? "stopped" : "error";
+        runningProject.status = newStatus;
         this.appendLog(projectId, `Dev server exited with code ${code}`);
+        this.emit("statusUpdate", { projectId, status: newStatus, port, error: code !== 0 ? `Process exited with code ${code}` : undefined });
       }
       this.releasePort(port);
     });
@@ -251,6 +349,7 @@ class LocalProjectBuilderService extends BaseService {
     devServer.on("error", (err) => {
       runningProject.status = "error";
       this.appendLog(projectId, `Dev server error: ${err.message}`);
+      this.emit("statusUpdate", { projectId, status: "error", port, error: err.message });
       this.releasePort(port);
     });
 
@@ -285,6 +384,7 @@ class LocalProjectBuilderService extends BaseService {
 
     project.status = "stopped";
     this.appendLog(projectId, "Stopping dev server...");
+    this.emit("statusUpdate", { projectId, status: "stopped", port: project.port });
 
     if (project.process && !project.process.killed) {
       project.process.kill("SIGTERM");
@@ -351,6 +451,7 @@ class LocalProjectBuilderService extends BaseService {
         logs: logs || [],
         status,
         projectPath: this.getProjectPath(projectId, projectName),
+        fileHashes: new Map(),
       };
       this.runningProjects.set(projectId, project);
     } else {

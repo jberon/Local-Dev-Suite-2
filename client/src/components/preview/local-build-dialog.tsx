@@ -7,7 +7,7 @@ import { Terminal, Loader2, ExternalLink, Square, FolderOpen, Hammer } from "luc
 interface LocalBuildDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  localBuildStatus: "idle" | "building" | "running" | "error";
+  localBuildStatus: "idle" | "writing" | "installing" | "building" | "running" | "error" | "stopped";
   localBuildPort: number | null;
   localBuildLogs: string[];
   localBuildPath: string | null;
@@ -38,10 +38,10 @@ export function LocalBuildDialog({
                 Running on :{localBuildPort}
               </Badge>
             )}
-            {localBuildStatus === "building" && (
+            {(localBuildStatus === "writing" || localBuildStatus === "installing" || localBuildStatus === "building") && (
               <Badge variant="secondary" className="ml-2 gap-1">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                Building...
+                {localBuildStatus === "writing" ? "Writing files..." : localBuildStatus === "installing" ? "Installing..." : "Building..."}
               </Badge>
             )}
             {localBuildStatus === "error" && (
@@ -79,7 +79,7 @@ export function LocalBuildDialog({
               Stop
             </Button>
           )}
-          {localBuildStatus !== "building" && localBuildStatus !== "running" && (
+          {!["building", "writing", "installing", "running"].includes(localBuildStatus) && (
             <Button onClick={onStartBuild} className="gap-1">
               <Hammer className="h-4 w-4" />
               Start Build

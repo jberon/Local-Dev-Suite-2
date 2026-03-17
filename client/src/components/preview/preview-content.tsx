@@ -47,6 +47,8 @@ interface PreviewContentProps {
   hasEnvVars: boolean;
   envResult: EnvResult | null;
   dismissEnv: () => void;
+  devServerUrl?: string | null;
+  previewMode?: "live-server" | "quick-preview";
 }
 
 export function PreviewContent({
@@ -83,6 +85,8 @@ export function PreviewContent({
   hasEnvVars,
   envResult,
   dismissEnv,
+  devServerUrl,
+  previewMode,
 }: PreviewContentProps) {
   return (
     <div className="h-full flex flex-col bg-white dark:bg-background transition-opacity duration-300 relative">
@@ -174,6 +178,8 @@ export function PreviewContent({
         safeGeneratedFiles={safeGeneratedFiles}
         validation={validation}
         toast={toast}
+        devServerUrl={devServerUrl}
+        previewMode={previewMode}
       />
     </div>
   );

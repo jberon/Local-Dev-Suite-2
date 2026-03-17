@@ -18,6 +18,7 @@ import type { SearchResult } from "./preview/search-tab";
 import { LocalBuildDialog } from "./preview/local-build-dialog";
 import { RegenerateDialog } from "./preview/regenerate-dialog";
 import { PreviewContent } from "./preview/preview-content";
+import { BuildStatusBar } from "./preview/build-status-bar";
 import { usePreviewDataUrl } from "./preview/use-preview-data-url";
 import { useLocalBuild } from "./preview/use-local-build";
 import { useFileOperations } from "./preview/use-file-operations";
@@ -129,7 +130,19 @@ export function PreviewPanel({
     setShowLocalBuildLogs,
     handleLocalBuild,
     handleStopLocalBuild,
-  } = useLocalBuild({ projectId, toast });
+    devServerUrl,
+    previewMode,
+    setPreviewMode,
+  } = useLocalBuild({ 
+    projectId, 
+    toast, 
+    autoStart: true, 
+    generatedFiles: safeGeneratedFiles,
+    isGenerating,
+    onServerError: useCallback((error: { message: string; line?: number; type?: string }) => {
+      reportAutoHealErrorRef.current(error);
+    }, []),
+  });
 
   const previewDataUrl = usePreviewDataUrl(localCode, nonceRef.current);
 
@@ -375,6 +388,9 @@ export function PreviewPanel({
         lastTestResult={lastTestResult}
         onVerify={projectId ? handleVerify : undefined}
         isVerifying={isVerifying}
+        previewMode={previewMode}
+        setPreviewMode={setPreviewMode}
+        devServerUrl={devServerUrl}
       />
 
       {showVerifyProgress && projectId && (
@@ -387,7 +403,7 @@ export function PreviewPanel({
         </div>
       )}
 
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 overflow-hidden flex flex-col">
         {isEmpty ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-8">
             <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
@@ -400,6 +416,7 @@ export function PreviewPanel({
           </div>
         ) : (
           <>
+            <div className="flex-1 overflow-hidden">
             {activeTab === "preview" ? (
               <PreviewContent
                 code={code}
@@ -435,6 +452,8 @@ export function PreviewPanel({
                 hasEnvVars={hasEnvVars}
                 envResult={envResult}
                 dismissEnv={dismissEnv}
+                devServerUrl={devServerUrl}
+                previewMode={previewMode}
               />
             ) : activeTab === "files" ? (
               <CodeEditorPane
@@ -472,6 +491,15 @@ export function PreviewPanel({
                 isFullStack={hasFullStackProject}
               />
             ) : null}
+            </div>
+            {activeTab === "preview" && hasFullStackProject && localBuildStatus !== "idle" && (
+              <BuildStatusBar
+                status={localBuildStatus}
+                port={localBuildPort}
+                logs={localBuildLogs}
+                onStop={handleStopLocalBuild}
+              />
+            )}
           </>
         )}
       </div>

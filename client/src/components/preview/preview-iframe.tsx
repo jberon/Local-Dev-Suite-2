@@ -31,6 +31,8 @@ export interface PreviewIframeProps {
   safeGeneratedFiles: GeneratedFile[];
   validation?: ValidationResult;
   toast: ReturnType<typeof useToast>["toast"];
+  devServerUrl?: string | null;
+  previewMode?: "live-server" | "quick-preview";
 }
 
 export function PreviewIframe({
@@ -58,7 +60,42 @@ export function PreviewIframe({
   safeGeneratedFiles,
   validation,
   toast,
+  devServerUrl,
+  previewMode = "live-server",
 }: PreviewIframeProps) {
+  if (devServerUrl && previewMode === "live-server" && hasFullStackProject && !isGenerating) {
+    return (
+      <div className="flex-1 overflow-hidden animate-in fade-in duration-500 relative flex">
+        <div className="w-full h-full relative">
+          <iframe
+            key={`live-${iframeKey}`}
+            ref={previewIframeRef as React.LegacyRef<HTMLIFrameElement>}
+            src={devServerUrl}
+            className="w-full h-full border-0"
+            title="Live Dev Server Preview"
+            data-testid="iframe-live-preview"
+          />
+          <div className="absolute bottom-4 left-4 flex items-center gap-2">
+            <Badge variant="secondary" className="gap-1 text-xs bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/30">
+              <div className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
+              Live Server
+            </Badge>
+          </div>
+          <Button
+            size="icon"
+            variant="secondary"
+            onClick={() => setIsFullscreen(!isFullscreen)}
+            className="absolute bottom-4 right-4 shadow-lg z-10"
+            data-testid="button-popout-live-preview"
+            title={isFullscreen ? "Exit fullscreen" : "Open fullscreen preview"}
+          >
+            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (code && !isGenerating) {
     return (
       <>

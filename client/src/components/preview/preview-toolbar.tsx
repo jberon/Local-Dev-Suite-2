@@ -26,7 +26,7 @@ export interface PreviewToolbarProps {
   setVisualEditorEnabled: (v: boolean) => void;
   handleRefresh: () => void;
   setShowTestPreview: (v: boolean) => void;
-  localBuildStatus: "idle" | "building" | "running" | "error";
+  localBuildStatus: "idle" | "writing" | "installing" | "building" | "running" | "error" | "stopped";
   localBuildPort: number | null;
   handleLocalBuild: () => void;
   handleStopLocalBuild: () => void;
@@ -47,6 +47,9 @@ export interface PreviewToolbarProps {
   lastTestResult?: { totalPassed: number; totalFailed: number } | null;
   onVerify?: () => void;
   isVerifying?: boolean;
+  previewMode?: "live-server" | "quick-preview";
+  setPreviewMode?: (mode: "live-server" | "quick-preview") => void;
+  devServerUrl?: string | null;
 }
 
 export function PreviewToolbar({
@@ -91,6 +94,9 @@ export function PreviewToolbar({
   lastTestResult,
   onVerify,
   isVerifying,
+  previewMode,
+  setPreviewMode,
+  devServerUrl,
 }: PreviewToolbarProps) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3 border-b min-w-0">
@@ -242,46 +248,63 @@ export function PreviewToolbar({
             )}
             {hasFullStackProject && projectId && (
               <>
-                {localBuildStatus === "running" ? (
-                  <>
+                {devServerUrl && setPreviewMode && (
+                  <div className="flex items-center border rounded-md overflow-hidden" data-testid="preview-mode-toggle">
                     <Button
                       size="sm"
-                      variant="outline"
-                      onClick={() => window.open(`http://localhost:${localBuildPort}`, "_blank")}
-                      className="gap-1 text-green-600 border-green-600"
-                      title={`Open localhost:${localBuildPort}`}
-                      data-testid="button-open-local-build"
+                      variant={previewMode === "live-server" ? "default" : "ghost"}
+                      onClick={() => setPreviewMode("live-server")}
+                      className="gap-1 rounded-none h-7 text-xs px-2"
+                      title="Live dev server preview"
+                      data-testid="button-mode-live-server"
                     >
-                      <ExternalLink className="h-3 w-3" />
-                      :{localBuildPort}
+                      <div className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                      Live
                     </Button>
                     <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={handleStopLocalBuild}
-                      title="Stop local build"
-                      data-testid="button-stop-local-build"
+                      size="sm"
+                      variant={previewMode === "quick-preview" ? "default" : "ghost"}
+                      onClick={() => setPreviewMode("quick-preview")}
+                      className="gap-1 rounded-none h-7 text-xs px-2"
+                      title="Quick in-browser preview"
+                      data-testid="button-mode-quick-preview"
                     >
-                      <Square className="h-4 w-4 text-red-500" />
+                      <Zap className="h-3 w-3" />
+                      Quick
                     </Button>
-                  </>
-                ) : (
+                  </div>
+                )}
+                {localBuildStatus === "running" && localBuildPort && (
                   <Button
                     size="sm"
-                    variant={localBuildStatus === "building" ? "secondary" : "outline"}
+                    variant="outline"
+                    onClick={() => window.open(`http://localhost:${localBuildPort}`, "_blank")}
+                    className="gap-1 text-green-600 border-green-600"
+                    title={`Open localhost:${localBuildPort}`}
+                    data-testid="button-open-local-build"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    :{localBuildPort}
+                  </Button>
+                )}
+                {!["running", "writing", "installing", "building"].includes(localBuildStatus) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={handleLocalBuild}
-                    disabled={localBuildStatus === "building"}
                     className="gap-1"
                     title="Build & run locally with npm (supports all packages)"
                     data-testid="button-local-build"
                   >
-                    {localBuildStatus === "building" ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Hammer className="h-3 w-3" />
-                    )}
-                    {localBuildStatus === "building" ? "Building..." : "Local Build"}
+                    <Hammer className="h-3 w-3" />
+                    Build
                   </Button>
+                )}
+                {["writing", "installing", "building"].includes(localBuildStatus) && (
+                  <Badge variant="secondary" className="gap-1.5 text-xs animate-pulse">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    {localBuildStatus === "writing" ? "Writing..." : localBuildStatus === "installing" ? "Installing..." : "Building..."}
+                  </Badge>
                 )}
                 <Button
                   size="icon"

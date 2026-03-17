@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import { snapshotService } from "../services/snapshot.service";
 
 const router = Router();
 
@@ -36,6 +37,8 @@ router.patch("/:id/files", asyncHandler(async (req, res) => {
       generatedFiles: files,
     });
 
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File edited: ${parsed.data.path}`).catch(() => {});
+
     res.json(updatedProject);
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
@@ -66,6 +69,8 @@ router.post("/:id/files", asyncHandler(async (req, res) => {
     const updatedProject = await storage.updateProject(req.params.id as string, {
       generatedFiles: files,
     });
+
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File created: ${parsed.data.path}`).catch(() => {});
 
     res.json(updatedProject);
   } catch (error: unknown) {
@@ -102,6 +107,8 @@ router.delete("/:id/files", asyncHandler(async (req, res) => {
     const updatedProject = await storage.updateProject(req.params.id as string, {
       generatedFiles: files,
     });
+
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File deleted: ${filePath}`).catch(() => {});
 
     res.json(updatedProject);
   } catch (error: unknown) {

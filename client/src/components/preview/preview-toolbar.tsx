@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Eye, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, Download, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, RotateCcw, MousePointer2, AlertTriangle, ShieldCheck } from "lucide-react";
 import type { ConsoleLog } from "../console-panel";
 import type { GeneratedFile } from "@shared/schema";
+import { SnapshotTimeline } from "../snapshot-timeline";
 
 export interface PreviewToolbarProps {
   activeTab: "preview" | "files" | "publish" | "console" | "search";
@@ -366,17 +367,20 @@ export function PreviewToolbar({
               <span className="hidden sm:inline">Download</span>
             </Button>
             {projectId && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => window.open(`/preview/${projectId}`, "_blank")}
-                className="gap-1.5"
-                data-testid="button-open-browser"
-                title="View in Browser"
-              >
-                <ExternalLink className="h-4 w-4" />
-                <span className="hidden md:inline">View in Browser</span>
-              </Button>
+              <>
+                <SnapshotTimeline projectId={projectId} />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => window.open(`/preview/${projectId}`, "_blank")}
+                  className="gap-1.5"
+                  data-testid="button-open-browser"
+                  title="View in Browser"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  <span className="hidden md:inline">View in Browser</span>
+                </Button>
+              </>
             )}
           </>
         )}

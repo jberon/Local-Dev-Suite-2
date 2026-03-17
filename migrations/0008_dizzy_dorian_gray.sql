@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "project_snapshots_project_number_idx" ON "project_snapshots" USING btree ("project_id","snapshot_number");

@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns, projectTasks } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry, ProjectTask, InsertProjectTask } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns, projectTasks, projectSnapshots } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry, ProjectTask, InsertProjectTask, ProjectSnapshot, FileDiff, SnapshotTrigger } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt, lt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -87,6 +87,12 @@ export interface IStorage {
   createProjectTask(data: InsertProjectTask): Promise<ProjectTask>;
   updateProjectTask(id: string, updates: Partial<InsertProjectTask>): Promise<ProjectTask | undefined>;
   deleteProjectTask(id: string): Promise<boolean>;
+
+  getProjectSnapshots(projectId: string, limit?: number, offset?: number): Promise<ProjectSnapshot[]>;
+  getProjectSnapshot(id: string): Promise<ProjectSnapshot | undefined>;
+  createProjectSnapshot(data: { projectId: string; label: string; trigger: SnapshotTrigger; fileDiff: FileDiff }): Promise<ProjectSnapshot>;
+  deleteProjectSnapshot(id: string): Promise<boolean>;
+  deleteProjectSnapshotsBefore(projectId: string, cutoffTimestamp: number): Promise<number>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -586,6 +592,50 @@ export class MemoryStorage implements IStorage {
 
   async deleteProjectTask(id: string): Promise<boolean> {
     return this.memProjectTasks.delete(id);
+  }
+
+  private memSnapshots = new Map<string, ProjectSnapshot>();
+
+  async getProjectSnapshots(projectId: string, limit = 50, offset = 0): Promise<ProjectSnapshot[]> {
+    return Array.from(this.memSnapshots.values())
+      .filter(s => s.projectId === projectId)
+      .sort((a, b) => b.snapshotNumber - a.snapshotNumber)
+      .slice(offset, offset + limit);
+  }
+
+  async getProjectSnapshot(id: string): Promise<ProjectSnapshot | undefined> {
+    return this.memSnapshots.get(id);
+  }
+
+  async createProjectSnapshot(data: { projectId: string; label: string; trigger: SnapshotTrigger; fileDiff: FileDiff }): Promise<ProjectSnapshot> {
+    const existing = Array.from(this.memSnapshots.values()).filter(s => s.projectId === data.projectId);
+    const nextNumber = existing.length > 0 ? Math.max(...existing.map(s => s.snapshotNumber)) + 1 : 1;
+    const snapshot: ProjectSnapshot = {
+      id: randomUUID(),
+      projectId: data.projectId,
+      snapshotNumber: nextNumber,
+      label: data.label,
+      trigger: data.trigger,
+      fileDiff: data.fileDiff,
+      createdAt: Date.now(),
+    };
+    this.memSnapshots.set(snapshot.id, snapshot);
+    return snapshot;
+  }
+
+  async deleteProjectSnapshot(id: string): Promise<boolean> {
+    return this.memSnapshots.delete(id);
+  }
+
+  async deleteProjectSnapshotsBefore(projectId: string, cutoffTimestamp: number): Promise<number> {
+    let count = 0;
+    for (const [id, s] of this.memSnapshots) {
+      if (s.projectId === projectId && s.createdAt < cutoffTimestamp) {
+        this.memSnapshots.delete(id);
+        count++;
+      }
+    }
+    return count;
   }
 }
 
@@ -1412,6 +1462,86 @@ export class DatabaseStorage implements IStorage {
   async deleteProjectTask(id: string): Promise<boolean> {
     const result = await db!.delete(projectTasks).where(eq(projectTasks.id, id)).returning();
     return result.length > 0;
+  }
+
+  async getProjectSnapshots(projectId: string, limit = 50, offset = 0): Promise<ProjectSnapshot[]> {
+    const rows = await db!.select()
+      .from(projectSnapshots)
+      .where(eq(projectSnapshots.projectId, projectId))
+      .orderBy(desc(projectSnapshots.snapshotNumber))
+      .limit(limit)
+      .offset(offset);
+    return rows.map(r => ({
+      id: r.id,
+      projectId: r.projectId,
+      snapshotNumber: r.snapshotNumber,
+      label: r.label,
+      trigger: r.trigger as SnapshotTrigger,
+      fileDiff: r.fileDiff as FileDiff,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async getProjectSnapshot(id: string): Promise<ProjectSnapshot | undefined> {
+    const [row] = await db!.select().from(projectSnapshots).where(eq(projectSnapshots.id, id));
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      snapshotNumber: row.snapshotNumber,
+      label: row.label,
+      trigger: row.trigger as SnapshotTrigger,
+      fileDiff: row.fileDiff as FileDiff,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async createProjectSnapshot(data: { projectId: string; label: string; trigger: SnapshotTrigger; fileDiff: FileDiff }): Promise<ProjectSnapshot> {
+    const maxRetries = 3;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        const existing = await db!.select({ max: sql<number>`coalesce(max(${projectSnapshots.snapshotNumber}), 0)` })
+          .from(projectSnapshots)
+          .where(eq(projectSnapshots.projectId, data.projectId));
+        const nextNumber = (existing[0]?.max ?? 0) + 1;
+        const id = randomUUID();
+        const now = Date.now();
+        const [row] = await db!.insert(projectSnapshots).values({
+          id,
+          projectId: data.projectId,
+          snapshotNumber: nextNumber,
+          label: data.label,
+          trigger: data.trigger,
+          fileDiff: data.fileDiff,
+          createdAt: now,
+        }).returning();
+        return {
+          id: row.id,
+          projectId: row.projectId,
+          snapshotNumber: row.snapshotNumber,
+          label: row.label,
+          trigger: row.trigger as SnapshotTrigger,
+          fileDiff: row.fileDiff as FileDiff,
+          createdAt: row.createdAt,
+        };
+      } catch (err: unknown) {
+        const isUniqueViolation = err instanceof Error && err.message.includes("unique");
+        if (!isUniqueViolation || attempt >= maxRetries - 1) throw err;
+      }
+    }
+    throw new Error("Failed to create snapshot after retries");
+  }
+
+  async deleteProjectSnapshot(id: string): Promise<boolean> {
+    const result = await db!.delete(projectSnapshots).where(eq(projectSnapshots.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async deleteProjectSnapshotsBefore(projectId: string, cutoffTimestamp: number): Promise<number> {
+    const result = await db!.delete(projectSnapshots)
+      .where(and(eq(projectSnapshots.projectId, projectId), lt(projectSnapshots.createdAt, cutoffTimestamp)))
+      .returning();
+    return result.length;
   }
 }
 

@@ -1989,6 +1989,9 @@ export class ChatGenerationService extends BaseService {
 
     const finalProject = await storage.getProject(projectId);
     generationTracker.complete(projectId);
+
+    eventBus.emit("generation:completed", { projectId, code: finalProject?.generatedCode || "" });
+
     sse.write({ type: "done", project: finalProject });
   }
 }

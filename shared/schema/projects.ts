@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pgTable, text, varchar, bigint, jsonb, index } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, bigint, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import {
   messageSchema,
@@ -236,3 +236,47 @@ export const insertProjectTaskSchema = createInsertSchema(projectTasks).omit({
 export type ProjectTask = z.infer<typeof projectTaskSchema>;
 export type ProjectTaskDb = typeof projectTasks.$inferSelect;
 export type InsertProjectTask = z.infer<typeof insertProjectTaskSchema>;
+
+export const snapshotTriggers = ["generation", "patch", "autofix", "manual_edit", "restore"] as const;
+export type SnapshotTrigger = (typeof snapshotTriggers)[number];
+
+export const projectSnapshots = pgTable("project_snapshots", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  snapshotNumber: bigint("snapshot_number", { mode: "number" }).notNull(),
+  label: text("label").notNull(),
+  trigger: varchar("trigger", { length: 30 }).notNull().default("manual_edit"),
+  fileDiff: jsonb("file_diff").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+}, (table) => [
+  index("project_snapshots_project_idx").on(table.projectId),
+  index("project_snapshots_created_at_idx").on(table.createdAt),
+  uniqueIndex("project_snapshots_project_number_idx").on(table.projectId, table.snapshotNumber),
+]);
+
+export const fileDiffSchema = z.object({
+  added: z.array(z.object({ path: z.string(), content: z.string() })).default([]),
+  modified: z.array(z.object({ path: z.string(), content: z.string(), previousContent: z.string() })).default([]),
+  deleted: z.array(z.object({ path: z.string(), previousContent: z.string() })).default([]),
+});
+
+export const projectSnapshotSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  snapshotNumber: z.number(),
+  label: z.string(),
+  trigger: z.enum(snapshotTriggers),
+  fileDiff: fileDiffSchema,
+  createdAt: z.number(),
+});
+
+export const insertProjectSnapshotSchema = createInsertSchema(projectSnapshots).omit({
+  id: true,
+  snapshotNumber: true,
+  createdAt: true,
+});
+
+export type ProjectSnapshot = z.infer<typeof projectSnapshotSchema>;
+export type ProjectSnapshotDb = typeof projectSnapshots.$inferSelect;
+export type InsertProjectSnapshot = z.infer<typeof insertProjectSnapshotSchema>;
+export type FileDiff = z.infer<typeof fileDiffSchema>;

@@ -6,6 +6,7 @@ import { chatRequestSchema } from "./shared";
 import { chatRateLimit } from "../../middleware/rate-limiter";
 import { chatGenerationService, SSEWriter, pendingPatchStore } from "../../services/chat-generation.service";
 import { componentMemoryService } from "../../services/component-memory.service";
+import { snapshotService } from "../../services/snapshot.service";
 import { storage } from "../../storage";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
@@ -133,6 +134,11 @@ export function registerChatRoutes(router: Router): void {
 
     pendingPatchStore.delete(projectId);
     logger.info("[targeted-patch] Patch accepted", { projectId, changeCount: pending.changes.length });
+
+    const patchLabel = `Patch applied: ${pending.changes.map(c => c.path).join(", ")}`;
+    snapshotService.captureSnapshot(projectId, "patch", patchLabel).catch((err) => {
+      logger.warn("[snapshot] Patch snapshot capture failed (non-blocking)", { message: getErrorMessage(err) });
+    });
 
     try {
       const affectedPaths = new Set(pending.changes.map(c => c.path));

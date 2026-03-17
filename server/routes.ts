@@ -4,6 +4,7 @@ import { createServer, type Server } from "http";
 import projectRoutes, { getPublishedApp } from "./routes/projects";
 import fileRoutes from "./routes/files";
 import versionRoutes from "./routes/versions";
+import snapshotRoutes from "./routes/snapshots";
 import packageRoutes from "./routes/package";
 import nativeExportRoutes from "./routes/native-export";
 import businessHubRoutes from "./routes/business-hub";
@@ -158,6 +159,7 @@ export async function registerRoutes(
   app.use("/api/projects", apiRateLimiter, nativeExportRoutes);
   app.use("/api/projects", apiRateLimiter, businessHubRoutes);
   app.use("/api/projects", apiRateLimiter, knowledgeBaseRoutes);
+  app.use("/api/projects", apiRateLimiter, snapshotRoutes);
   app.use("/api/projects", apiRateLimiter, budgetRoutes);
   app.use("/api/projects", apiRateLimiter, reviewRoutes);
   app.use("/api/projects", apiRateLimiter, generationRoutes);

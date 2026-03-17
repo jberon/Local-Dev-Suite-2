@@ -1262,6 +1262,9 @@ export class ChatGenerationService extends BaseService {
   ): Promise<void> {
     const startTime = Date.now();
 
+    const { eventBus } = require("../lib/event-bus");
+    eventBus.emit("generation:started", { generationId: `chat_${startTime}`, projectId });
+
     const project = await storage.getProject(projectId);
     if (!project) {
       throw new Error("Project not found");
@@ -1743,6 +1746,12 @@ export class ChatGenerationService extends BaseService {
 
     const finalProject = await storage.getProject(projectId);
     generationTracker.complete(projectId);
+
+    try {
+      const { eventBus } = require("../lib/event-bus");
+      eventBus.emit("generation:completed", { projectId, code: finalProject?.generatedCode || "" });
+    } catch {}
+
     sse.write({ type: "done", project: finalProject });
   }
 

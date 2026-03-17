@@ -316,6 +316,10 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
         }
       }
       
+      if (this.projectId) {
+        eventBus.emit("generation:started", { generationId: `orch_${Date.now()}`, projectId: this.projectId });
+      }
+
       this.emit({ type: "phase_change", phase: "planning", message: `${marty.name} is analyzing your request...` });
       
       // Multi-Agent: Task decomposition for complex requests

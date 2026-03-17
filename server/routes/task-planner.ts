@@ -54,9 +54,7 @@ router.post("/:projectId/tasks", asyncHandler(async (req, res) => {
   res.status(201).json(task);
 
   if (task.status === "draft" && req.query.autoplan !== "false") {
-    taskPlannerService.planTask(req.params.projectId, task.id).catch(err => {
-      logger.warn("Auto-plan on create failed", { taskId: task.id, error: String(err) });
-    });
+    taskPlannerService.requestPlanning(req.params.projectId, task.id);
   }
 }));
 
@@ -105,6 +103,27 @@ router.post("/:projectId/tasks/:taskId/plan", asyncHandler(async (req, res) => {
   });
 
   res.json({ status: "planning", taskId: req.params.taskId });
+}));
+
+router.post("/:projectId/tasks/:taskId/start-build", asyncHandler(async (req, res) => {
+  const existing = await storage.getProjectTask(req.params.taskId);
+  if (!existing || existing.projectId !== req.params.projectId) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  if (existing.status !== "planned") {
+    return res.status(400).json({ error: "Task must be in 'planned' status to start building" });
+  }
+
+  const allTasks = await storage.getProjectTasks(req.params.projectId);
+  const alreadyBuilding = allTasks.find(t => t.status === "building" && t.id !== req.params.taskId);
+  if (alreadyBuilding) {
+    return res.status(409).json({ error: "Another task is already being built", activeTaskId: alreadyBuilding.id });
+  }
+
+  const updated = await storage.updateProjectTask(req.params.taskId, { status: "building" });
+  logger.info("Task build started", { taskId: req.params.taskId, projectId: req.params.projectId });
+  res.json(updated);
 }));
 
 router.post("/:projectId/tasks/:taskId/cancel-plan", asyncHandler(async (req, res) => {

@@ -5,6 +5,7 @@ import { getErrorMessage } from "../lib/errors";
 import { safeParseJSON } from "./orchestrator/json-parser";
 import { llmTaskPlanResponseSchema } from "../lib/llm-response-schemas";
 import { TASK_PLANNER_SYSTEM, JSON_ASSISTANT_SYSTEM } from "../prompts/assistants";
+import { eventBus } from "../lib/event-bus";
 import type { SSEConnection } from "../lib/sse";
 import type { ProjectTask } from "@shared/schema";
 
@@ -21,14 +22,73 @@ class TaskPlannerService extends BaseService {
   private activeJobs = new Map<string, PlanningJob>();
   private sseConnections = new Map<string, Set<SSEConnection>>();
   private abortControllers = new Map<string, AbortController>();
+  private generationActive = new Set<string>();
+  private pendingPlanQueue: Array<{ projectId: string; taskId: string }> = [];
+  private eventUnsubs: Array<() => void> = [];
 
   constructor() {
     super("TaskPlannerService");
+    this.registerEventListeners();
   }
 
   destroy(): void {
     for (const [taskId] of this.abortControllers) {
       this.cancelPlanning(taskId);
+    }
+    for (const unsub of this.eventUnsubs) {
+      unsub();
+    }
+    this.eventUnsubs = [];
+  }
+
+  private registerEventListeners(): void {
+    const onGenStarted = (payload: { projectId: string }) => {
+      this.generationActive.add(payload.projectId);
+      this.logger.debug("Generation active, deferring planning", { projectId: payload.projectId });
+    };
+
+    const onGenCompleted = (payload: { projectId: string }) => {
+      this.generationActive.delete(payload.projectId);
+      this.logger.info("Generation completed, triggering deferred planning", { projectId: payload.projectId });
+      this.drainPendingQueue(payload.projectId);
+      this.planUnplannedTasks(payload.projectId);
+    };
+
+    const onGenFailed = (payload: { projectId: string }) => {
+      this.generationActive.delete(payload.projectId);
+      this.drainPendingQueue(payload.projectId);
+    };
+
+    this.eventUnsubs.push(eventBus.on("generation:started", onGenStarted));
+    this.eventUnsubs.push(eventBus.on("generation:completed", onGenCompleted));
+    this.eventUnsubs.push(eventBus.on("generation:failed", onGenFailed));
+  }
+
+  isGenerationActive(projectId: string): boolean {
+    return this.generationActive.has(projectId);
+  }
+
+  private drainPendingQueue(projectId: string): void {
+    const pending = this.pendingPlanQueue.filter(p => p.projectId === projectId);
+    this.pendingPlanQueue = this.pendingPlanQueue.filter(p => p.projectId !== projectId);
+    for (const item of pending) {
+      this.planTask(item.projectId, item.taskId).catch(err => {
+        this.logger.warn("Deferred planning failed", { taskId: item.taskId, error: getErrorMessage(err) });
+      });
+    }
+  }
+
+  requestPlanning(projectId: string, taskId: string): void {
+    if (this.generationActive.has(projectId)) {
+      this.logger.info("Generation active, queuing planning for later", { projectId, taskId });
+      if (!this.pendingPlanQueue.some(p => p.taskId === taskId)) {
+        this.pendingPlanQueue.push({ projectId, taskId });
+      }
+      this.broadcast(projectId, "planning_deferred", { taskId, reason: "generation_active" });
+    } else {
+      this.planTask(projectId, taskId).catch(err => {
+        this.logger.warn("Planning request failed", { taskId, error: getErrorMessage(err) });
+      });
     }
   }
 

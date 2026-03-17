@@ -203,7 +203,8 @@ export function SidePanels() {
         onOpenChange={(v) => setPanel('showImageImport', v)}
         onCodeGenerated={(prompt) => {
           setPanel('showImageImport', false);
-          toast({ title: "Design analyzed", description: "Code generation prompt ready. Paste it in the chat to generate." });
+          w.setPromptEnhancerInput(prompt);
+          toast({ title: "Design imported", description: "Prompt injected into chat. Review and send to generate code." });
         }}
       />
 

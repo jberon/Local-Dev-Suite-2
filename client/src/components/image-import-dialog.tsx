@@ -247,17 +247,38 @@ export function ImageImportDialog({
     figmaFetchMutation.mutate({ url: figmaUrl.trim(), token });
   }, [figmaUrl, figmaFetchMutation]);
 
+  const buildMultiFramePrompt = useCallback((result: FigmaFetchResult): string => {
+    const frameList = result.framePrompts.map((fp) => fp.frameName).join(", ");
+    const sections = result.framePrompts.map((fp) => {
+      const safeName = fp.frameName.replace(/[^a-zA-Z0-9]/g, "-").toLowerCase();
+      return `[FILE: src/components/${safeName}.tsx]\n${fp.prompt}`;
+    }).join("\n\n");
+
+    return [
+      `Generate a multi-page React application from Figma design "${result.fileName}".`,
+      `Create separate component files for each frame: ${frameList}.`,
+      `Use Tailwind CSS and shadcn/ui components. Each file should be a self-contained page component.`,
+      "",
+      sections,
+    ].join("\n");
+  }, []);
+
   const handleFigmaGenerate = useCallback(() => {
     if (!figmaResult) return;
 
+    let prompt: string;
     if (selectedFrameIdx !== null && figmaResult.framePrompts[selectedFrameIdx]) {
-      onCodeGenerated?.(figmaResult.framePrompts[selectedFrameIdx].prompt);
+      prompt = figmaResult.framePrompts[selectedFrameIdx].prompt;
+    } else if (figmaResult.framePrompts.length > 1) {
+      prompt = buildMultiFramePrompt(figmaResult);
     } else {
-      onCodeGenerated?.(figmaResult.structuredPrompt);
+      prompt = figmaResult.structuredPrompt;
     }
+
+    onCodeGenerated?.(prompt);
     handleReset();
     onOpenChange(false);
-  }, [figmaResult, selectedFrameIdx, onCodeGenerated, onOpenChange, handleReset]);
+  }, [figmaResult, selectedFrameIdx, onCodeGenerated, onOpenChange, handleReset, buildMultiFramePrompt]);
 
   const isAnalyzing = createImportMutation.isPending || analyzeMutation.isPending;
   const isFigmaUrlValid = /figma\.com\/(file|design)\/[a-zA-Z0-9]+/.test(figmaUrl);

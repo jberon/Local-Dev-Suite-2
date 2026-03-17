@@ -350,6 +350,7 @@ export function MobileHomeLayout({
         setPanel={setPanel}
         selectedFile={selectedFile}
         setSelectedFile={setSelectedFile}
+        onDesignPromptReady={(prompt) => w.setPromptEnhancerInput(prompt)}
       />
 
       <SuccessCelebration show={showCelebration} onComplete={() => setShowCelebration(false)} />

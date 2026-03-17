@@ -38,6 +38,7 @@ export interface MobileSheetPanelsProps {
   setPanel: (panel: PanelName, value: boolean) => void;
   selectedFile: GeneratedFile | null;
   setSelectedFile: (file: GeneratedFile | null) => void;
+  onDesignPromptReady?: (prompt: string) => void;
 }
 
 export function MobileSheetPanels({
@@ -57,6 +58,7 @@ export function MobileSheetPanels({
   setPanel,
   selectedFile,
   setSelectedFile,
+  onDesignPromptReady,
 }: MobileSheetPanelsProps) {
   const { toast } = useToast();
 
@@ -181,7 +183,8 @@ export function MobileSheetPanels({
         onOpenChange={(v) => setPanel('showImageImport', v)}
         onCodeGenerated={(prompt) => {
           setPanel('showImageImport', false);
-          toast({ title: "Design analyzed", description: "Code generation prompt ready." });
+          onDesignPromptReady?.(prompt);
+          toast({ title: "Design imported", description: "Prompt injected into chat. Review and send to generate code." });
         }}
       />
     </>

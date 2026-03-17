@@ -71,7 +71,7 @@ export function SidePanels() {
     handleRestoreVersion,
     handleUseComponentInPrompt,
   } = w;
-  const projects = w.projects as any;
+  const projects = w.projects;
   const errors = w.appErrors;
   const { setPanel } = w.panels;
   const {
@@ -219,11 +219,9 @@ export function SidePanels() {
           <PanelHeader icon={Library} title="Component Library" description="Browse reusable components extracted from your projects" />
           <PanelBody className="p-4">
             <ComponentLibraryPanel
-              projects={projects.map((p: any) => ({
+              projects={projects.map((p) => ({
                 id: p.id,
                 name: p.name,
-                generatedFiles: p.generatedFiles,
-                generatedCode: p.generatedCode,
               }))}
               onUseInPrompt={handleUseComponentInPrompt}
               currentProjectDescription={activeProject?.description || activeProject?.name || ""}

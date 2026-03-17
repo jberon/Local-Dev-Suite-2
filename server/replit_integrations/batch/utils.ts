@@ -109,7 +109,7 @@ export async function batchProcess<T, R>(
             }
             // For non-rate-limit errors, abort immediately
             const abortErr = new Error(getErrorMessage(error));
-            (abortErr as any).name = 'AbortError';
+            Object.defineProperty(abortErr, 'name', { value: 'AbortError' });
             throw abortErr;
           }
         },
@@ -158,7 +158,7 @@ export async function batchProcessWithSSE<T, R>(
           onFailedAttempt: (error) => {
             if (!isRateLimitError(error)) {
               const abortErr2 = new Error(getErrorMessage(error));
-              (abortErr2 as any).name = 'AbortError';
+              Object.defineProperty(abortErr2, 'name', { value: 'AbortError' });
               throw abortErr2;
             }
           },

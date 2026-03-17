@@ -620,9 +620,9 @@ export default function KnowledgeBasePage() {
                                 {tag}
                               </span>
                             ))}
-                            {"score" in entry && typeof (entry as any).score === "number" && (
+                            {entry.relevanceScore != null && (
                               <span className="text-xs text-muted-foreground ml-auto">
-                                Score: {((entry as any).score as number).toFixed(2)}
+                                Score: {entry.relevanceScore.toFixed(2)}
                               </span>
                             )}
                           </div>

@@ -470,6 +470,6 @@ export const CONTEXT_ALLOCATION = {
   outputBuffer: 0.10,
 };
 
-export const users = {} as any;
+export const users = {} as Record<string, never>;
 export type InsertUser = { username: string; password: string };
 export type User = { id: string; username: string; password: string };

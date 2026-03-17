@@ -7,6 +7,7 @@ import { codeStyleEnforcerService } from "../../services/code-style-enforcer.ser
 import { errorLearningService } from "../../services/error-handler.service";
 import { contextBudgetService } from "../../services/context-manager.service";
 import { unifiedAutoFixService } from "../../services/unified-autofix.service";
+import type { StaticFixStrategy } from "../../services/autofix/static-autofix";
 
 const router = Router();
 
@@ -21,7 +22,8 @@ router.post("/validate-syntax", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { code, language } = parsed.data;
-  const result = liveSyntaxValidatorService.validateStreaming(code, (language || "typescript") as any);
+  const validLanguage = language === "javascript" ? "javascript" : "typescript";
+  const result = liveSyntaxValidatorService.validateStreaming(code, validLanguage);
   res.json(result);
 }));
 
@@ -88,7 +90,7 @@ router.get("/context-budget/preset/:model", asyncHandler(async (req, res) => {
 
 const contextBudgetAllocateSchema = z.object({
   model: z.string(),
-  taskProfile: z.string(),
+  taskProfile: z.enum(["planning", "coding", "debugging", "refactoring", "review", "documentation"]),
 });
 
 router.post("/context-budget/allocate", asyncHandler(async (req, res) => {
@@ -97,8 +99,8 @@ router.post("/context-budget/allocate", asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
   }
   const { model, taskProfile } = parsed.data;
-  const allocation = contextBudgetService.calculateM4OptimizedAllocation(model, taskProfile as any);
-  const temperature = contextBudgetService.getOptimalTemperature(model, taskProfile as any);
+  const allocation = contextBudgetService.calculateM4OptimizedAllocation(model, taskProfile);
+  const temperature = contextBudgetService.getOptimalTemperature(model, taskProfile);
   res.json({ allocation, temperature });
 }));
 
@@ -175,7 +177,7 @@ router.post("/autofix/build-fix-prompt", asyncHandler(async (req, res) => {
   const fixPrompt = unifiedAutoFixService.buildFixPrompt(
     code,
     errors,
-    (strategy || "syntax-targeted") as any,
+    (strategy || "syntax-targeted") as StaticFixStrategy,
     modelUsed
   );
   res.json({ fixPrompt });

@@ -366,7 +366,7 @@ router.delete("/:projectId/deployments/:deployId", asyncHandler(async (req, res)
     if (row.siteId && req.body.apiToken) {
       try {
         await deployProviderService.teardown(
-          row.provider as any,
+          row.provider as "netlify" | "railway",
           row.siteId,
           req.body.apiToken
         );

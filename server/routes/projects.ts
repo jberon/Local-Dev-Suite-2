@@ -691,7 +691,7 @@ router.post("/:id/publish", asyncHandler(async (req, res) => {
     }
 
     const files = project.generatedFiles || [];
-    const generatedCode = (project as any).generatedCode;
+    const generatedCode = project.generatedCode;
     if (files.length === 0 && !generatedCode) {
       return res.status(400).json({ error: "No code to publish. Generate some code first." });
     }

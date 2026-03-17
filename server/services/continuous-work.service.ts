@@ -38,6 +38,8 @@ export interface ContinuousSessionState {
   startedAt: number;
   currentAction?: string;
   error?: string;
+  _nextBuildPrompt?: string;
+  _nextActionType?: string;
 }
 
 const PACE_DELAYS: Record<Pace, number> = {
@@ -267,8 +269,8 @@ Decide the single most impactful next action. Respond in this exact JSON format:
     const buildPrompt = parsed?.prompt || `Improve the project "${project.name}" by enhancing its features and code quality.`;
 
     session.currentAction = action;
-    (session as any)._nextBuildPrompt = buildPrompt;
-    (session as any)._nextActionType = parsed?.type || "feature";
+    session._nextBuildPrompt = buildPrompt;
+    session._nextActionType = parsed?.type || "feature";
 
     this.addLogEntry(session, "planning", action, parsed?.reasoning || "AI team decided next steps", "marty", Date.now() - startTime);
     this.broadcast(projectId, "plan_decided", { action, type: parsed?.type, reasoning: parsed?.reasoning, iteration: session.iteration });
@@ -276,8 +278,8 @@ Decide the single most impactful next action. Respond in this exact JSON format:
 
   private async runBuildPhase(projectId: string, session: ContinuousSessionState, signal: AbortSignal): Promise<void> {
     session.phase = "building";
-    const buildPrompt = (session as any)._nextBuildPrompt || "Improve the application";
-    const actionType = (session as any)._nextActionType || "feature";
+    const buildPrompt = session._nextBuildPrompt || "Improve the application";
+    const actionType = session._nextActionType || "feature";
     session.currentAction = `Building: ${buildPrompt.substring(0, 100)}...`;
     this.broadcast(projectId, "phase_change", { phase: "building", iteration: session.iteration, persona: "martin" });
 

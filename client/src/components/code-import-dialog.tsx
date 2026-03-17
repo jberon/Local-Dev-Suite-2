@@ -77,7 +77,7 @@ export function CodeImportDialog({ open, onOpenChange, onImportComplete }: CodeI
       const res = await apiRequest("POST", "/api/projects/import", data);
       return res.json();
     },
-    onSuccess: (project: any) => {
+    onSuccess: (project: { id: string; name: string }) => {
       toast({ title: "Project imported", description: `${project.name} created with ${files.length} files` });
       queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
       onImportComplete(project.id);
@@ -196,7 +196,7 @@ export function CodeImportDialog({ open, onOpenChange, onImportComplete }: CodeI
     const newFiles: ImportFile[] = [];
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i];
-      const path = (file as any).webkitRelativePath || file.name;
+      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
       if (path.includes("node_modules") || path.startsWith(".git/")) continue;
       const content = await file.text();
       newFiles.push({ id: generateId(), path, content });
@@ -327,7 +327,7 @@ export function CodeImportDialog({ open, onOpenChange, onImportComplete }: CodeI
               ref={folderInputRef}
               type="file"
               multiple
-              {...({ webkitdirectory: "", directory: "" } as any)}
+              {...({ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
               className="hidden"
               onChange={handleFileInput}
               data-testid="input-folder-upload"

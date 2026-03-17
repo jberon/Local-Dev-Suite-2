@@ -50,17 +50,18 @@ class StorageService {
     key: K,
     fallback?: K extends keyof StorageSchema ? StorageSchema[K] : unknown
   ): K extends keyof StorageSchema ? StorageSchema[K] | undefined : unknown {
-    if (!this.available) return fallback as any;
+    type ReturnVal = K extends keyof StorageSchema ? StorageSchema[K] | undefined : unknown;
+    if (!this.available) return fallback as ReturnVal;
     try {
       const raw = localStorage.getItem(key);
-      if (raw === null) return fallback as any;
+      if (raw === null) return fallback as ReturnVal;
       try {
-        return JSON.parse(raw);
+        return JSON.parse(raw) as ReturnVal;
       } catch {
-        return raw as any;
+        return raw as ReturnVal;
       }
     } catch {
-      return fallback as any;
+      return fallback as ReturnVal;
     }
   }
 

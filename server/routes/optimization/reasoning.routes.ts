@@ -15,7 +15,7 @@ const skipStepSchema = z.object({
 });
 
 const thinkingModeSchema = z.object({
-  mode: z.string(),
+  mode: z.enum(["standard", "extended", "deep"]),
   projectId: z.string().optional(),
 });
 
@@ -31,12 +31,12 @@ const analyzeComplexitySchema = z.object({
 const startSessionSchema = z.object({
   projectId: z.string(),
   prompt: z.string(),
-  mode: z.string().optional(),
+  mode: z.enum(["standard", "extended", "deep"]).optional(),
   triggerReason: z.string().optional(),
 });
 
 const addStepSchema = z.object({
-  type: z.string(),
+  type: z.enum(["analyze", "decompose", "research", "synthesize", "validate", "conclude"]),
   content: z.string(),
   insights: z.array(z.string()).optional(),
   questions: z.array(z.string()).optional(),
@@ -104,7 +104,7 @@ export function registerReasoningRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { mode, projectId } = parsed.data;
-    extendedThinkingService.setMode(mode as any, projectId);
+    extendedThinkingService.setMode(mode, projectId);
     res.json({ success: true, mode });
   }));
 
@@ -134,7 +134,7 @@ export function registerReasoningRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { projectId, prompt, mode, triggerReason } = parsed.data;
-    const session = extendedThinkingService.startSession(projectId, prompt, mode as any, triggerReason);
+    const session = extendedThinkingService.startSession(projectId, prompt, mode, triggerReason);
     res.json(session);
   }));
 
@@ -151,7 +151,7 @@ export function registerReasoningRoutes(router: Router): void {
     const { type, content, insights, questions } = parsed.data;
     const step = extendedThinkingService.addStep(
       req.params.sessionId as string,
-      type as any,
+      type,
       content,
       insights,
       questions

@@ -4,7 +4,7 @@ import { asyncHandler } from "../../lib/async-handler";
 import { autonomyLevelService } from "../../services/autonomy-level.service";
 
 const setLevelSchema = z.object({
-  level: z.string(),
+  level: z.enum(["low", "medium", "high", "max"]),
   projectId: z.string().optional(),
 });
 
@@ -40,7 +40,7 @@ export function registerAutonomyRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { level, projectId } = parsed.data;
-    autonomyLevelService.setLevel(level as any, projectId);
+    autonomyLevelService.setLevel(level, projectId);
     res.json({ success: true, level });
   }));
 

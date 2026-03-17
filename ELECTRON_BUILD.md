@@ -92,12 +92,13 @@ After building, your app will be in the `release` folder:
 
 ### Step 5: App icon
 
-A 1024x1024 PNG icon is included at `electron/assets/icon.png` and referenced by `electron-builder.json`. electron-builder auto-converts the PNG to `.icns` for macOS during packaging.
+The macOS app icon is at `electron/assets/icon.icns`, generated from the source SVG. A 1024x1024 PNG is also included at `electron/assets/icon.png`.
 
 To customize the icon:
-1. Replace `electron/assets/icon.png` with your own 1024x1024 PNG
-2. The source SVG is at `electron/assets/icon.svg` for vector editing
-3. For Windows builds, also provide `electron/assets/icon.ico`
+1. Replace `electron/assets/icon.svg` with your own design
+2. Generate a 1024x1024 PNG: `magick icon.svg -resize 1024x1024 icon.png`
+3. Convert to `.icns`: `npx png2icons icon.png icon -icns`
+4. For Windows builds, also provide `electron/assets/icon.ico`
 
 ## Running the Desktop App
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { AutonomySlider } from "@/components/autonomy-slider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +27,7 @@ import {
 
 type BuildMode = "quick-fix" | "build" | "deep-build";
 
-function estimateComplexity(text: string): BuildMode {
+function estimateComplexityLocal(text: string): BuildMode {
   if (!text.trim()) return "build";
   const words = text.trim().split(/\s+/).length;
   const lower = text.toLowerCase();
@@ -37,6 +38,39 @@ function estimateComplexity(text: string): BuildMode {
   if (hasQuickMatch && words <= 15 && !hasDeepMatch) return "quick-fix";
   if (hasDeepMatch || words > 60) return "deep-build";
   return "build";
+}
+
+function useServerSuggestedMode(prompt: string): BuildMode | null {
+  const [serverMode, setServerMode] = useState<BuildMode | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!prompt.trim() || prompt.trim().split(/\s+/).length < 3) {
+      setServerMode(null);
+      return;
+    }
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/optimization/build-mode/detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: prompt.trim() }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.suggestedMode) setServerMode(data.suggestedMode);
+        }
+      } catch {}
+    }, 500);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [prompt]);
+
+  return serverMode;
 }
 
 const BUILD_MODES: Array<{
@@ -115,7 +149,9 @@ export function PromptComposer({
 
   const activeModeConfig = BUILD_MODES.find(m => m.value === buildMode)!;
   const ActiveIcon = activeModeConfig.icon;
-  const suggestedMode = estimateComplexity(prompt);
+  const localSuggestion = estimateComplexityLocal(prompt);
+  const serverSuggestion = useServerSuggestedMode(prompt);
+  const suggestedMode = serverSuggestion || localSuggestion;
   const [userOverrode, setUserOverrode] = useState(false);
 
   useEffect(() => {
@@ -257,6 +293,9 @@ export function PromptComposer({
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
+            {buildMode === "deep-build" && (
+              <AutonomySlider compact data-testid="deep-build-autonomy" />
+            )}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button 

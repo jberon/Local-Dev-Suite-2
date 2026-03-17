@@ -433,12 +433,19 @@ export async function processChatStream(
             } else if (data.type === "build_mode") {
               const modeLabel = data.label || data.mode;
               const autoTag = data.autoDetected ? " (auto)" : "";
-              setGenerationPhase(`${modeLabel}${autoTag} — ${data.estimatedTime}`);
+              if (data.mode === "quick-fix") {
+                setGenerationPhase(`${modeLabel}${autoTag} — fast path`);
+              } else if (data.mode === "deep-build") {
+                setGenerationPhase(`${modeLabel}${autoTag} — decomposition + multi-pass + best-of-N`);
+              } else {
+                setGenerationPhase(`${modeLabel}${autoTag} — ${data.estimatedTime}`);
+              }
               if (data.enableContinuousWork) {
-                setGenerationPhase(`${modeLabel} — Deep pipeline active`);
+                setGenerationPhase(`${modeLabel} — Deep pipeline with continuous refinement`);
               }
             } else if (data.type === "deep_build_continuous") {
-              setGenerationPhase("Deep Build complete — continuous refinement active");
+              const autonomyTag = data.autonomyLevel ? ` (${data.autonomyLevel} autonomy)` : "";
+              setGenerationPhase(`Deep Build complete — continuous refinement active${autonomyTag}`);
             } else if (data.type === "deep_build_hint") {
               setGenerationPhase("Deep Build complete — continuous work available");
             } else if (data.type === "scope_analysis") {

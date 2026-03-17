@@ -74,6 +74,7 @@ import { componentMemoryService } from "./component-memory.service";
 import { componentTemplateRegistryService } from "./component-template-registry.service";
 import { buildModeService, type BuildMode } from "./build-mode.service";
 import { continuousWorkService } from "./continuous-work.service";
+import { autonomyLevelService } from "./autonomy-level.service";
 import type { ChangeScope } from "./change-scope-analyzer.service";
 import type { TargetedPatchResult } from "./diff-generation.service";
 
@@ -1368,11 +1369,20 @@ export class ChatGenerationService extends BaseService {
     });
 
     if (routingDecision) {
-      if (modeProfile.skipDecomposition) routingDecision.useDecomposition = false;
-      if (modeProfile.skipMultiPass) routingDecision.useMultiPass = false;
+      if (modeProfile.skipDecomposition) {
+        routingDecision.useDecomposition = false;
+      } else if (activeBuildMode === "deep-build") {
+        routingDecision.useDecomposition = true;
+      }
+      if (modeProfile.skipMultiPass) {
+        routingDecision.useMultiPass = false;
+      } else if (activeBuildMode === "deep-build") {
+        routingDecision.useMultiPass = true;
+      }
       if (modeProfile.skipBestOfN) {
         routingDecision.useBestOfN = false;
       } else {
+        if (activeBuildMode === "deep-build") routingDecision.useBestOfN = true;
         routingDecision.bestOfN_count = Math.max(routingDecision.bestOfN_count, modeProfile.bestOfNCount);
       }
     }
@@ -1784,18 +1794,41 @@ export class ChatGenerationService extends BaseService {
 
       if (modeProfile.enableContinuousWork) {
         try {
+          const autonomyConfig = autonomyLevelService.getConfig(projectId);
+          const autonomyLevel = autonomyConfig.level;
+          const paceMap: Record<string, "careful" | "balanced" | "fast"> = {
+            low: "careful",
+            medium: "balanced",
+            high: "fast",
+            max: "fast",
+          };
+          const iterationMap: Record<string, number> = {
+            low: 1,
+            medium: 3,
+            high: 5,
+            max: 10,
+          };
           const cwSession = await continuousWorkService.startSession(projectId, {
-            focusAreas: ["features", "quality"],
-            pace: "balanced",
-            maxIterations: 3,
+            focusAreas: autonomyConfig.autoFixErrors
+              ? ["features", "quality", "testing"]
+              : ["features", "quality"],
+            pace: paceMap[autonomyLevel] || "balanced",
+            maxIterations: iterationMap[autonomyLevel] || 3,
           });
           sse.write({
             type: "deep_build_continuous",
             message: "Deep Build complete — continuous work session started for iterative refinement.",
             sessionId: cwSession.projectId,
             phase: cwSession.phase,
+            autonomyLevel,
           });
-          logger.info("[deep-build] Continuous work session started", { projectId, phase: cwSession.phase });
+          logger.info("[deep-build] Continuous work session started", {
+            projectId,
+            phase: cwSession.phase,
+            autonomyLevel,
+            pace: paceMap[autonomyLevel],
+            maxIterations: iterationMap[autonomyLevel],
+          });
         } catch (cwErr: unknown) {
           logger.warn("[deep-build] Could not start continuous work session", { message: getErrorMessage(cwErr) });
           sse.write({

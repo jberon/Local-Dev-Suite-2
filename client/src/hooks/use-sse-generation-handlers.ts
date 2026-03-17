@@ -417,7 +417,9 @@ export async function processChatStream(
                 setGenerationPhase(`Building step ${data.progress.stepsCompleted}...`);
               }
             } else if (data.type === "pipeline_step_start") {
-              setGenerationPhase(`Building step ${data.stepNumber}/${data.totalSteps}: ${data.description?.substring(0, 50) || ''}...`);
+              setGenerationPhase(`Decomposing: step ${data.stepNumber} of ${data.totalSteps} — ${data.description?.substring(0, 50) || 'Processing'}...`);
+            } else if (data.type === "decomposition") {
+              setGenerationPhase(`Decomposing: step ${data.currentStep || 1} of ${data.totalSteps || 0} — ${data.stepDescription || 'Breaking down features'}`);
             } else if (data.type === "preflight_check") {
               if (data.status === "running") {
                 setGenerationPhase("Running pre-flight checks...");
@@ -436,16 +438,31 @@ export async function processChatStream(
               if (data.mode === "quick-fix") {
                 setGenerationPhase(`${modeLabel}${autoTag} — fast path`);
               } else if (data.mode === "deep-build") {
-                setGenerationPhase(`${modeLabel}${autoTag} — decomposition + multi-pass + best-of-N`);
+                setGenerationPhase(`${modeLabel}${autoTag} — Decomposing features into components`);
               } else {
                 setGenerationPhase(`${modeLabel}${autoTag} — ${data.estimatedTime}`);
               }
               if (data.enableContinuousWork) {
                 setGenerationPhase(`${modeLabel} — Deep pipeline with continuous refinement`);
               }
+            } else if (data.type === "decomposition_progress") {
+              const step = data.currentStep || 0;
+              const total = data.totalSteps || 0;
+              const desc = data.description || "Processing";
+              setGenerationPhase(`Decomposing: step ${step} of ${total} — ${desc}`);
+            } else if (data.type === "multi_pass_progress") {
+              const pass = data.currentPass || 0;
+              const total = data.totalPasses || 3;
+              setGenerationPhase(`Multi-pass refinement: pass ${pass} of ${total}`);
+            } else if (data.type === "best_of_n_progress") {
+              const candidates = data.candidates || 0;
+              const bestScore = data.bestScore;
+              const scoreText = bestScore !== undefined ? ` — best score: ${bestScore}/100` : "";
+              setGenerationPhase(`Best-of-N: ${candidates} candidate(s) evaluated${scoreText}`);
             } else if (data.type === "deep_build_continuous") {
               const autonomyTag = data.autonomyLevel ? ` (${data.autonomyLevel} autonomy)` : "";
-              setGenerationPhase(`Deep Build complete — continuous refinement active${autonomyTag}`);
+              const iterText = data.iteration ? `iteration ${data.iteration}` : "";
+              setGenerationPhase(`Continuous refinement active${iterText ? ` — ${iterText}` : ""}${autonomyTag}`);
             } else if (data.type === "deep_build_hint") {
               setGenerationPhase("Deep Build complete — continuous work available");
             } else if (data.type === "scope_analysis") {

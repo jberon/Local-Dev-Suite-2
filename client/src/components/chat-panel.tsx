@@ -6,6 +6,8 @@ import { GenerationWizard } from "./generation-wizard";
 import { type Attachment } from "@/hooks/use-file-attachments";
 import { ActionGroupRow, type Action } from "./action-group-row";
 import { StatusIndicator } from "./status-indicator";
+import { DeepBuildDashboard } from "./deep-build-dashboard";
+import { BuildModeProgressBadge } from "./build-mode-progress";
 import { type AgentMode } from "./plan-build-mode-toggle";
 import { QualityScorecard } from "./quality-scorecard";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -173,6 +175,14 @@ export function ChatPanel({ messages, isLoading, loadingPhase, currentActions, o
                       data-testid="action-group-current"
                     />
                   )}
+                  <BuildModeProgressBadge
+                    buildMode={localStorage.getItem("localforge-build-mode")}
+                    isGenerating={isLoading}
+                  />
+                  <DeepBuildDashboard
+                    generationPhase={loadingPhase || null}
+                    isGenerating={isLoading}
+                  />
                   <StatusIndicator 
                     status={getStatusFromPhase(loadingPhase)}
                     text={loadingPhase || undefined}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { DeepBuildDashboard } from "./deep-build-dashboard";
 import { 
   Brain, 
   Hammer, 
@@ -220,14 +221,20 @@ export function AIThinkingPanel({
           </div>
         </div>
         
-        {generationPhase && (
-          <div className="px-3 py-2 border-t bg-muted/30 flex items-center gap-2">
-            <div className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-            <span className="text-xs text-muted-foreground truncate">
-              {generationPhase}
-            </span>
-          </div>
-        )}
+        <div className="px-3 py-2 border-t space-y-2">
+          <DeepBuildDashboard
+            generationPhase={generationPhase}
+            isGenerating={phase !== "idle"}
+          />
+          {generationPhase && (
+            <div className="flex items-center gap-2">
+              <div className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+              <span className="text-xs text-muted-foreground truncate">
+                {generationPhase}
+              </span>
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

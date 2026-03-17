@@ -165,14 +165,15 @@ router.post("/:projectId/canvas/frames/:frameId/promote", async (req, res) => {
 router.post("/:projectId/canvas/annotations", async (req, res) => {
   try {
     const { type, content, posX, posY, width, height, arrowFrom, arrowTo, color } = req.body;
-    if (!content || typeof content !== "string") {
-      res.status(400).json({ error: "content is required" });
+    const annotationType = type || "text";
+    if (annotationType === "text" && (!content || typeof content !== "string")) {
+      res.status(400).json({ error: "content is required for text annotations" });
       return;
     }
     const annotation = await designCanvasService.createAnnotation({
       projectId: req.params.projectId,
-      type,
-      content,
+      type: annotationType,
+      content: content || "",
       posX,
       posY,
       width,

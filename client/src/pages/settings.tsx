@@ -195,7 +195,10 @@ export default function SettingsPage() {
         setTestErrorMessages(prev => ({ ...prev, [provider]: "" }));
         toast({ title: "Connection Successful", description: `Connected to ${PROVIDER_INFO[provider].name}` });
       } else {
-        const data = await response.json().catch(() => ({ error: "Connection failed" }));
+        const data = await response.json().catch((parseErr) => {
+          console.warn("[settings] Failed to parse cloud test response JSON", parseErr);
+          return { error: "Connection failed" };
+        });
         const rawError = data.error || "Connection failed";
         let friendlyError = rawError;
         if (rawError.includes("401") || rawError.includes("Unauthorized") || rawError.includes("invalid_api_key")) {

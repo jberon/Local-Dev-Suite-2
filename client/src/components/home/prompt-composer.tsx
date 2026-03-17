@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Box,
   Clock,
+  ListPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -24,6 +25,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
+import { Badge } from "@/components/ui/badge";
+import { usePromptQueueSafe, type BuildModeOverride } from "@/contexts/prompt-queue-context";
 
 type BuildMode = "quick-fix" | "build" | "deep-build";
 
@@ -137,6 +140,7 @@ export function PromptComposer({
   onOpenImportUrl,
 }: PromptComposerProps) {
   const [, navigate] = useLocation();
+  const promptQueue = usePromptQueueSafe();
   const [buildMode, setBuildMode] = useState<BuildMode>(() => {
     const stored = localStorage.getItem("localforge-build-mode");
     if (stored === "fast") return "quick-fix";
@@ -220,10 +224,18 @@ export function PromptComposer({
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Describe your idea..."
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && isGenerating && promptQueue && prompt.trim()) {
+              e.preventDefault();
+              promptQueue.enqueue(prompt.trim(), buildMode as BuildModeOverride);
+              setPrompt("");
+              return;
+            }
+            onKeyDown(e);
+          }}
+          placeholder={isGenerating ? "Type to queue next prompt..." : "Describe your idea..."}
           className="w-full min-h-[120px] max-h-[200px] p-4 pb-14 bg-transparent border-0 resize-none focus:outline-none text-sm placeholder:text-muted-foreground/60"
-          disabled={isGenerating || !isConnected}
+          disabled={!isConnected}
           data-testid="textarea-home-prompt"
         />
 
@@ -312,17 +324,38 @@ export function PromptComposer({
               <TooltipContent>Settings</TooltipContent>
             </Tooltip>
 
+            {promptQueue && promptQueue.pendingCount > 0 && (
+              <Badge variant="secondary" className="text-xs px-1.5 py-0" data-testid="badge-composer-queue-count">
+                {promptQueue.pendingCount} queued
+              </Badge>
+            )}
             <Button
-              onClick={onSubmit}
-              disabled={!prompt.trim() || isGenerating || !isConnected}
+              onClick={() => {
+                if (isGenerating && promptQueue && prompt.trim()) {
+                  promptQueue.enqueue(prompt.trim(), buildMode as BuildModeOverride);
+                  setPrompt("");
+                } else {
+                  onSubmit();
+                }
+              }}
+              disabled={!prompt.trim() || !isConnected}
               variant="default"
               size="sm"
               className="gap-1.5 ml-1 rounded-xl"
               data-testid="button-start-generation"
             >
-              <ActiveIcon className="h-3.5 w-3.5" />
-              <span className="font-medium">{activeModeConfig.shortLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              {isGenerating && prompt.trim() ? (
+                <>
+                  <ListPlus className="h-3.5 w-3.5" />
+                  <span className="font-medium">Queue</span>
+                </>
+              ) : (
+                <>
+                  <ActiveIcon className="h-3.5 w-3.5" />
+                  <span className="font-medium">{activeModeConfig.shortLabel}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
             </Button>
           </div>
         </div>

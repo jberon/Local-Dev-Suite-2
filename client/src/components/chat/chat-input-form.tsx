@@ -10,7 +10,7 @@ import { AttachmentPreview, DropZoneOverlay } from "../attachment-preview";
 import { PlanBuildModeToggle, type AgentMode } from "../plan-build-mode-toggle";
 import { DesignKeywordPicker, type DesignKeyword } from "../design-keyword-picker";
 import { IntegrationsPanel, getEnabledIntegrationPrompt } from "../integrations-panel";
-import { usePromptQueueSafe, type QueueItem } from "@/contexts/prompt-queue-context";
+import { usePromptQueueSafe, type QueueItem, type BuildModeOverride } from "@/contexts/prompt-queue-context";
 
 interface QueueStatus {
   pending: number;
@@ -109,7 +109,8 @@ export function ChatInputForm({
     }
 
     if (isLoading && promptQueue && finalPrompt) {
-      promptQueue.enqueue(finalPrompt);
+      const currentBuildMode = localStorage.getItem("localforge-build-mode") as "quick-fix" | "build" | "deep-build" | null;
+      promptQueue.enqueue(finalPrompt, currentBuildMode);
       setInput("");
       clearAttachments();
       setQueueExpanded(true);
@@ -631,7 +632,23 @@ function PromptQueuePanel({ queue, expanded, onToggleExpanded }: PromptQueuePane
                   </Button>
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground flex-1 line-clamp-2">{item.prompt}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-muted-foreground line-clamp-2">{item.prompt}</p>
+                  {item.buildMode && (
+                    <BuildModeBadge
+                      mode={item.buildMode}
+                      editable={item.status === "pending"}
+                      onChangeMode={(mode) => queue.editBuildMode(item.id, mode)}
+                    />
+                  )}
+                  {!item.buildMode && item.status === "pending" && (
+                    <BuildModeBadge
+                      mode={null}
+                      editable
+                      onChangeMode={(mode) => queue.editBuildMode(item.id, mode)}
+                    />
+                  )}
+                </div>
               )}
               {item.status === "pending" && editingId !== item.id && (
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
@@ -684,5 +701,43 @@ function PromptQueuePanel({ queue, expanded, onToggleExpanded }: PromptQueuePane
         </div>
       )}
     </div>
+  );
+}
+
+const BUILD_MODE_CYCLE: (BuildModeOverride)[] = [null, "quick-fix", "build", "deep-build"];
+const BUILD_MODE_LABELS: Record<string, string> = {
+  "quick-fix": "Quick Fix",
+  "build": "Build",
+  "deep-build": "Deep Build",
+};
+
+function BuildModeBadge({
+  mode,
+  editable,
+  onChangeMode,
+}: {
+  mode: BuildModeOverride;
+  editable: boolean;
+  onChangeMode: (mode: BuildModeOverride) => void;
+}) {
+  const handleClick = () => {
+    if (!editable) return;
+    const currentIndex = BUILD_MODE_CYCLE.indexOf(mode);
+    const nextIndex = (currentIndex + 1) % BUILD_MODE_CYCLE.length;
+    onChangeMode(BUILD_MODE_CYCLE[nextIndex]);
+  };
+
+  const label = mode ? BUILD_MODE_LABELS[mode] : "Default";
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      disabled={!editable}
+      className="mt-0.5 inline-flex items-center text-xs px-1.5 py-0 rounded border border-border/40 text-muted-foreground hover:bg-muted/30 transition-colors duration-200 disabled:opacity-50 disabled:cursor-default"
+      data-testid="button-queue-build-mode"
+    >
+      {label}
+    </button>
   );
 }

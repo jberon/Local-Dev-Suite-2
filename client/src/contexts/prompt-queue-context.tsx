@@ -22,6 +22,7 @@ type PromptQueueAction =
   | { type: "REMOVE"; id: string }
   | { type: "REORDER"; fromIndex: number; toIndex: number }
   | { type: "EDIT_PROMPT"; id: string; prompt: string }
+  | { type: "EDIT_BUILD_MODE"; id: string; buildMode: BuildModeOverride }
   | { type: "SET_STATUS"; id: string; status: QueueItemStatus; error?: string }
   | { type: "PAUSE" }
   | { type: "RESUME" }
@@ -53,6 +54,13 @@ function promptQueueReducer(state: PromptQueueState, action: PromptQueueAction):
         ...state,
         items: state.items.map(i =>
           i.id === action.id && i.status === "pending" ? { ...i, prompt: action.prompt } : i
+        ),
+      };
+    case "EDIT_BUILD_MODE":
+      return {
+        ...state,
+        items: state.items.map(i =>
+          i.id === action.id && i.status === "pending" ? { ...i, buildMode: action.buildMode } : i
         ),
       };
     case "SET_STATUS":
@@ -104,6 +112,7 @@ interface PromptQueueContextValue {
   remove: (id: string) => void;
   reorder: (fromIndex: number, toIndex: number) => void;
   editPrompt: (id: string, prompt: string) => void;
+  editBuildMode: (id: string, buildMode: BuildModeOverride) => void;
   setStatus: (id: string, status: QueueItemStatus, error?: string) => void;
   pause: () => void;
   resume: () => void;
@@ -140,6 +149,10 @@ export function PromptQueueProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "EDIT_PROMPT", id, prompt });
   }, []);
 
+  const editBuildMode = useCallback((id: string, buildMode: BuildModeOverride) => {
+    dispatch({ type: "EDIT_BUILD_MODE", id, buildMode });
+  }, []);
+
   const setStatus = useCallback((id: string, status: QueueItemStatus, error?: string) => {
     dispatch({ type: "SET_STATUS", id, status, error });
   }, []);
@@ -161,6 +174,7 @@ export function PromptQueueProvider({ children }: { children: ReactNode }) {
         remove,
         reorder,
         editPrompt,
+        editBuildMode,
         setStatus,
         pause,
         resume,

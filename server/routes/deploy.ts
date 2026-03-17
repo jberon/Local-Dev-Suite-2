@@ -225,6 +225,9 @@ router.post("/:projectId/deployments/:deployId/redeploy", asyncHandler(async (re
   }
 }));
 
+// Monitoring endpoints use POST (not GET) to accept API tokens in request body
+// rather than URL query parameters, preventing token exposure in server logs,
+// browser history, proxy caches, and referrer headers.
 const monitoringTokenSchema = z.object({
   apiToken: z.string().min(1),
 });

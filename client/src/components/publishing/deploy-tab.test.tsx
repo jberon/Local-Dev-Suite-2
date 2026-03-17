@@ -1,71 +1,55 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DeployTab } from "./deploy-tab";
+
+vi.mock("@/hooks/use-toast", () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+function renderWithQuery(ui: React.ReactElement) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>
+  );
+}
 
 describe("DeployTab", () => {
   it("renders without crashing", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByText(/Deployment Options/i)).toBeInTheDocument();
+    renderWithQuery(<DeployTab />);
+    expect(screen.getByText(/Self-Hosted Publish/i)).toBeInTheDocument();
   });
 
-  it("displays deployment options heading", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByText(/Deployment Options/i)).toBeInTheDocument();
+  it("displays self-hosted publish section", () => {
+    renderWithQuery(<DeployTab />);
+    expect(screen.getByText(/Self-Hosted Publish/i)).toBeInTheDocument();
   });
 
-  it("displays self-hosted option", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByText(/Self-Hosted/i)).toBeInTheDocument();
+  it("displays cloud deployment section", () => {
+    renderWithQuery(<DeployTab />);
+    expect(screen.getByText(/Cloud Deployment/i)).toBeInTheDocument();
   });
 
-  it("displays cloud platforms option", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByText(/Cloud Platforms/i)).toBeInTheDocument();
+  it("shows publish button when not published", () => {
+    renderWithQuery(<DeployTab projectId="test-1" hasFiles={true} />);
+    expect(screen.getByTestId("button-publish")).toBeInTheDocument();
   });
 
-  it("displays static hosting option", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByText(/Static Hosting/i)).toBeInTheDocument();
+  it("shows deploy settings toggle", () => {
+    renderWithQuery(<DeployTab projectId="test-1" hasFiles={true} />);
+    expect(screen.getByTestId("button-toggle-deploy-settings")).toBeInTheDocument();
   });
 
-  it("displays Railway link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-railway")).toBeInTheDocument();
+  it("shows cloud deploy button", () => {
+    renderWithQuery(<DeployTab projectId="test-1" hasFiles={true} />);
+    expect(screen.getByTestId("button-deploy-cloud")).toBeInTheDocument();
   });
 
-  it("displays Render link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-render")).toBeInTheDocument();
-  });
-
-  it("displays Fly.io link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-flyio")).toBeInTheDocument();
-  });
-
-  it("displays DigitalOcean link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-digitalocean")).toBeInTheDocument();
-  });
-
-  it("displays Vercel link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-vercel")).toBeInTheDocument();
-  });
-
-  it("displays Netlify link", () => {
-    render(<DeployTab />);
-
-    expect(screen.getByTestId("link-netlify")).toBeInTheDocument();
+  it("disables publish when no files", () => {
+    renderWithQuery(<DeployTab projectId="test-1" hasFiles={false} />);
+    const btn = screen.getByTestId("button-publish");
+    expect(btn).toBeDisabled();
   });
 });

@@ -286,6 +286,42 @@ class NetlifyProvider implements DeployProviderInterface {
             entries.push({ timestamp: deploy.created_at, message: msg.title || msg.description || String(msg), level: "info" });
           }
         }
+
+        if (deploy.site_id) {
+          try {
+            const fnRes = await fetch(`${this.apiBase}/sites/${deploy.site_id}/functions`, {
+              headers: { "Authorization": `Bearer ${apiToken}` },
+            });
+            if (fnRes.ok) {
+              const functions: any[] = await fnRes.json();
+              if (functions.length > 0) {
+                entries.push({ timestamp: deploy.published_at || deploy.created_at, message: `${functions.length} function(s) deployed`, level: "info" });
+                for (const fn of functions.slice(0, 10)) {
+                  entries.push({
+                    timestamp: deploy.published_at || deploy.created_at,
+                    message: `Function: ${fn.id || fn.name} (${fn.runtime || "unknown"})`,
+                    level: "info",
+                  });
+                }
+              }
+
+              const fnLogRes = await fetch(`${this.apiBase}/sites/${deploy.site_id}/function-logs?log_type=request`, {
+                headers: { "Authorization": `Bearer ${apiToken}` },
+              });
+              if (fnLogRes.ok) {
+                const fnLogs: any[] = await fnLogRes.json();
+                for (const log of fnLogs.slice(0, 30)) {
+                  const isErr = log.level === "error" || (log.message && /error|exception|fail/i.test(log.message));
+                  entries.push({
+                    timestamp: log.ts || log.created_at || new Date().toISOString(),
+                    message: `[fn] ${log.function_name || "unknown"}: ${log.message || log.request_id || "invocation"}`,
+                    level: isErr ? "error" : "info",
+                  });
+                }
+              }
+            }
+          } catch {}
+        }
       }
 
       return entries;

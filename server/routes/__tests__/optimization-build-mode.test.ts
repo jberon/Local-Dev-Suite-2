@@ -17,8 +17,14 @@ vi.mock("../../services/build-mode.service", () => ({
     getAllProfiles: vi.fn(),
   },
 }));
+vi.mock("../../services/smart-model-routing.service", () => ({
+  smartModelRoutingService: {
+    routeTask: vi.fn().mockReturnValue({ complexityScore: 4 }),
+  },
+}));
 
 import { buildModeService } from "../../services/build-mode.service";
+import { smartModelRoutingService } from "../../services/smart-model-routing.service";
 import { registerBuildModeRoutes } from "../optimization/build-mode.routes";
 
 function createApp() {
@@ -94,19 +100,23 @@ describe("build-mode routes", () => {
   });
 
   describe("POST /build-mode/detect", () => {
-    it("should detect mode from prompt", async () => {
+    it("should detect mode from prompt using smart routing", async () => {
       vi.mocked(buildModeService.autoDetectMode).mockReturnValue("quick-fix" as any);
 
       const res = await request(app).post("/build-mode/detect").send({ prompt: "quick fix" });
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ suggestedMode: "quick-fix" });
+      expect(res.body.suggestedMode).toBe("quick-fix");
+      expect(res.body.complexityScore).toBeDefined();
+      expect(smartModelRoutingService.routeTask).toHaveBeenCalledWith("quick fix", undefined, "local-model");
     });
 
-    it("should pass complexityScore when provided", async () => {
+    it("should pass explicit complexityScore when provided", async () => {
       vi.mocked(buildModeService.autoDetectMode).mockReturnValue("deep-build" as any);
 
       const res = await request(app).post("/build-mode/detect").send({ prompt: "build app", complexityScore: 8 });
       expect(res.status).toBe(200);
+      expect(res.body.suggestedMode).toBe("deep-build");
+      expect(res.body.complexityScore).toBe(8);
       expect(buildModeService.autoDetectMode).toHaveBeenCalledWith("build app", 8);
     });
 

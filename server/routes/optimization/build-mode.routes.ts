@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler";
 import { buildModeService, type BuildMode } from "../../services/build-mode.service";
+import { smartModelRoutingService } from "../../services/smart-model-routing.service";
 
 const buildModeValues = ["quick-fix", "build", "deep-build"] as const;
 
@@ -46,8 +47,15 @@ export function registerBuildModeRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { prompt, complexityScore } = parsed.data;
-    const mode = buildModeService.autoDetectMode(prompt, complexityScore);
-    res.json({ suggestedMode: mode });
+    let score = complexityScore;
+    if (score === undefined) {
+      try {
+        const routing = smartModelRoutingService.routeTask(prompt, undefined, "local-model");
+        score = routing.complexityScore;
+      } catch {}
+    }
+    const mode = buildModeService.autoDetectMode(prompt, score);
+    res.json({ suggestedMode: mode, complexityScore: score });
   }));
 
   router.get("/build-mode/prompt-modifiers", asyncHandler((req, res) => {

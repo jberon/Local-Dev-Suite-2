@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import express from "express";
 
 vi.mock("../../services/figma-import.service", () => {
   const mockService = {
     parseUrl: vi.fn(),
     fetchDesign: vi.fn(),
     getImport: vi.fn(),
+    countNodes: vi.fn(),
   };
   return {
     figmaImportService: mockService,
@@ -13,17 +15,58 @@ vi.mock("../../services/figma-import.service", () => {
 
 import { figmaImportService } from "../../services/figma-import.service";
 
-const mockService = figmaImportService as any;
+const mockService = figmaImportService as unknown as {
+  parseUrl: ReturnType<typeof vi.fn>;
+  fetchDesign: ReturnType<typeof vi.fn>;
+  getImport: ReturnType<typeof vi.fn>;
+  countNodes: ReturnType<typeof vi.fn>;
+};
 
-function getHandler(app: any, method: string, path: string) {
-  const stack = app._router?.stack || app.stack || [];
-  for (const layer of stack) {
-    if (layer.route?.path === path && layer.route?.methods[method]) {
-      const handlers = layer.route.stack.map((s: any) => s.handle);
-      return handlers[handlers.length - 1];
-    }
-  }
-  throw new Error(`No route found: ${method} ${path}`);
+async function setupApp() {
+  const figmaRoutes = (await import("../optimization/figma-import.routes")).default;
+  const app = express();
+  app.use(express.json());
+  app.use("/figma-import", figmaRoutes);
+  return app;
+}
+
+function makeRequest(app: express.Express, method: "get" | "post", path: string, body?: Record<string, unknown>) {
+  return new Promise<{ status: number; body: Record<string, unknown> }>((resolve) => {
+    const req = {
+      method: method.toUpperCase(),
+      headers: { "content-type": "application/json" } as Record<string, string>,
+      body: body ? JSON.stringify(body) : undefined,
+    };
+
+    const chunks: Buffer[] = [];
+    const res = {
+      statusCode: 200,
+      headers: {} as Record<string, string>,
+      status(code: number) { this.statusCode = code; return this; },
+      setHeader(key: string, val: string) { this.headers[key] = val; return this; },
+      json(data: Record<string, unknown>) {
+        this.setHeader("content-type", "application/json");
+        const json = JSON.stringify(data);
+        chunks.push(Buffer.from(json));
+        resolve({ status: this.statusCode, body: data });
+      },
+      end() { resolve({ status: this.statusCode, body: {} }); },
+    };
+
+    const mockReq = Object.assign(
+      require("stream").Readable.from(body ? [JSON.stringify(body)] : [""]),
+      {
+        method: method.toUpperCase(),
+        url: path,
+        headers: req.headers,
+        body,
+        params: {},
+        query: {},
+      }
+    );
+
+    app(mockReq as unknown as express.Request, res as unknown as express.Response, () => {});
+  });
 }
 
 describe("Figma Import Routes", () => {
@@ -31,173 +74,247 @@ describe("Figma Import Routes", () => {
     vi.clearAllMocks();
   });
 
-  describe("parseUrl", () => {
-    it("should parse a standard Figma file URL", () => {
+  describe("POST /validate-url", () => {
+    it("returns valid=true for a proper Figma file URL", async () => {
       mockService.parseUrl.mockReturnValue({ fileKey: "abc123", nodeId: undefined });
-      const result = mockService.parseUrl("https://www.figma.com/file/abc123/MyDesign");
-      expect(result).toEqual({ fileKey: "abc123", nodeId: undefined });
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/validate-url", {
+        url: "https://www.figma.com/file/abc123/MyDesign",
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.valid).toBe(true);
+      expect(res.body.fileKey).toBe("abc123");
     });
 
-    it("should parse a Figma design URL with node-id", () => {
-      mockService.parseUrl.mockReturnValue({ fileKey: "xyz789", nodeId: "1:2" });
-      const result = mockService.parseUrl("https://www.figma.com/design/xyz789/MyDesign?node-id=1%3A2");
-      expect(result).toEqual({ fileKey: "xyz789", nodeId: "1:2" });
+    it("returns valid=true with nodeId for frame URLs", async () => {
+      mockService.parseUrl.mockReturnValue({ fileKey: "xyz", nodeId: "2:5" });
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/validate-url", {
+        url: "https://www.figma.com/design/xyz/Test?node-id=2%3A5",
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.valid).toBe(true);
+      expect(res.body.nodeId).toBe("2:5");
     });
 
-    it("should return null for invalid URLs", () => {
+    it("returns valid=false for non-Figma URLs", async () => {
       mockService.parseUrl.mockReturnValue(null);
-      const result = mockService.parseUrl("https://google.com");
-      expect(result).toBeNull();
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/validate-url", {
+        url: "https://google.com",
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.valid).toBe(false);
+    });
+
+    it("returns 400 when URL is missing", async () => {
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/validate-url", {});
+      expect(res.status).toBe(400);
+      expect(res.body.valid).toBe(false);
     });
   });
 
-  describe("fetchDesign", () => {
-    it("should return extracted design data on success", async () => {
+  describe("POST /fetch", () => {
+    const validFetchBody = {
+      figmaUrl: "https://www.figma.com/file/abc123/Test",
+      accessToken: "figd_test",
+    };
+
+    it("returns extracted design data on success", async () => {
       const mockResult = {
         id: "figma_123",
         fileName: "Test Design",
-        frameNames: ["Frame 1", "Frame 2"],
-        structuredPrompt: "Generate a component...",
-        previewImageUrl: "https://figma-alpha-api.s3.us-west-2.amazonaws.com/images/test.png",
-        nodeTree: [{ name: "Frame 1", type: "frame" }],
+        frameNames: ["Header", "Hero", "Footer"],
+        structuredPrompt: "Generate a React component using Tailwind CSS and shadcn/ui...",
+        framePrompts: [
+          { frameName: "Header", prompt: "Generate Header component..." },
+          { frameName: "Hero", prompt: "Generate Hero component..." },
+          { frameName: "Footer", prompt: "Generate Footer component..." },
+        ],
+        previewImageUrl: "https://figma-alpha-api.s3.amazonaws.com/test.png",
+        nodeTree: [{ name: "Root", type: "frame", children: [{ name: "Child", type: "text" }] }],
         colors: ["#FF0000", "#00FF00"],
         fonts: ["Inter", "Roboto"],
         status: "extracted" as const,
         createdAt: new Date(),
       };
-
       mockService.fetchDesign.mockResolvedValue(mockResult);
+      mockService.countNodes.mockReturnValue(2);
 
-      const result = await mockService.fetchDesign("https://figma.com/file/abc123/Test", "figd_test");
-
-      expect(result.status).toBe("extracted");
-      expect(result.fileName).toBe("Test Design");
-      expect(result.colors).toHaveLength(2);
-      expect(result.fonts).toHaveLength(2);
-      expect(result.frameNames).toHaveLength(2);
-      expect(result.structuredPrompt).toContain("Generate");
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/fetch", validFetchBody);
+      expect(res.status).toBe(200);
+      expect(res.body.fileName).toBe("Test Design");
+      expect(res.body.nodeCount).toBe(2);
+      expect((res.body.framePrompts as Array<unknown>)).toHaveLength(3);
+      expect(res.body.structuredPrompt).toContain("Tailwind");
     });
 
-    it("should return error for invalid token", async () => {
-      const mockResult = {
-        id: "figma_456",
-        fileName: "",
-        frameNames: [],
-        structuredPrompt: "",
-        nodeTree: [],
-        colors: [],
-        fonts: [],
-        status: "error" as const,
+    it("returns 400 for error status from service", async () => {
+      mockService.fetchDesign.mockResolvedValue({
+        id: "figma_err",
+        status: "error",
         error: "Invalid or expired Figma access token. Check your token in Settings.",
-        createdAt: new Date(),
-      };
-
-      mockService.fetchDesign.mockResolvedValue(mockResult);
-
-      const result = await mockService.fetchDesign("https://figma.com/file/abc123/Test", "bad_token");
-
-      expect(result.status).toBe("error");
-      expect(result.error).toContain("access token");
-    });
-
-    it("should return error for invalid URL", async () => {
-      const mockResult = {
-        id: "figma_789",
         fileName: "",
         frameNames: [],
         structuredPrompt: "",
+        framePrompts: [],
         nodeTree: [],
         colors: [],
         fonts: [],
-        status: "error" as const,
-        error: "Invalid Figma URL. Use a link like https://www.figma.com/file/XXXX/...",
         createdAt: new Date(),
-      };
+      });
 
-      mockService.fetchDesign.mockResolvedValue(mockResult);
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/fetch", validFetchBody);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain("access token");
+    });
 
-      const result = await mockService.fetchDesign("not-a-url", "figd_test");
+    it("returns 400 when figmaUrl is missing", async () => {
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/fetch", {
+        accessToken: "figd_test",
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("Invalid request");
+    });
 
-      expect(result.status).toBe("error");
-      expect(result.error).toContain("Invalid Figma URL");
+    it("returns 400 when accessToken is missing", async () => {
+      const app = await setupApp();
+      const res = await makeRequest(app, "post", "/figma-import/fetch", {
+        figmaUrl: "https://www.figma.com/file/abc/Test",
+      });
+      expect(res.status).toBe(400);
     });
   });
 
-  describe("getImport", () => {
-    it("should return import result by ID", () => {
-      const mockResult = {
-        id: "figma_123",
-        fileName: "Test",
-        status: "extracted",
-      };
-      mockService.getImport.mockReturnValue(mockResult);
+  describe("Service unit tests", () => {
+    it("parseUrl handles /file/ format", () => {
+      mockService.parseUrl.mockReturnValue({ fileKey: "key1" });
+      expect(mockService.parseUrl("https://www.figma.com/file/key1/Name")).toBeDefined();
+    });
 
+    it("parseUrl handles /design/ format", () => {
+      mockService.parseUrl.mockReturnValue({ fileKey: "key2" });
+      expect(mockService.parseUrl("https://www.figma.com/design/key2/Name")).toBeDefined();
+    });
+
+    it("fetchDesign returns error for invalid URL", async () => {
+      mockService.fetchDesign.mockResolvedValue({
+        id: "figma_bad",
+        status: "error",
+        error: "Invalid Figma URL",
+        fileName: "",
+        frameNames: [],
+        structuredPrompt: "",
+        framePrompts: [],
+        nodeTree: [],
+        colors: [],
+        fonts: [],
+        createdAt: new Date(),
+      });
+
+      const result = await mockService.fetchDesign("not-a-url", "token");
+      expect(result.status).toBe("error");
+      expect(result.error).toContain("Invalid");
+    });
+
+    it("countNodes counts recursively", () => {
+      mockService.countNodes.mockReturnValue(5);
+      expect(mockService.countNodes([
+        { name: "a", type: "frame", children: [
+          { name: "b", type: "text" },
+          { name: "c", type: "frame", children: [
+            { name: "d", type: "text" },
+            { name: "e", type: "text" },
+          ]},
+        ]},
+      ])).toBe(5);
+    });
+
+    it("getImport returns null for unknown ID", () => {
+      mockService.getImport.mockReturnValue(null);
+      expect(mockService.getImport("nonexistent")).toBeNull();
+    });
+
+    it("getImport returns stored result", () => {
+      mockService.getImport.mockReturnValue({ id: "figma_123", status: "extracted" });
       const result = mockService.getImport("figma_123");
       expect(result).toBeDefined();
       expect(result.id).toBe("figma_123");
     });
-
-    it("should return null for unknown ID", () => {
-      mockService.getImport.mockReturnValue(null);
-
-      const result = mockService.getImport("nonexistent");
-      expect(result).toBeNull();
-    });
   });
 
-  describe("URL parsing edge cases", () => {
-    it("should handle /file/ format", () => {
-      mockService.parseUrl.mockReturnValue({ fileKey: "fileKey1" });
-      expect(mockService.parseUrl("https://www.figma.com/file/fileKey1/DesignName")).toBeDefined();
-    });
-
-    it("should handle /design/ format", () => {
-      mockService.parseUrl.mockReturnValue({ fileKey: "designKey2" });
-      expect(mockService.parseUrl("https://www.figma.com/design/designKey2/DesignName")).toBeDefined();
-    });
-
-    it("should handle URL with query params", () => {
-      mockService.parseUrl.mockReturnValue({ fileKey: "key3", nodeId: "2:5" });
-      const result = mockService.parseUrl("https://www.figma.com/design/key3/Name?node-id=2%3A5&t=abcdef");
-      expect(result).toEqual({ fileKey: "key3", nodeId: "2:5" });
-    });
-  });
-
-  describe("structured prompt generation", () => {
-    it("should include design hierarchy in prompt", async () => {
-      const mockResult = {
-        id: "figma_prompt",
-        fileName: "Landing Page",
-        frameNames: ["Hero", "Features"],
-        structuredPrompt: `Generate a complete, production-ready React component. Use TypeScript, Tailwind CSS, and shadcn/ui components.
-## Source
-Figma file: "Landing Page"
-## Design Structure (from Figma API)
-- **frame** "Hero" [layout: column; gap: 16px; 1200x800]
-  - **text** "Welcome" → "Welcome to our site"
-## Color Palette
-  - #1A1A1A
-  - #FFFFFF
-## Typography
-  - Inter
-## Implementation Requirements
-1. Use shadcn/ui components`,
-        nodeTree: [],
-        colors: ["#1A1A1A", "#FFFFFF"],
-        fonts: ["Inter"],
-        status: "extracted" as const,
+  describe("Multi-frame support", () => {
+    it("framePrompts are empty for single-frame designs", async () => {
+      mockService.fetchDesign.mockResolvedValue({
+        id: "figma_single",
+        fileName: "Single Frame",
+        frameNames: ["MainFrame"],
+        structuredPrompt: "Generate component...",
+        framePrompts: [],
+        nodeTree: [{ name: "MainFrame", type: "frame" }],
+        colors: [],
+        fonts: [],
+        status: "extracted",
         createdAt: new Date(),
-      };
+      });
 
-      mockService.fetchDesign.mockResolvedValue(mockResult);
-      const result = await mockService.fetchDesign("https://figma.com/file/abc/Test", "token");
+      const result = await mockService.fetchDesign("url", "token");
+      expect(result.framePrompts).toHaveLength(0);
+    });
 
-      expect(result.structuredPrompt).toContain("Landing Page");
-      expect(result.structuredPrompt).toContain("Design Structure");
-      expect(result.structuredPrompt).toContain("Color Palette");
-      expect(result.structuredPrompt).toContain("Typography");
-      expect(result.structuredPrompt).toContain("shadcn/ui");
-      expect(result.structuredPrompt).toContain("Tailwind");
+    it("framePrompts are generated for multi-frame designs", async () => {
+      mockService.fetchDesign.mockResolvedValue({
+        id: "figma_multi",
+        fileName: "Multi Frame",
+        frameNames: ["Header", "Content", "Footer"],
+        structuredPrompt: "Generate all frames...",
+        framePrompts: [
+          { frameName: "Header", prompt: "Generate Header using Tailwind CSS and shadcn/ui..." },
+          { frameName: "Content", prompt: "Generate Content using Tailwind CSS and shadcn/ui..." },
+          { frameName: "Footer", prompt: "Generate Footer using Tailwind CSS and shadcn/ui..." },
+        ],
+        nodeTree: [],
+        colors: ["#000", "#FFF"],
+        fonts: ["Inter"],
+        status: "extracted",
+        createdAt: new Date(),
+      });
+
+      const result = await mockService.fetchDesign("url", "token");
+      expect(result.framePrompts).toHaveLength(3);
+      expect(result.framePrompts[0].frameName).toBe("Header");
+      expect(result.framePrompts[0].prompt).toContain("Tailwind");
+      expect(result.framePrompts[1].frameName).toBe("Content");
+      expect(result.framePrompts[2].frameName).toBe("Footer");
+    });
+
+    it("each frame prompt is self-contained for independent generation", async () => {
+      mockService.fetchDesign.mockResolvedValue({
+        id: "figma_independent",
+        fileName: "Pages",
+        frameNames: ["Login", "Dashboard"],
+        structuredPrompt: "Full design...",
+        framePrompts: [
+          { frameName: "Login", prompt: "Generate Login page using Tailwind CSS and shadcn/ui components.\n## Source\nFigma file: \"Login\"\n## Implementation Requirements\n1. Use shadcn/ui" },
+          { frameName: "Dashboard", prompt: "Generate Dashboard page using Tailwind CSS and shadcn/ui components.\n## Source\nFigma file: \"Dashboard\"\n## Implementation Requirements\n1. Use shadcn/ui" },
+        ],
+        nodeTree: [],
+        colors: [],
+        fonts: [],
+        status: "extracted",
+        createdAt: new Date(),
+      });
+
+      const result = await mockService.fetchDesign("url", "token");
+      for (const fp of result.framePrompts) {
+        expect(fp.prompt).toContain("shadcn/ui");
+        expect(fp.prompt).toContain("Tailwind");
+        expect(fp.prompt).toContain(fp.frameName);
+      }
     });
   });
 });

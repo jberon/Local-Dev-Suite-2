@@ -53,6 +53,11 @@ interface DetectedElement {
   properties?: Record<string, string>;
 }
 
+interface FramePrompt {
+  frameName: string;
+  prompt: string;
+}
+
 interface FigmaFetchResult {
   id: string;
   fileName: string;
@@ -62,6 +67,7 @@ interface FigmaFetchResult {
   fonts: string[];
   nodeCount: number;
   structuredPrompt: string;
+  framePrompts: FramePrompt[];
 }
 
 interface ImageImportDialogProps {
@@ -99,6 +105,7 @@ export function ImageImportDialog({
   const [figmaResult, setFigmaResult] = useState<FigmaFetchResult | null>(null);
   const [activeTab, setActiveTab] = useState("image");
   const [figmaTokenPresent, setFigmaTokenPresent] = useState(!!localStorage.getItem(FIGMA_TOKEN_KEY));
+  const [selectedFrameIdx, setSelectedFrameIdx] = useState<number | null>(null);
 
   const createImportMutation = useMutation({
     mutationFn: async ({ fileName, imageData }: { fileName: string; imageData: string }) => {
@@ -227,12 +234,16 @@ export function ImageImportDialog({
   }, [figmaUrl, figmaFetchMutation]);
 
   const handleFigmaGenerate = useCallback(() => {
-    if (figmaResult?.structuredPrompt) {
+    if (!figmaResult) return;
+
+    if (selectedFrameIdx !== null && figmaResult.framePrompts[selectedFrameIdx]) {
+      onCodeGenerated?.(figmaResult.framePrompts[selectedFrameIdx].prompt);
+    } else {
       onCodeGenerated?.(figmaResult.structuredPrompt);
-      handleReset();
-      onOpenChange(false);
     }
-  }, [figmaResult, onCodeGenerated, onOpenChange]);
+    handleReset();
+    onOpenChange(false);
+  }, [figmaResult, selectedFrameIdx, onCodeGenerated, onOpenChange, handleReset]);
 
   const handleReset = useCallback(() => {
     setFile(null);
@@ -242,6 +253,7 @@ export function ImageImportDialog({
     setIsDragOver(false);
     setFigmaUrl("");
     setFigmaResult(null);
+    setSelectedFrameIdx(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -516,7 +528,7 @@ export function ImageImportDialog({
                 {figmaFetchMutation.isError && (
                   <div className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 text-destructive text-xs" data-testid="figma-error">
                     <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                    <span>{(figmaFetchMutation.error as any)?.message || "Failed to fetch Figma design"}</span>
+                    <span>{figmaFetchMutation.error instanceof Error ? figmaFetchMutation.error.message : "Failed to fetch Figma design"}</span>
                   </div>
                 )}
 
@@ -593,13 +605,42 @@ export function ImageImportDialog({
                       </CardContent>
                     </Card>
 
+                    {figmaResult.framePrompts.length > 0 && (
+                      <div className="space-y-2">
+                        <Label className="text-xs font-medium">Import Mode</Label>
+                        <Select
+                          value={selectedFrameIdx !== null ? String(selectedFrameIdx) : "all"}
+                          onValueChange={(val) => setSelectedFrameIdx(val === "all" ? null : parseInt(val))}
+                        >
+                          <SelectTrigger data-testid="select-figma-frame">
+                            <SelectValue placeholder="Select frame" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all" data-testid="select-item-all-frames">
+                              All frames ({figmaResult.framePrompts.length} pages)
+                            </SelectItem>
+                            {figmaResult.framePrompts.map((fp, idx) => (
+                              <SelectItem key={idx} value={String(idx)} data-testid={`select-item-frame-${idx}`}>
+                                {fp.frameName}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+
                     <Button
                       className="w-full"
                       onClick={handleFigmaGenerate}
                       data-testid="button-generate-from-figma"
                     >
                       <Wand2 className="w-4 h-4 mr-2" />
-                      Generate Code from Figma
+                      {selectedFrameIdx !== null
+                        ? `Generate "${figmaResult.framePrompts[selectedFrameIdx]?.frameName}"`
+                        : figmaResult.framePrompts.length > 0
+                          ? `Generate All Frames (${figmaResult.framePrompts.length} pages)`
+                          : "Generate Code from Figma"
+                      }
                     </Button>
                   </div>
                 )}

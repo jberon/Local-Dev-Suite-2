@@ -49,8 +49,18 @@ interface FigmaFileResponse {
   styles: Record<string, { name: string; styleType: string; description: string }>;
 }
 
+interface FigmaNodesResponse {
+  name: string;
+  nodes: Record<string, { document: FigmaNode }>;
+}
+
 interface FigmaImageResponse {
   images: Record<string, string>;
+}
+
+interface FramePrompt {
+  frameName: string;
+  prompt: string;
 }
 
 export interface FigmaImportResult {
@@ -58,6 +68,7 @@ export interface FigmaImportResult {
   fileName: string;
   frameNames: string[];
   structuredPrompt: string;
+  framePrompts: FramePrompt[];
   previewImageUrl?: string;
   nodeTree: ExtractedNode[];
   colors: string[];
@@ -166,18 +177,21 @@ class FigmaImportService extends BaseService {
         throw new Error(friendlyError);
       }
 
-      const fileData = await fileRes.json();
+      const fileData: FigmaFileResponse | FigmaNodesResponse = await fileRes.json();
 
-      let rootNode: FigmaNode;
+      let rootNode: FigmaNode | undefined;
       let fileName: string;
 
-      if (nodeId && fileData.nodes) {
-        const nodeData = fileData.nodes[nodeId] || Object.values(fileData.nodes)[0] as any;
-        rootNode = nodeData?.document;
+      if (nodeId && "nodes" in fileData && fileData.nodes) {
+        const nodesMap = fileData.nodes;
+        const nodeEntry = nodesMap[nodeId] || Object.values(nodesMap)[0];
+        rootNode = nodeEntry?.document;
         fileName = fileData.name || rootNode?.name || "Figma Frame";
+      } else if ("document" in fileData) {
+        rootNode = fileData.document;
+        fileName = fileData.name || "Figma File";
       } else {
-        rootNode = (fileData as FigmaFileResponse).document;
-        fileName = (fileData as FigmaFileResponse).name || "Figma File";
+        fileName = "Figma File";
       }
 
       if (!rootNode) {
@@ -218,11 +232,14 @@ class FigmaImportService extends BaseService {
         frameNames
       );
 
+      const framePrompts = this.buildFramePrompts(rootNode, colors, fonts);
+
       const result: FigmaImportResult = {
         id,
         fileName,
         frameNames,
         structuredPrompt,
+        framePrompts,
         previewImageUrl,
         nodeTree: Array.isArray(nodeTree) ? nodeTree : [nodeTree],
         colors,
@@ -236,26 +253,29 @@ class FigmaImportService extends BaseService {
         id,
         fileName,
         frames: frameNames.length,
+        framePrompts: framePrompts.length,
         colors: colors.length,
         fonts: fonts.length,
       });
 
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to fetch Figma design";
       const result: FigmaImportResult = {
         id,
         fileName: "",
         frameNames: [],
         structuredPrompt: "",
+        framePrompts: [],
         nodeTree: [],
         colors: [],
         fonts: [],
         status: "error",
-        error: error.message || "Failed to fetch Figma design",
+        error: message,
         createdAt: new Date(),
       };
       this.imports.set(id, result);
-      this.logWarn("Figma import failed", { error: error.message });
+      this.logWarn("Figma import failed", { error: message });
       return result;
     }
   }
@@ -489,6 +509,53 @@ Generate the complete component code with all necessary imports.`;
     }
 
     return parts.join("\n");
+  }
+
+  private buildFramePrompts(
+    rootNode: FigmaNode,
+    colors: string[],
+    fonts: string[]
+  ): FramePrompt[] {
+    const topLevelFrames = this.collectTopLevelFrames(rootNode);
+
+    if (topLevelFrames.length <= 1) {
+      return [];
+    }
+
+    return topLevelFrames.map((frame) => {
+      const frameColors = new Set<string>();
+      const frameFonts = new Set<string>();
+      const frameNames: string[] = [];
+      const extracted = this.extractNodeTree(frame, frameColors, frameFonts, frameNames, 0);
+
+      const frameColorList = Array.from(frameColors);
+      const frameFontList = Array.from(frameFonts);
+
+      const prompt = this.buildStructuredPrompt(
+        frame.name,
+        extracted,
+        frameColorList.length > 0 ? frameColorList : colors,
+        frameFontList.length > 0 ? frameFontList : fonts,
+        [frame.name]
+      );
+
+      return { frameName: frame.name, prompt };
+    });
+  }
+
+  private collectTopLevelFrames(node: FigmaNode): FigmaNode[] {
+    const frames: FigmaNode[] = [];
+    if (!node.children) return frames;
+
+    for (const child of node.children) {
+      if (child.type === "FRAME" || child.type === "COMPONENT" || child.type === "COMPONENT_SET") {
+        frames.push(child);
+      } else if (child.type === "CANVAS" || child.type === "SECTION") {
+        frames.push(...this.collectTopLevelFrames(child));
+      }
+    }
+
+    return frames;
   }
 
   countNodes(nodes: ExtractedNode[]): number {

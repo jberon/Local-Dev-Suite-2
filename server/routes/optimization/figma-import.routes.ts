@@ -44,6 +44,7 @@ router.post(
       fonts: result.fonts,
       nodeCount: figmaImportService.countNodes(result.nodeTree),
       structuredPrompt: result.structuredPrompt,
+      framePrompts: result.framePrompts,
     });
   })
 );

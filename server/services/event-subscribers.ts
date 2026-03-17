@@ -15,6 +15,10 @@ const getLazyServices = () => ({
     const { errorLearningService } = require("./error-handler.service");
     return errorLearningService;
   }),
+  securityScanner: lazyService(() => {
+    const { securityScannerService } = require("./security-scanner.service");
+    return securityScannerService;
+  }),
 });
 
 export function registerEventSubscribers(): void {
@@ -43,6 +47,58 @@ export function registerEventSubscribers(): void {
       }
     } catch (err: unknown) {
       logger.warn("Failed to record successful generation", { error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  eventBus.on("generation:completed", (payload) => {
+    try {
+      if (payload.projectId && (payload.code || payload.files)) {
+        const { storage } = require("../storage");
+        const scanner = services.securityScanner;
+        const files = payload.files
+          ? payload.files.map((f: { path: string; content: string }) => ({ path: f.path, content: f.content }))
+          : payload.code
+            ? [{ path: "app.tsx", content: payload.code }]
+            : [];
+        if (files.length > 0) {
+          const result = scanner.scanFiles(payload.projectId, files);
+          (async () => {
+            try {
+              const fingerprints = await storage.getSecurityFindingFingerprints(payload.projectId);
+              await storage.clearUndismissedSecurityFindings(payload.projectId);
+              for (const finding of result.findings) {
+                const fp = `${finding.ruleId}::${finding.filePath || ""}::${finding.line || 0}`;
+                if (fingerprints.get(fp)) continue;
+                await storage.createSecurityFinding({
+                  projectId: finding.projectId,
+                  ruleId: finding.ruleId,
+                  severity: finding.severity,
+                  category: finding.category,
+                  title: finding.title,
+                  description: finding.description,
+                  filePath: finding.filePath || undefined,
+                  line: finding.line || undefined,
+                  snippet: finding.snippet || undefined,
+                  suggestedFix: finding.suggestedFix || undefined,
+                  dismissed: false,
+                });
+              }
+              if (result.findings.length > 0) {
+                logger.info("Auto security scan completed", {
+                  projectId: payload.projectId,
+                  findings: result.findings.length,
+                  critical: result.criticalCount,
+                  high: result.highCount,
+                });
+              }
+            } catch (err: unknown) {
+              logger.warn("Failed to persist auto security findings", { error: err instanceof Error ? err.message : String(err) });
+            }
+          })();
+        }
+      }
+    } catch (err: unknown) {
+      logger.warn("Failed to run auto security scan", { error: err instanceof Error ? err.message : String(err) });
     }
   });
 

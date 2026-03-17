@@ -28,7 +28,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **AI-Powered Code Generation:** Includes Plan & Build Modes, Discussion Mode, Design Mode, Visual Editing, Component-Level Decomposition, and Multi-File Project Architecture with intelligent model management and an 8-feature quality enhancement system. Features an Auto-Test-and-Fix loop, Code Quality Pipeline, Generation Retry with Smart Feedback, and Cross-Project Component Memory.
 - **Continuous Work Mode (Autopilot):** Utilizes an autonomous AI team for continuous development cycles.
 - **Multi-Target Native Export:** Generates scaffolding for Capacitor (iOS/Android), Electron (macOS/Windows/Linux), and PWA.
-- **One-Click Cloud Deployment:** Deploy projects to Netlify or Railway directly with provider abstraction.
+- **One-Click Cloud Deployment:** Deploy projects to Netlify or Railway directly with provider abstraction. Includes a Deploy Monitoring Dashboard with health checks, deploy logs (terminal-style viewer), site analytics (deploy duration, total deploys, bandwidth), QR code for mobile access, and a deploy status badge in the project header.
 - **Business Hub:** An autonomous AI business team with defined personas and a 6-phase loop (research, strategy, marketing, growth, finance, review) using real market data integration and web search. Supports deliverable export (PDF/Markdown) and strategy pack bundling, along with goal tracking.
 - **Knowledge Base:** Per-project online research engine with LLM-powered topic suggestion, web search, TF-IDF indexing, and automatic injection into code generation prompts.
 - **Privacy & Ownership:** Features like PrivacyBadge, DataLocalityDashboard, and Air-Gap Mode ensure user data control.

@@ -9,7 +9,7 @@ import { db } from "../db";
 import { eq, desc, and } from "drizzle-orm";
 import { deployments } from "@shared/schema";
 import { deployProviderService } from "../services/deploy-provider.service";
-import type { DeployStatus } from "../services/deploy-provider.service";
+import type { DeployStatus, DeployProvider } from "../services/deploy-provider.service";
 
 const router = Router();
 
@@ -220,6 +220,127 @@ router.post("/:projectId/deployments/:deployId/redeploy", asyncHandler(async (re
           .where(and(eq(deployments.id, deployId), eq(deployments.projectId, projectId)));
       }
     })();
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+const monitoringTokenSchema = z.object({
+  apiToken: z.string().min(1),
+});
+
+router.post("/:projectId/deployments/:deployId/logs", asyncHandler(async (req, res) => {
+  try {
+    const parsed = monitoringTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "API token required" });
+    }
+
+    const [row] = await db!.select()
+      .from(deployments)
+      .where(and(
+        eq(deployments.id, req.params.deployId),
+        eq(deployments.projectId, req.params.projectId)
+      ))
+      .limit(1);
+
+    if (!row) {
+      return res.status(404).json({ error: "Deployment not found" });
+    }
+
+    const provider = row.provider as DeployProvider;
+    const externalId = row.deployExternalId || row.siteId || row.id;
+    const logs = await deployProviderService.getDeployLogs(provider, externalId, parsed.data.apiToken);
+
+    const storedLogs = (row.logs as string[] || []).map((msg: string) => ({
+      timestamp: new Date(row.createdAt).toISOString(),
+      message: msg,
+      level: msg.toLowerCase().includes("error") ? "error" : "info",
+    }));
+
+    res.json({ logs: [...storedLogs, ...logs] });
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.post("/:projectId/deployments/:deployId/analytics", asyncHandler(async (req, res) => {
+  try {
+    const parsed = monitoringTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "API token required" });
+    }
+
+    const [row] = await db!.select()
+      .from(deployments)
+      .where(and(
+        eq(deployments.id, req.params.deployId),
+        eq(deployments.projectId, req.params.projectId)
+      ))
+      .limit(1);
+
+    if (!row) {
+      return res.status(404).json({ error: "Deployment not found" });
+    }
+
+    const provider = row.provider as DeployProvider;
+    const siteId = row.siteId || row.deployExternalId || row.id;
+    const analytics = await deployProviderService.getSiteAnalytics(provider, siteId, parsed.data.apiToken);
+    res.json(analytics);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.post("/:projectId/deployments/:deployId/status-check", asyncHandler(async (req, res) => {
+  try {
+    const parsed = monitoringTokenSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "API token required" });
+    }
+
+    const [row] = await db!.select()
+      .from(deployments)
+      .where(and(
+        eq(deployments.id, req.params.deployId),
+        eq(deployments.projectId, req.params.projectId)
+      ))
+      .limit(1);
+
+    if (!row) {
+      return res.status(404).json({ error: "Deployment not found" });
+    }
+
+    const provider = row.provider as DeployProvider;
+    const siteId = row.siteId || row.deployExternalId || row.id;
+    const status = await deployProviderService.getServiceStatus(provider, siteId, parsed.data.apiToken);
+    res.json(status);
+  } catch (error: unknown) {
+    res.status(500).json({ error: getErrorMessage(error) });
+  }
+}));
+
+router.get("/:projectId/deploy-status", asyncHandler(async (req, res) => {
+  try {
+    const projectId = req.params.projectId;
+    const [latest] = await db!.select()
+      .from(deployments)
+      .where(eq(deployments.projectId, projectId))
+      .orderBy(desc(deployments.createdAt))
+      .limit(1);
+
+    if (!latest) {
+      return res.json({ hasDeployment: false });
+    }
+
+    res.json({
+      hasDeployment: true,
+      status: latest.status,
+      provider: latest.provider,
+      url: latest.url,
+      deployId: latest.id,
+      updatedAt: latest.updatedAt,
+    });
   } catch (error: unknown) {
     res.status(500).json({ error: getErrorMessage(error) });
   }

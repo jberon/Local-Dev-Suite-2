@@ -24,6 +24,12 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  Activity,
+  Clock,
+  Terminal,
+  BarChart3,
+  QrCode,
+  ArrowUpRight,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,6 +64,36 @@ interface ProviderInfo {
   type: string;
 }
 
+interface DeployLogEntry {
+  timestamp: string;
+  message: string;
+  level: "info" | "warning" | "error";
+}
+
+interface DeployAnalytics {
+  provider: DeployProvider;
+  siteId: string;
+  siteName?: string;
+  lastDeployTime?: string;
+  deployDuration?: number;
+  currentStatus: DeployStatus;
+  siteUrl?: string;
+  totalDeploys?: number;
+  bandwidth?: { used: number; limit: number; unit: string };
+  formSubmissions?: number;
+}
+
+interface ServiceStatus {
+  provider: DeployProvider;
+  healthy: boolean;
+  status: DeployStatus;
+  url?: string;
+  siteId?: string;
+  lastChecked: string;
+  deployCount?: number;
+  latestDeployId?: string;
+}
+
 const DEPLOY_PREFS_KEY = "localforge-deploy-prefs";
 
 function getStoredPrefs(): { provider: DeployProvider; projectName: string } | null {
@@ -87,6 +123,7 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
   const [copied, setCopied] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showToken, setShowToken] = useState(false);
+  const [showMonitoring, setShowMonitoring] = useState(false);
 
   const stored = getStoredPrefs();
   const [provider, setProvider] = useState<DeployProvider>(stored?.provider || "netlify");
@@ -187,6 +224,8 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
     ["pending", "uploading", "building", "deploying"].includes(latestDeployment.status);
 
   const fullPublishUrl = publishStatus?.url ? `${window.location.origin}${publishStatus.url}` : null;
+
+  const hasMonitorableDeployment = latestDeployment && ["live", "failed"].includes(latestDeployment.status);
 
   return (
     <div className="space-y-4">
@@ -403,6 +442,13 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
                 </Button>
                 <Button
                   variant="outline"
+                  onClick={() => setShowMonitoring(!showMonitoring)}
+                  data-testid="button-toggle-monitoring"
+                >
+                  <Activity className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
                   onClick={() => deployMutation.mutate()}
                   disabled={deployMutation.isPending || !apiToken}
                   data-testid="button-redeploy"
@@ -430,9 +476,21 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
 
           {latestDeployment?.status === "failed" && (
             <div className="p-3 rounded-md border border-red-500/30 bg-red-500/5">
-              <div className="flex items-center gap-2 mb-1">
-                <AlertCircle className="h-4 w-4 text-red-500" />
-                <span className="text-sm font-medium text-red-500">Deployment Failed</span>
+              <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-red-500" />
+                  <span className="text-sm font-medium text-red-500">Deployment Failed</span>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => setShowMonitoring(!showMonitoring)}
+                  data-testid="button-view-failure-logs"
+                >
+                  <Terminal className="h-3 w-3 mr-1" />
+                  View Logs
+                </Button>
               </div>
               <p className="text-xs text-muted-foreground">{latestDeployment.error || "An error occurred during deployment"}</p>
             </div>
@@ -481,6 +539,14 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
         </CardContent>
       </Card>
 
+      {showMonitoring && hasMonitorableDeployment && latestDeployment && (
+        <DeployMonitoringPanel
+          projectId={String(projectId)}
+          deployment={latestDeployment}
+          apiToken={apiToken}
+        />
+      )}
+
       {deployHistory.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
@@ -525,6 +591,384 @@ export function DeployTab({ projectId, projectName, hasFiles }: DeployTabProps) 
   );
 }
 
+function DeployMonitoringPanel({
+  projectId,
+  deployment,
+  apiToken,
+}: {
+  projectId: string;
+  deployment: DeploymentRecord;
+  apiToken: string;
+}) {
+  const [activeTab, setActiveTab] = useState<"overview" | "logs" | "analytics">("overview");
+
+  const { data: serviceStatus, isLoading: statusLoading } = useQuery<ServiceStatus>({
+    queryKey: ["/api/deploy", projectId, "deployments", deployment.id, "status-check"],
+    queryFn: async () => {
+      if (!apiToken) return null;
+      const res = await fetch(`/api/deploy/${projectId}/deployments/${deployment.id}/status-check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiToken }),
+      });
+      return res.json();
+    },
+    enabled: !!apiToken,
+    refetchInterval: 15000,
+  });
+
+  const { data: logsData, isLoading: logsLoading } = useQuery<{ logs: DeployLogEntry[] }>({
+    queryKey: ["/api/deploy", projectId, "deployments", deployment.id, "logs"],
+    queryFn: async () => {
+      if (!apiToken) return { logs: [] };
+      const res = await fetch(`/api/deploy/${projectId}/deployments/${deployment.id}/logs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiToken }),
+      });
+      return res.json();
+    },
+    enabled: !!apiToken && activeTab === "logs",
+    refetchInterval: 10000,
+  });
+
+  const { data: analyticsData, isLoading: analyticsLoading } = useQuery<DeployAnalytics>({
+    queryKey: ["/api/deploy", projectId, "deployments", deployment.id, "analytics"],
+    queryFn: async () => {
+      if (!apiToken) return null;
+      const res = await fetch(`/api/deploy/${projectId}/deployments/${deployment.id}/analytics`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiToken }),
+      });
+      return res.json();
+    },
+    enabled: !!apiToken && activeTab === "analytics",
+    refetchInterval: 30000,
+  });
+
+  const tabs = [
+    { id: "overview" as const, label: "Overview", icon: Activity },
+    { id: "logs" as const, label: "Logs", icon: Terminal },
+    { id: "analytics" as const, label: "Analytics", icon: BarChart3 },
+  ];
+
+  if (!apiToken) {
+    return (
+      <Card>
+        <CardContent className="py-6">
+          <p className="text-sm text-muted-foreground text-center">
+            Enter your API token in settings above to view monitoring data.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card data-testid="deploy-monitoring-panel">
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Activity className="h-4 w-4" />
+          Deployment Monitoring
+        </CardTitle>
+        <div className="flex gap-1 mt-2">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-200 ${
+                  activeTab === tab.id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted"
+                }`}
+                data-testid={`tab-monitoring-${tab.id}`}
+              >
+                <Icon className="h-3 w-3" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {activeTab === "overview" && (
+          <MonitoringOverview
+            deployment={deployment}
+            serviceStatus={serviceStatus}
+            isLoading={statusLoading}
+          />
+        )}
+        {activeTab === "logs" && (
+          <MonitoringLogs
+            logs={logsData?.logs || []}
+            storedLogs={deployment.logs || []}
+            isLoading={logsLoading}
+          />
+        )}
+        {activeTab === "analytics" && (
+          <MonitoringAnalytics
+            analytics={analyticsData}
+            isLoading={analyticsLoading}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function MonitoringOverview({
+  deployment,
+  serviceStatus,
+  isLoading,
+}: {
+  deployment: DeploymentRecord;
+  serviceStatus?: ServiceStatus | null;
+  isLoading: boolean;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="p-3 rounded-xl border bg-muted/20">
+          <div className="flex items-center gap-2 mb-1">
+            <Activity className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Health</span>
+          </div>
+          {isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className={`w-2 h-2 rounded-full ${serviceStatus?.healthy ? "bg-emerald-500" : "bg-red-500"}`} />
+              <span className="text-sm font-medium" data-testid="text-health-status">
+                {serviceStatus?.healthy ? "Healthy" : "Unhealthy"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="p-3 rounded-xl border bg-muted/20">
+          <div className="flex items-center gap-2 mb-1">
+            <Server className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Provider</span>
+          </div>
+          <span className="text-sm font-medium capitalize" data-testid="text-provider-name">{deployment.provider}</span>
+        </div>
+
+        <div className="p-3 rounded-xl border bg-muted/20">
+          <div className="flex items-center gap-2 mb-1">
+            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Last Deploy</span>
+          </div>
+          <span className="text-xs font-medium" data-testid="text-last-deploy-time">
+            {new Date(deployment.updatedAt).toLocaleString()}
+          </span>
+        </div>
+
+        <div className="p-3 rounded-xl border bg-muted/20">
+          <div className="flex items-center gap-2 mb-1">
+            <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Status</span>
+          </div>
+          <Badge
+            variant="outline"
+            className={`text-xs ${STATUS_CONFIG[deployment.status]?.color || ""}`}
+            data-testid="badge-deploy-status"
+          >
+            {STATUS_CONFIG[deployment.status]?.label || deployment.status}
+          </Badge>
+        </div>
+      </div>
+
+      {deployment.url && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 p-3 rounded-xl border bg-muted/20">
+            <Globe className="h-4 w-4 text-muted-foreground shrink-0" />
+            <code className="text-xs flex-1 truncate" data-testid="text-monitoring-url">{deployment.url}</code>
+            <Button variant="ghost" size="icon" className="h-7 w-7" asChild data-testid="button-monitoring-open-url">
+              <a href={deployment.url} target="_blank" rel="noopener noreferrer">
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            </Button>
+          </div>
+
+          <QRCodeDisplay url={deployment.url} />
+        </div>
+      )}
+
+      {serviceStatus?.lastChecked && (
+        <p className="text-xs text-muted-foreground text-center">
+          Last checked: {new Date(serviceStatus.lastChecked).toLocaleTimeString()}
+          {serviceStatus.deployCount != null && ` • ${serviceStatus.deployCount} total deploys`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function QRCodeDisplay({ url }: { url: string }) {
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(url)}&bgcolor=1a1a1a&color=ffffff`;
+
+  return (
+    <div className="flex items-center gap-3 p-3 rounded-xl border bg-muted/20">
+      <img
+        src={qrUrl}
+        alt="QR code for deployed site"
+        className="w-[60px] h-[60px] rounded-lg"
+        data-testid="img-qr-code"
+      />
+      <div className="flex-1 min-w-0">
+        <p className="text-xs font-medium">Mobile Access</p>
+        <p className="text-xs text-muted-foreground">Scan to open on your phone</p>
+      </div>
+    </div>
+  );
+}
+
+function MonitoringLogs({
+  logs,
+  storedLogs,
+  isLoading,
+}: {
+  logs: DeployLogEntry[];
+  storedLogs: string[];
+  isLoading: boolean;
+}) {
+  const allLogs = logs.length > 0 ? logs : storedLogs.map((msg) => ({
+    timestamp: "",
+    message: msg,
+    level: msg.toLowerCase().includes("error") ? "error" as const : "info" as const,
+  }));
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <span className="ml-2 text-sm text-muted-foreground">Loading logs...</span>
+      </div>
+    );
+  }
+
+  if (allLogs.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <Terminal className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
+        <p className="text-sm text-muted-foreground">No logs available</p>
+      </div>
+    );
+  }
+
+  return (
+    <ScrollArea className="h-[240px]">
+      <div className="font-mono text-xs space-y-0.5 p-2 rounded-xl bg-black/80 dark:bg-black/60" data-testid="deploy-logs-viewer">
+        {allLogs.map((entry, i) => (
+          <div
+            key={i}
+            className={`flex gap-2 px-2 py-0.5 rounded ${
+              entry.level === "error"
+                ? "text-red-400 bg-red-500/10"
+                : entry.level === "warning"
+                ? "text-yellow-400"
+                : "text-emerald-300"
+            }`}
+          >
+            {entry.timestamp && (
+              <span className="text-muted-foreground/60 shrink-0">
+                {new Date(entry.timestamp).toLocaleTimeString()}
+              </span>
+            )}
+            <span className="break-all">{entry.message}</span>
+          </div>
+        ))}
+      </div>
+    </ScrollArea>
+  );
+}
+
+function MonitoringAnalytics({
+  analytics,
+  isLoading,
+}: {
+  analytics?: DeployAnalytics | null;
+  isLoading: boolean;
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        <span className="ml-2 text-sm text-muted-foreground">Loading analytics...</span>
+      </div>
+    );
+  }
+
+  if (!analytics) {
+    return (
+      <div className="text-center py-8">
+        <BarChart3 className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
+        <p className="text-sm text-muted-foreground">No analytics available</p>
+      </div>
+    );
+  }
+
+  const cards = [
+    analytics.siteName && {
+      label: "Site Name",
+      value: analytics.siteName,
+      icon: Globe,
+    },
+    analytics.lastDeployTime && {
+      label: "Last Deploy",
+      value: new Date(analytics.lastDeployTime).toLocaleString(),
+      icon: Clock,
+    },
+    analytics.deployDuration != null && {
+      label: "Deploy Duration",
+      value: `${analytics.deployDuration}s`,
+      icon: Zap,
+    },
+    analytics.totalDeploys != null && {
+      label: "Total Deploys",
+      value: String(analytics.totalDeploys),
+      icon: History,
+    },
+    {
+      label: "Status",
+      value: STATUS_CONFIG[analytics.currentStatus]?.label || analytics.currentStatus,
+      icon: Activity,
+    },
+    analytics.bandwidth && {
+      label: "Bandwidth",
+      value: `${analytics.bandwidth.used}/${analytics.bandwidth.limit} ${analytics.bandwidth.unit}`,
+      icon: BarChart3,
+    },
+    analytics.formSubmissions != null && {
+      label: "Form Submissions",
+      value: String(analytics.formSubmissions),
+      icon: Server,
+    },
+  ].filter(Boolean) as { label: string; value: string; icon: typeof Globe }[];
+
+  return (
+    <div className="grid grid-cols-2 gap-3" data-testid="analytics-grid">
+      {cards.map((card) => {
+        const Icon = card.icon;
+        return (
+          <div key={card.label} className="p-3 rounded-xl border bg-muted/20">
+            <div className="flex items-center gap-2 mb-1">
+              <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">{card.label}</span>
+            </div>
+            <span className="text-sm font-medium" data-testid={`text-analytics-${card.label.toLowerCase().replace(/\s+/g, "-")}`}>
+              {card.value}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function DeployProgressBar({ status }: { status: DeployStatus }) {
   const steps: { key: DeployStatus; label: string }[] = [
     { key: "uploading", label: "Upload" },
@@ -547,7 +991,7 @@ function DeployProgressBar({ status }: { status: DeployStatus }) {
                 isDone ? "bg-emerald-500" : isActive ? "bg-blue-500 animate-pulse" : "bg-muted"
               }`}
             />
-            <p className={`text-[10px] mt-1 text-center ${isActive ? "text-blue-500 font-medium" : isDone ? "text-emerald-500" : "text-muted-foreground"}`}>
+            <p className={`text-xs mt-1 text-center ${isActive ? "text-blue-500 font-medium" : isDone ? "text-emerald-500" : "text-muted-foreground"}`}>
               {step.label}
             </p>
           </div>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeployButton } from "@/components/deploy-button";
+import { DeployStatusBadge } from "@/components/publishing/deploy-status-badge";
 import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2, MoreHorizontal, BookOpen } from "lucide-react";
 import { ProjectForkDialog } from "@/components/project-fork-dialog";
 import { IterationTimeline } from "@/components/iteration-timeline";
@@ -84,6 +85,10 @@ export function HomeHeader() {
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {activeProjectId && (
+          <DeployStatusBadge projectId={activeProjectId} />
+        )}
       </div>
 
       <div className="flex items-center gap-1.5">

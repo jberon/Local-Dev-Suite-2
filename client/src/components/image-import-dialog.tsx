@@ -226,6 +226,20 @@ export function ImageImportDialog({
     }
   }, [importId, generatePromptMutation]);
 
+  const handleReset = useCallback(() => {
+    setFile(null);
+    setPreview(null);
+    setImportId(null);
+    setAnalysis(null);
+    setIsDragOver(false);
+    setFigmaUrl("");
+    setFigmaResult(null);
+    setSelectedFrameIdx(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, []);
+
   const handleFigmaFetch = useCallback(() => {
     const token = localStorage.getItem(FIGMA_TOKEN_KEY);
     if (!token) return;
@@ -244,20 +258,6 @@ export function ImageImportDialog({
     handleReset();
     onOpenChange(false);
   }, [figmaResult, selectedFrameIdx, onCodeGenerated, onOpenChange, handleReset]);
-
-  const handleReset = useCallback(() => {
-    setFile(null);
-    setPreview(null);
-    setImportId(null);
-    setAnalysis(null);
-    setIsDragOver(false);
-    setFigmaUrl("");
-    setFigmaResult(null);
-    setSelectedFrameIdx(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  }, []);
 
   const isAnalyzing = createImportMutation.isPending || analyzeMutation.isPending;
   const isFigmaUrlValid = /figma\.com\/(file|design)\/[a-zA-Z0-9]+/.test(figmaUrl);

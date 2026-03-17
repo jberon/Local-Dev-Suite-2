@@ -31,6 +31,7 @@ interface ChatInputFormProps {
   disabled?: boolean;
   onQueueTask?: (title: string, description?: string) => void;
   showQueueOption?: boolean;
+  onPromptChange?: (text: string) => void;
 }
 
 export function ChatInputForm({
@@ -45,6 +46,7 @@ export function ChatInputForm({
   disabled = false,
   onQueueTask,
   showQueueOption = false,
+  onPromptChange,
 }: ChatInputFormProps) {
   const [input, setInput] = useState("");
   const [selectedKeywords, setSelectedKeywords] = useState<DesignKeyword[]>([]);
@@ -58,6 +60,10 @@ export function ChatInputForm({
       setInput(externalPrompt);
     }
   }, [externalPrompt]);
+
+  useEffect(() => {
+    onPromptChange?.(input);
+  }, [input, onPromptChange]);
 
   const handleTranscript = useCallback((transcript: string) => {
     setInput((prev) => prev + (prev ? " " : "") + transcript);

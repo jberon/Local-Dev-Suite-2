@@ -63,6 +63,7 @@ interface DesktopChatPanelProps {
   isDiscussionGenerating?: boolean;
   handleSendMessage: (content: string, ...args: any[]) => void;
   externalPrompt?: string;
+  onPromptChange?: (text: string) => void;
 }
 
 export function DesktopChatPanel({
@@ -104,6 +105,7 @@ export function DesktopChatPanel({
   isDiscussionGenerating,
   handleSendMessage,
   externalPrompt,
+  onPromptChange,
 }: DesktopChatPanelProps) {
   const { toast } = useToast();
 
@@ -268,6 +270,7 @@ export function DesktopChatPanel({
           projectId={activeProjectId}
           externalPrompt={externalPrompt}
           onQueueTask={activeProjectId ? handleQueueTask : undefined}
+          onPromptChange={onPromptChange}
         />
       </div>
     </div>

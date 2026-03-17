@@ -207,6 +207,7 @@ function HomeInner() {
                   isDiscussionGenerating={w.isDiscussionGenerating}
                   handleSendMessage={w.handleSendMessage}
                   externalPrompt={w.promptEnhancerInput}
+                  onPromptChange={w.setPromptEnhancerInput}
                 />
               </ResizablePanel>
 

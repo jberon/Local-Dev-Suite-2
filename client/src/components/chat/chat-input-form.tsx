@@ -675,6 +675,13 @@ function PromptQueuePanel({ queue, expanded, onToggleExpanded }: PromptQueuePane
             </div>
           ))}
 
+          {visibleItems.filter(i => i.status === "completed").map((item) => (
+            <div key={item.id} className="flex items-start gap-2 px-3 py-2 border-b border-border/20 last:border-b-0 opacity-60" data-testid={`queue-item-${item.id}`}>
+              <QueueItemStatusIcon status="completed" />
+              <p className="text-xs text-muted-foreground flex-1 line-clamp-1 line-through">{item.prompt}</p>
+            </div>
+          ))}
+
           {visibleItems.filter(i => i.status === "failed").map((item) => (
             <div key={item.id} className="flex items-start gap-2 px-3 py-2 border-b border-border/20 last:border-b-0 bg-red-500/5" data-testid={`queue-item-${item.id}`}>
               <QueueItemStatusIcon status="failed" />

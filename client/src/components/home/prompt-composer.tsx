@@ -7,12 +7,10 @@ import {
   Globe,
   Settings,
   Palette,
-  Blocks,
   SlidersHorizontal,
   Box,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -34,8 +32,6 @@ interface PromptComposerProps {
   isConnected: boolean;
   selectedDesignPresetId: string | undefined;
   onOpenDesignPicker: () => void;
-  selectedComponentIds: string[];
-  onOpenComponentLibrary: () => void;
   onOpenImportUrl: () => void;
 }
 
@@ -50,8 +46,6 @@ export function PromptComposer({
   isConnected,
   selectedDesignPresetId,
   onOpenDesignPicker,
-  selectedComponentIds,
-  onOpenComponentLibrary,
   onOpenImportUrl,
 }: PromptComposerProps) {
   const [, navigate] = useLocation();
@@ -99,25 +93,6 @@ export function PromptComposer({
               <TooltipContent>Design system</TooltipContent>
             </Tooltip>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={onOpenComponentLibrary}
-                  className={selectedComponentIds.length > 0 ? "text-primary" : ""}
-                  data-testid="button-component-library"
-                >
-                  <Blocks className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Components</TooltipContent>
-            </Tooltip>
-            {selectedComponentIds.length > 0 && (
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                {selectedComponentIds.length}
-              </Badge>
-            )}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

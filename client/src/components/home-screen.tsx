@@ -13,7 +13,6 @@ import { ProjectCompare } from "@/components/project-compare";
 import { TemplateGallery } from "@/components/template-gallery";
 import { ContinuousWorkPanel } from "@/components/continuous-work/continuous-work-panel";
 import { DesignSystemPicker } from "@/components/design-system-picker";
-import { ComponentLibraryBrowser } from "@/components/component-library-browser";
 import { ImportFromUrl } from "@/components/import-from-url";
 import { CodeImportDialog } from "@/components/code-import-dialog";
 import { TemplateSelector } from "@/components/template-selector";
@@ -60,9 +59,6 @@ export function HomeScreen({
   const [compareProjects, setCompareProjects] = useState<{ idA: string; idB: string } | null>(null);
   const [showDesignPicker, setShowDesignPicker] = useState(false);
   const [selectedDesignPresetId, setSelectedDesignPresetId] = useState<string | undefined>();
-  const [showComponentLibrary, setShowComponentLibrary] = useState(false);
-  const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([]);
-  const [componentPromptFragments, setComponentPromptFragments] = useState<Map<string, string>>(new Map());
   const [showImportUrl, setShowImportUrl] = useState(false);
   const [showCodeImport, setShowCodeImport] = useState(false);
   const [showTemplateSelector, setShowTemplateSelector] = useState(false);
@@ -73,29 +69,12 @@ export function HomeScreen({
 
   const handleSubmit = () => {
     if (prompt.trim() && !isGenerating && isConnected) {
-      let fullPrompt = prompt.trim();
-      const fragments = Array.from(componentPromptFragments.values());
-      if (fragments.length > 0) {
-        fullPrompt += "\n\nInclude these components:\n" + fragments.map(f => `- ${f}`).join("\n");
-      }
-      onGenerate(fullPrompt, "app");
+      onGenerate(prompt.trim(), "app");
       setPrompt("");
-      setSelectedComponentIds([]);
-      setComponentPromptFragments(new Map());
     }
   };
 
-  const handleToggleComponent = (id: string, fragment: string) => {
-    setSelectedComponentIds(prev => {
-      if (prev.includes(id)) {
-        const next = prev.filter(x => x !== id);
-        setComponentPromptFragments(old => { const m = new Map(old); m.delete(id); return m; });
-        return next;
-      }
-      setComponentPromptFragments(old => new Map(old).set(id, fragment));
-      return [...prev, id];
-    });
-  };
+
 
   const handleTemplateCompose = async (templateIds: string[], projectName: string) => {
     try {
@@ -275,8 +254,6 @@ export function HomeScreen({
                 isConnected={isConnected}
                 selectedDesignPresetId={selectedDesignPresetId}
                 onOpenDesignPicker={() => setShowDesignPicker(true)}
-                selectedComponentIds={selectedComponentIds}
-                onOpenComponentLibrary={() => setShowComponentLibrary(true)}
                 onOpenImportUrl={() => setShowImportUrl(true)}
               />
 
@@ -302,12 +279,6 @@ export function HomeScreen({
         onOpenChange={setShowDesignPicker}
         onSelectPreset={(preset) => setSelectedDesignPresetId(preset.id)}
         selectedPresetId={selectedDesignPresetId}
-      />
-      <ComponentLibraryBrowser
-        open={showComponentLibrary}
-        onOpenChange={setShowComponentLibrary}
-        selectedComponents={selectedComponentIds}
-        onToggleComponent={handleToggleComponent}
       />
       <ImportFromUrl
         open={showImportUrl}

@@ -19,13 +19,13 @@ interface BarItem {
 
 const ESSENTIAL_ITEMS: BarItem[] = [
   { key: "files", icon: FolderTree, label: "Files", panelKey: "showFileExplorer", stateKey: "showFileExplorer", feature: "file-explorer" },
-  { key: "components", icon: Library, label: "Components", panelKey: "showComponentLibrary", stateKey: "showComponentLibrary" },
   { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
   { key: "errors", icon: AlertCircle, label: "Errors", panelKey: "showErrorRecovery", stateKey: "showErrorRecovery" },
   { key: "share", icon: Share2, label: "Share / Export", panelKey: "showShareDialog", stateKey: "", action: "set" },
 ];
 
 const MORE_ITEMS: BarItem[] = [
+  { key: "components", icon: Library, label: "Components", panelKey: "showComponentLibrary", stateKey: "showComponentLibrary" },
   { key: "database", icon: Database, label: "Database", panelKey: "showDatabasePanel", stateKey: "showDatabasePanel", feature: "database-panel" },
   { key: "prompt", icon: Sparkles, label: "Enhance Prompt", panelKey: "showPromptEnhancer", stateKey: "", action: "toggle" },
   { key: "pipeline", icon: Workflow, label: "Build Progress", panelKey: "showBuildProgress", stateKey: "showBuildProgress", feature: "build-progress" },

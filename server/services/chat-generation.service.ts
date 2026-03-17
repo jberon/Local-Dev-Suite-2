@@ -71,6 +71,7 @@ import { parseMultiFileCode, hasMultiFileMarkers, mergeFileChanges, validateImpo
 import { changeScopeAnalyzerService } from "./change-scope-analyzer.service";
 import { diffGenerationService } from "./diff-generation.service";
 import { componentMemoryService } from "./component-memory.service";
+import { componentTemplateRegistryService } from "./component-template-registry.service";
 import type { ChangeScope } from "./change-scope-analyzer.service";
 import type { TargetedPatchResult } from "./diff-generation.service";
 
@@ -1408,6 +1409,33 @@ export class ChatGenerationService extends BaseService {
       logger.error("[intelligence] Prompt enhancement failed", { message: getErrorMessage(enhanceError) });
     }
 
+    let autoComponentContext = "";
+    try {
+      sse.write({ type: "status", message: "Selecting components..." });
+      const templateMatches = componentTemplateRegistryService.suggestTemplatesForPrompt(content, 3);
+      if (templateMatches.length > 0) {
+        autoComponentContext = `\n\n## AUTO-SELECTED COMPONENT PATTERNS\nThe following component patterns are relevant to this request. Use them as architectural guidance:\n` +
+          templateMatches.map(m =>
+            `- ${m.template.name} (${m.template.category}): ${m.template.description}. Tags: ${m.template.tags.join(", ")}`
+          ).join("\n");
+        sse.write({
+          type: "auto_components_selected",
+          count: templateMatches.length,
+          components: templateMatches.map(m => ({
+            name: m.template.name,
+            category: m.template.category,
+            relevance: m.relevance,
+          })),
+        });
+        logger.info("[auto-component-selection] Injected templates", {
+          count: templateMatches.length,
+          templates: templateMatches.map(m => m.template.name),
+        });
+      }
+    } catch (templateErr: unknown) {
+      logger.warn("[auto-component-selection] Failed (non-blocking)", { message: getErrorMessage(templateErr) });
+    }
+
     let injectedRecommendations: PendingRecommendation[] = [];
     if (project.generatedCode && pendingRecommendationStore.has(projectId)) {
       const previousRecs = pendingRecommendationStore.get(projectId)!;
@@ -1449,9 +1477,13 @@ export class ChatGenerationService extends BaseService {
       logger.warn("[component-memory] Recommendations failed (non-blocking)", { message: getErrorMessage(recErr) });
     }
 
-    const { systemMessage, refinementClassification } = buildRefinementContext(
+    let { systemMessage, refinementClassification } = buildRefinementContext(
       projectId, content, project, baseSystemMessage, sse
     );
+
+    if (autoComponentContext) {
+      systemMessage += autoComponentContext;
+    }
 
     let effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : builderConfig.temperature;
     let effectiveMaxTokens: number | undefined;

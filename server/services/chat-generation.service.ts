@@ -1775,7 +1775,9 @@ export class ChatGenerationService extends BaseService {
       try {
         const validation = validateCodeSyntax(fullContent);
         smartModelRoutingService.recordOutcome(content, validation.isValid, validation.isValid ? 80 : 30);
-      } catch (_) {}
+      } catch (routingErr) {
+        logger.warn("[model-routing] recordOutcome failed (non-blocking)", { error: getErrorMessage(routingErr) });
+      }
     }
 
     const processingResult = await processAndValidateCode(fullContent, settings, sse, !!modeProfile.skipQualityPipeline);

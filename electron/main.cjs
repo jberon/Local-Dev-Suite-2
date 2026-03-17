@@ -9,6 +9,16 @@ let serverProcess;
 const isDev = process.env.NODE_ENV === 'development';
 const PORT = process.env.PORT || 5000;
 
+const LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3 };
+const currentLogLevel = LOG_LEVELS[(process.env.LOG_LEVEL || (isDev ? 'debug' : 'info')).toLowerCase()] ?? LOG_LEVELS.info;
+
+const log = {
+  debug: (...args) => { if (currentLogLevel <= LOG_LEVELS.debug) console.log('[localforge:debug]', ...args); },
+  info:  (...args) => { if (currentLogLevel <= LOG_LEVELS.info)  console.log('[localforge]', ...args); },
+  warn:  (...args) => { if (currentLogLevel <= LOG_LEVELS.warn)  console.warn('[localforge:warn]', ...args); },
+  error: (...args) => { if (currentLogLevel <= LOG_LEVELS.error) console.error('[localforge:error]', ...args); },
+};
+
 // M4 Pro optimizations - only apply on macOS
 if (process.platform === 'darwin') {
   // Enable hardware acceleration and GPU compositing for Apple Silicon
@@ -45,7 +55,7 @@ function findNodePath() {
       timeout: 5000
     }).trim();
     if (nodePath && fs.existsSync(nodePath)) {
-      console.log('Found node via shell:', nodePath);
+      log.debug('Found node via shell:', nodePath);
       return nodePath;
     }
   } catch (e) {
@@ -55,7 +65,7 @@ function findNodePath() {
   // Check direct paths
   for (const nodePath of NODE_DIRECT_PATHS) {
     if (fs.existsSync(nodePath)) {
-      console.log('Found node at:', nodePath);
+      log.debug('Found node at:', nodePath);
       return nodePath;
     }
   }
@@ -77,26 +87,26 @@ function findNodePath() {
       for (const version of versions) {
         const nvmNodePath = path.join(nvmDir, version, 'bin', 'node');
         if (fs.existsSync(nvmNodePath)) {
-          console.log('Found node via NVM:', nvmNodePath);
+          log.debug('Found node via NVM:', nvmNodePath);
           return nvmNodePath;
         }
       }
     }
   } catch (e) {
-    console.error('NVM search error:', e.message);
+    log.warn('NVM search error:', e.message);
   }
 
   // Check Volta
   const voltaPath = path.join(home, '.volta/bin/node');
   if (fs.existsSync(voltaPath)) {
-    console.log('Found node via Volta:', voltaPath);
+    log.debug('Found node via Volta:', voltaPath);
     return voltaPath;
   }
 
   // Check asdf
   const asdfPath = path.join(home, '.asdf/shims/node');
   if (fs.existsSync(asdfPath)) {
-    console.log('Found node via asdf:', asdfPath);
+    log.debug('Found node via asdf:', asdfPath);
     return asdfPath;
   }
 
@@ -116,16 +126,16 @@ function findNodePath() {
       for (const version of versions) {
         const fnmNodePath = path.join(fnmDir, version, 'installation', 'bin', 'node');
         if (fs.existsSync(fnmNodePath)) {
-          console.log('Found node via fnm:', fnmNodePath);
+          log.debug('Found node via fnm:', fnmNodePath);
           return fnmNodePath;
         }
       }
     }
   } catch (e) {
-    console.error('fnm search error:', e.message);
+    log.warn('fnm search error:', e.message);
   }
 
-  console.error('Node.js not found in any known location');
+  log.error('Node.js not found in any known location');
   return null;
 }
 
@@ -257,7 +267,7 @@ function startServer() {
     const nodePath = findNodePath();
     
     if (!nodePath) {
-      console.error('Node.js not found');
+      log.error('Node.js not found');
       showErrorWindow(
         'Node.js is required but was not found on your system.',
         'Please install Node.js from nodejs.org and restart LocalForge.',
@@ -266,7 +276,7 @@ function startServer() {
       return;
     }
     
-    console.log('Found Node.js at:', nodePath);
+    log.info('Found Node.js at:', nodePath);
     
     // In packaged mode, the app bundle is at app.getAppPath()
     // dist is copied to resources/dist via extraResources
@@ -277,7 +287,7 @@ function startServer() {
     
     // Check if server file exists
     if (!fs.existsSync(serverPath)) {
-      console.error('Server file not found:', serverPath);
+      log.error('Server file not found:', serverPath);
       showErrorWindow(
         'Server files are missing.',
         'The application may be corrupted. Please download LocalForge again.',
@@ -293,9 +303,9 @@ function startServer() {
     args = ['tsx', serverPath];
   }
 
-  console.log('Starting server:', command, args.join(' '));
-  console.log('Working directory:', appPath);
-  console.log('Server path:', serverPath);
+  log.info('Starting server:', command, args.join(' '));
+  log.debug('Working directory:', appPath);
+  log.debug('Server path:', serverPath);
 
   serverProcess = spawn(command, args, {
     cwd: appPath,
@@ -309,12 +319,12 @@ function startServer() {
   });
 
   if (app.isPackaged) {
-    serverProcess.stdout?.on('data', (data) => console.log('[server]', data.toString()));
-    serverProcess.stderr?.on('data', (data) => console.error('[server]', data.toString()));
+    serverProcess.stdout?.on('data', (data) => log.info('[server]', data.toString().trimEnd()));
+    serverProcess.stderr?.on('data', (data) => log.warn('[server:stderr]', data.toString().trimEnd()));
   }
 
   serverProcess.on('error', (err) => {
-    console.error('Failed to start server:', err);
+    log.error('Failed to start server:', err);
     showErrorWindow(
       'Failed to start server',
       err.message,
@@ -324,7 +334,7 @@ function startServer() {
 
   serverProcess.on('exit', (code) => {
     if (code !== 0 && code !== null) {
-      console.error('Server exited with code:', code);
+      log.error('Server exited with code:', code);
     }
   });
 }

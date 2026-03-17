@@ -58,7 +58,7 @@ This will:
 ```json
 {
   "name": "localforge",
-  "main": "electron/main.js",
+  "main": "electron/main.cjs",
   "scripts": {
     "electron:dev": "NODE_ENV=development electron .",
     "electron:build": "npm run build && electron-builder --mac",
@@ -92,11 +92,12 @@ After building, your app will be in the `release` folder:
 
 ### Step 5: (Optional) Add a custom icon
 
-To add a custom app icon:
-1. Create a 1024x1024 PNG icon
-2. Convert to .icns format using: `iconutil -c icns icon.iconset`
-3. Place at `electron/assets/icon.icns`
-4. Update `electron-builder.json` to reference it
+The source icon is at `electron/assets/icon.svg`. To set a custom app icon:
+1. Create a 1024x1024 PNG from the SVG (or your own design)
+2. For macOS: convert to `.icns` using `iconutil -c icns icon.iconset`
+3. For Windows: convert to `.ico`
+4. Place the platform-specific icon files at `electron/assets/` (e.g. `icon.icns`, `icon.ico`, `icon.png`)
+5. `electron-builder.json` already references `electron/assets/icon` — it auto-selects the correct format per platform
 
 ## Running the Desktop App
 

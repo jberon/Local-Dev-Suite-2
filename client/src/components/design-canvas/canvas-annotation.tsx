@@ -5,7 +5,7 @@ import type { DesignCanvasAnnotation } from "@shared/schema";
 
 interface CanvasAnnotationProps {
   annotation: DesignCanvasAnnotation;
-  onUpdate: (updates: Record<string, any>) => void;
+  onUpdate: (updates: Partial<Pick<DesignCanvasAnnotation, "content" | "posX" | "posY" | "width" | "height">>) => void;
   onDelete: () => void;
   onDragStart: (offsetX: number, offsetY: number) => void;
 }

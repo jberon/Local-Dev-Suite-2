@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -10,13 +10,12 @@ import {
   Maximize2,
   Type,
   ArrowRight,
-  Trash2,
   Loader2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, queryClient as qc } from "@/lib/queryClient";
 import { CanvasFrame } from "./canvas-frame";
 import { CanvasAnnotation } from "./canvas-annotation";
 import type { DesignCanvasFrame, DesignCanvasAnnotation } from "@shared/schema";
@@ -31,7 +30,14 @@ const VIEWPORT_PRESETS = {
   mobile: { w: 375, h: 667, label: "Mobile" },
   tablet: { w: 768, h: 1024, label: "Tablet" },
   desktop: { w: 1280, h: 800, label: "Desktop" },
-};
+} as const;
+
+type ViewportKey = keyof typeof VIEWPORT_PRESETS;
+
+interface CanvasState {
+  frames: DesignCanvasFrame[];
+  annotations: DesignCanvasAnnotation[];
+}
 
 export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasProps) {
   const queryClient = useQueryClient();
@@ -41,102 +47,108 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [addMode, setAddMode] = useState<"frame" | "text" | "arrow" | null>(null);
-  const [selectedViewport, setSelectedViewport] = useState<"mobile" | "tablet" | "desktop">("desktop");
+  const [selectedViewport, setSelectedViewport] = useState<ViewportKey>("desktop");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [arrowStart, setArrowStart] = useState<{ x: number; y: number } | null>(null);
 
-  const { data: canvasState, isLoading } = useQuery<{
-    frames: DesignCanvasFrame[];
-    annotations: DesignCanvasAnnotation[];
-  }>({
-    queryKey: ["/api/projects", projectId, "canvas"],
+  const canvasQueryKey = ["/api/projects", projectId, "canvas"];
+
+  const { data: canvasState, isLoading } = useQuery<CanvasState>({
+    queryKey: canvasQueryKey,
   });
 
   const frames = canvasState?.frames || [];
   const annotations = canvasState?.annotations || [];
 
+  const invalidateCanvas = () => queryClient.invalidateQueries({ queryKey: canvasQueryKey });
+
   const createFrameMutation = useMutation({
     mutationFn: async (data: { label: string; viewportSize: string; posX: number; posY: number; width: number; height: number }) => {
-      const vp = VIEWPORT_PRESETS[data.viewportSize as keyof typeof VIEWPORT_PRESETS] || VIEWPORT_PRESETS.desktop;
+      const vp = VIEWPORT_PRESETS[data.viewportSize as ViewportKey] || VIEWPORT_PRESETS.desktop;
       const res = await apiRequest("POST", `/api/projects/${projectId}/canvas/frames`, {
         ...data,
         viewportWidth: vp.w,
         viewportHeight: vp.h,
       });
-      return res.json();
+      return res.json() as Promise<DesignCanvasFrame>;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const updateFrameMutation = useMutation({
-    mutationFn: async ({ frameId, updates }: { frameId: string; updates: Record<string, any> }) => {
+    mutationFn: async ({ frameId, updates }: { frameId: string; updates: Partial<Pick<DesignCanvasFrame, "label" | "posX" | "posY" | "width" | "height" | "viewportSize" | "viewportWidth" | "viewportHeight">> }) => {
       const res = await apiRequest("PATCH", `/api/projects/${projectId}/canvas/frames/${frameId}`, updates);
-      return res.json();
+      return res.json() as Promise<DesignCanvasFrame>;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const deleteFrameMutation = useMutation({
     mutationFn: async (frameId: string) => {
       await apiRequest("DELETE", `/api/projects/${projectId}/canvas/frames/${frameId}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const generateFrameMutation = useMutation({
     mutationFn: async ({ frameId, prompt }: { frameId: string; prompt: string }) => {
       const res = await apiRequest("POST", `/api/projects/${projectId}/canvas/frames/${frameId}/generate`, { prompt });
-      return res.json();
+      return res.json() as Promise<DesignCanvasFrame>;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const approveFrameMutation = useMutation({
     mutationFn: async (frameId: string) => {
       const res = await apiRequest("POST", `/api/projects/${projectId}/canvas/frames/${frameId}/approve`);
-      return res.json();
+      return res.json() as Promise<DesignCanvasFrame>;
+    },
+    onSuccess: invalidateCanvas,
+  });
+
+  const promoteFrameMutation = useMutation({
+    mutationFn: async (frameId: string) => {
+      const res = await apiRequest("POST", `/api/projects/${projectId}/canvas/frames/${frameId}/promote`);
+      return res.json() as Promise<{ success: boolean; promoted: boolean }>;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
+      invalidateCanvas();
+      qc.invalidateQueries({ queryKey: ["/api/projects"] });
     },
   });
 
   const createAnnotationMutation = useMutation({
     mutationFn: async (data: { type: string; content: string; posX: number; posY: number; width?: number; height?: number; arrowFrom?: { x: number; y: number }; arrowTo?: { x: number; y: number } }) => {
       const res = await apiRequest("POST", `/api/projects/${projectId}/canvas/annotations`, data);
-      return res.json();
+      return res.json() as Promise<DesignCanvasAnnotation>;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const updateAnnotationMutation = useMutation({
-    mutationFn: async ({ annotationId, updates }: { annotationId: string; updates: Record<string, any> }) => {
+    mutationFn: async ({ annotationId, updates }: { annotationId: string; updates: Partial<Pick<DesignCanvasAnnotation, "content" | "posX" | "posY" | "width" | "height">> }) => {
       const res = await apiRequest("PATCH", `/api/projects/${projectId}/canvas/annotations/${annotationId}`, updates);
-      return res.json();
+      return res.json() as Promise<DesignCanvasAnnotation>;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
 
   const deleteAnnotationMutation = useMutation({
     mutationFn: async (annotationId: string) => {
       await apiRequest("DELETE", `/api/projects/${projectId}/canvas/annotations/${annotationId}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "canvas"] });
-    },
+    onSuccess: invalidateCanvas,
   });
+
+  const canvasToWorld = useCallback((clientX: number, clientY: number): { x: number; y: number } => {
+    if (!canvasRef.current) return { x: 0, y: 0 };
+    const rect = canvasRef.current.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left - pan.x) / zoom,
+      y: (clientY - rect.top - pan.y) / zoom,
+    };
+  }, [pan, zoom]);
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
@@ -146,15 +158,14 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
     if (e.target === canvasRef.current || (e.target as HTMLElement).dataset.canvasBg === "true") {
+      const world = canvasToWorld(e.clientX, e.clientY);
+
       if (addMode === "text") {
-        const rect = canvasRef.current!.getBoundingClientRect();
-        const x = (e.clientX - rect.left - pan.x) / zoom;
-        const y = (e.clientY - rect.top - pan.y) / zoom;
         createAnnotationMutation.mutate({
           type: "text",
           content: "New note",
-          posX: Math.round(x),
-          posY: Math.round(y),
+          posX: Math.round(world.x),
+          posY: Math.round(world.y),
           width: 200,
           height: 40,
         });
@@ -162,16 +173,31 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
         return;
       }
 
+      if (addMode === "arrow") {
+        if (!arrowStart) {
+          setArrowStart(world);
+        } else {
+          createAnnotationMutation.mutate({
+            type: "arrow",
+            content: "",
+            posX: Math.round(Math.min(arrowStart.x, world.x)),
+            posY: Math.round(Math.min(arrowStart.y, world.y)),
+            arrowFrom: { x: Math.round(arrowStart.x), y: Math.round(arrowStart.y) },
+            arrowTo: { x: Math.round(world.x), y: Math.round(world.y) },
+          });
+          setArrowStart(null);
+          setAddMode(null);
+        }
+        return;
+      }
+
       if (addMode === "frame") {
-        const rect = canvasRef.current!.getBoundingClientRect();
-        const x = (e.clientX - rect.left - pan.x) / zoom;
-        const y = (e.clientY - rect.top - pan.y) / zoom;
         const vp = VIEWPORT_PRESETS[selectedViewport];
         createFrameMutation.mutate({
           label: `${vp.label} Frame ${frames.length + 1}`,
           viewportSize: selectedViewport,
-          posX: Math.round(x),
-          posY: Math.round(y),
+          posX: Math.round(world.x),
+          posY: Math.round(world.y),
           width: Math.round(vp.w * 0.35),
           height: Math.round(vp.h * 0.35),
         });
@@ -182,16 +208,16 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
       setIsPanning(true);
       setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
     }
-  }, [addMode, pan, zoom, selectedViewport, frames.length, createFrameMutation, createAnnotationMutation]);
+  }, [addMode, pan, zoom, selectedViewport, frames.length, arrowStart, canvasToWorld, createFrameMutation, createAnnotationMutation]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (isPanning) {
       setPan({ x: e.clientX - panStart.x, y: e.clientY - panStart.y });
     }
     if (draggingId && canvasRef.current) {
-      const rect = canvasRef.current.getBoundingClientRect();
-      const x = (e.clientX - rect.left - pan.x) / zoom - dragOffset.x;
-      const y = (e.clientY - rect.top - pan.y) / zoom - dragOffset.y;
+      const world = canvasToWorld(e.clientX, e.clientY);
+      const x = world.x - dragOffset.x;
+      const y = world.y - dragOffset.y;
       const isFrame = frames.some(f => f.id === draggingId);
       if (isFrame) {
         updateFrameMutation.mutate({ frameId: draggingId, updates: { posX: Math.round(x), posY: Math.round(y) } });
@@ -199,7 +225,7 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
         updateAnnotationMutation.mutate({ annotationId: draggingId, updates: { posX: Math.round(x), posY: Math.round(y) } });
       }
     }
-  }, [isPanning, panStart, draggingId, dragOffset, pan, zoom, frames, updateFrameMutation, updateAnnotationMutation]);
+  }, [isPanning, panStart, draggingId, dragOffset, frames, canvasToWorld, updateFrameMutation, updateAnnotationMutation]);
 
   const handleMouseUp = useCallback(() => {
     setIsPanning(false);
@@ -257,6 +283,22 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
     });
   }, [pan, zoom, selectedViewport, frames.length, createFrameMutation]);
 
+  const handlePromoteDesign = useCallback((frameId: string, code: string) => {
+    promoteFrameMutation.mutate(frameId, {
+      onSuccess: () => {
+        onUseDesign?.(code);
+      },
+    });
+  }, [promoteFrameMutation, onUseDesign]);
+
+  const getAddModeLabel = () => {
+    if (addMode === "frame") return `Click to place a ${VIEWPORT_PRESETS[selectedViewport].label.toLowerCase()} design frame`;
+    if (addMode === "text") return "Click to place a text note";
+    if (addMode === "arrow" && !arrowStart) return "Click to set arrow start point";
+    if (addMode === "arrow" && arrowStart) return "Click to set arrow end point";
+    return "";
+  };
+
   return (
     <div className="flex flex-col h-full bg-background" data-testid="design-canvas">
       <div className="flex items-center justify-between px-3 py-2 border-b border-border/40 bg-muted/30 backdrop-blur-sm">
@@ -294,7 +336,7 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
                 variant={addMode === "frame" ? "secondary" : "ghost"}
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => setAddMode(addMode === "frame" ? null : "frame")}
+                onClick={() => { setAddMode(addMode === "frame" ? null : "frame"); setArrowStart(null); }}
                 data-testid="button-add-frame"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -309,13 +351,28 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
                 variant={addMode === "text" ? "secondary" : "ghost"}
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => setAddMode(addMode === "text" ? null : "text")}
+                onClick={() => { setAddMode(addMode === "text" ? null : "text"); setArrowStart(null); }}
                 data-testid="button-add-text"
               >
                 <Type className="h-3.5 w-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Add text note (click on canvas)</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant={addMode === "arrow" ? "secondary" : "ghost"}
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => { setAddMode(addMode === "arrow" ? null : "arrow"); setArrowStart(null); }}
+                data-testid="button-add-arrow"
+              >
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Add arrow (click start then end)</TooltipContent>
           </Tooltip>
 
           <div className="w-px h-5 bg-border/50 mx-1" />
@@ -386,13 +443,13 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
       {addMode && (
         <div className="px-3 py-1.5 bg-primary/10 border-b border-primary/20 flex items-center gap-2">
           <span className="text-xs text-primary font-medium">
-            Click anywhere on the canvas to place a {addMode === "frame" ? `${VIEWPORT_PRESETS[selectedViewport].label.toLowerCase()} design frame` : "text note"}
+            {getAddModeLabel()}
           </span>
           <Button
             variant="ghost"
             size="sm"
             className="h-5 text-xs px-1.5"
-            onClick={() => setAddMode(null)}
+            onClick={() => { setAddMode(null); setArrowStart(null); }}
           >
             Cancel
           </Button>
@@ -444,9 +501,10 @@ export function DesignCanvas({ projectId, onUseDesign, onClose }: DesignCanvasPr
               onApprove={() => approveFrameMutation.mutate(frame.id)}
               onDelete={() => deleteFrameMutation.mutate(frame.id)}
               onUpdate={(updates) => updateFrameMutation.mutate({ frameId: frame.id, updates })}
-              onUseDesign={onUseDesign}
+              onPromoteDesign={(code) => handlePromoteDesign(frame.id, code)}
               onDragStart={(ox, oy) => handleDragStart(frame.id, ox, oy)}
               isGenerating={generateFrameMutation.isPending && generateFrameMutation.variables?.frameId === frame.id}
+              isPromoting={promoteFrameMutation.isPending && promoteFrameMutation.variables === frame.id}
             />
           ))}
         </div>

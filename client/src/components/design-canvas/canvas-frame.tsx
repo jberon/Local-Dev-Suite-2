@@ -23,10 +23,11 @@ interface CanvasFrameProps {
   onGenerate: (prompt: string) => void;
   onApprove: () => void;
   onDelete: () => void;
-  onUpdate: (updates: Record<string, any>) => void;
-  onUseDesign?: (code: string) => void;
+  onUpdate: (updates: Partial<Pick<DesignCanvasFrame, "label" | "posX" | "posY" | "width" | "height">>) => void;
+  onPromoteDesign: (code: string) => void;
   onDragStart: (offsetX: number, offsetY: number) => void;
   isGenerating: boolean;
+  isPromoting: boolean;
 }
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
@@ -37,7 +38,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   failed: { bg: "bg-red-500/10", text: "text-red-500", label: "Failed" },
 };
 
-const VIEWPORT_ICONS = {
+const VIEWPORT_ICONS: Record<string, typeof Monitor> = {
   mobile: Smartphone,
   tablet: Tablet,
   desktop: Monitor,
@@ -49,9 +50,10 @@ export function CanvasFrame({
   onApprove,
   onDelete,
   onUpdate,
-  onUseDesign,
+  onPromoteDesign,
   onDragStart,
   isGenerating,
+  isPromoting,
 }: CanvasFrameProps) {
   const [prompt, setPrompt] = useState(frame.prompt || "");
   const [isEditing, setIsEditing] = useState(false);
@@ -59,7 +61,7 @@ export function CanvasFrame({
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const status = STATUS_STYLES[frame.status] || STATUS_STYLES.empty;
-  const ViewportIcon = VIEWPORT_ICONS[frame.viewportSize as keyof typeof VIEWPORT_ICONS] || Monitor;
+  const ViewportIcon = VIEWPORT_ICONS[frame.viewportSize] || Monitor;
 
   const handleGenerate = () => {
     if (prompt.trim()) {
@@ -76,12 +78,7 @@ export function CanvasFrame({
 
   const handleDragStart = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).closest("[data-frame-root]")!.getBoundingClientRect();
-    const parentTransform = (e.currentTarget as HTMLElement).closest("[data-frame-root]")!.parentElement;
-    onDragStart(
-      (e.clientX - rect.left) / 1,
-      (e.clientY - rect.top) / 1,
-    );
+    onDragStart(0, 0);
   };
 
   return (
@@ -246,14 +243,19 @@ export function CanvasFrame({
                   Approve
                 </Button>
               )}
-              {frame.status === "approved" && onUseDesign && (
+              {frame.status === "approved" && (
                 <Button
                   size="sm"
                   className="flex-1 h-6 text-xs gap-1"
-                  onClick={() => onUseDesign(frame.generatedCode!)}
+                  onClick={() => onPromoteDesign(frame.generatedCode!)}
+                  disabled={isPromoting}
                   data-testid={`button-use-design-${frame.id}`}
                 >
-                  <ArrowUpFromLine className="h-3 w-3" />
+                  {isPromoting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <ArrowUpFromLine className="h-3 w-3" />
+                  )}
                   Use this design
                 </Button>
               )}

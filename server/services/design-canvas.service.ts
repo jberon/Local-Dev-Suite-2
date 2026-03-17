@@ -1,9 +1,99 @@
 import { BaseService } from "../lib/base-service";
 import { db } from "../db";
 import { designCanvasFrames, designCanvasAnnotations } from "@shared/schema";
-import type { DesignCanvasFrame, DesignCanvasAnnotation } from "@shared/schema";
+import type { DesignCanvasFrame, DesignCanvasAnnotation, DesignCanvasFrameDb, DesignCanvasAnnotationDb } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { randomUUID } from "crypto";
+
+interface CreateFrameInput {
+  projectId: string;
+  label: string;
+  prompt?: string;
+  viewportSize?: string;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  posX?: number;
+  posY?: number;
+  width?: number;
+  height?: number;
+}
+
+interface UpdateFrameInput {
+  label?: string;
+  prompt?: string | null;
+  generatedCode?: string | null;
+  viewportSize?: string;
+  viewportWidth?: number;
+  viewportHeight?: number;
+  posX?: number;
+  posY?: number;
+  width?: number;
+  height?: number;
+  status?: string;
+  error?: string | null;
+}
+
+interface CreateAnnotationInput {
+  projectId: string;
+  type?: string;
+  content: string;
+  posX?: number;
+  posY?: number;
+  width?: number;
+  height?: number;
+  arrowFrom?: { x: number; y: number } | null;
+  arrowTo?: { x: number; y: number } | null;
+  color?: string;
+}
+
+interface UpdateAnnotationInput {
+  content?: string;
+  posX?: number;
+  posY?: number;
+  width?: number;
+  height?: number;
+  arrowFrom?: { x: number; y: number } | null;
+  arrowTo?: { x: number; y: number } | null;
+  color?: string;
+}
+
+function toFrame(row: DesignCanvasFrameDb): DesignCanvasFrame {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    label: row.label,
+    prompt: row.prompt,
+    generatedCode: row.generatedCode,
+    viewportSize: row.viewportSize as DesignCanvasFrame["viewportSize"],
+    viewportWidth: row.viewportWidth,
+    viewportHeight: row.viewportHeight,
+    posX: row.posX,
+    posY: row.posY,
+    width: row.width,
+    height: row.height,
+    status: row.status as DesignCanvasFrame["status"],
+    error: row.error,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function toAnnotation(row: DesignCanvasAnnotationDb): DesignCanvasAnnotation {
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    type: row.type as DesignCanvasAnnotation["type"],
+    content: row.content,
+    posX: row.posX,
+    posY: row.posY,
+    width: row.width,
+    height: row.height,
+    arrowFrom: row.arrowFrom as DesignCanvasAnnotation["arrowFrom"],
+    arrowTo: row.arrowTo as DesignCanvasAnnotation["arrowTo"],
+    color: row.color,
+    createdAt: row.createdAt,
+  };
+}
 
 class DesignCanvasService extends BaseService {
   private static instance: DesignCanvasService;
@@ -24,29 +114,18 @@ class DesignCanvasService extends BaseService {
       .select()
       .from(designCanvasFrames)
       .where(eq(designCanvasFrames.projectId, projectId));
-    return rows as unknown as DesignCanvasFrame[];
+    return rows.map(toFrame);
   }
 
-  async getFrame(frameId: string): Promise<DesignCanvasFrame | undefined> {
+  async getFrame(projectId: string, frameId: string): Promise<DesignCanvasFrame | undefined> {
     const [row] = await db
       .select()
       .from(designCanvasFrames)
-      .where(eq(designCanvasFrames.id, frameId));
-    return row as unknown as DesignCanvasFrame | undefined;
+      .where(and(eq(designCanvasFrames.id, frameId), eq(designCanvasFrames.projectId, projectId)));
+    return row ? toFrame(row) : undefined;
   }
 
-  async createFrame(data: {
-    projectId: string;
-    label: string;
-    prompt?: string;
-    viewportSize?: string;
-    viewportWidth?: number;
-    viewportHeight?: number;
-    posX?: number;
-    posY?: number;
-    width?: number;
-    height?: number;
-  }): Promise<DesignCanvasFrame> {
+  async createFrame(data: CreateFrameInput): Promise<DesignCanvasFrame> {
     const now = Date.now();
     const id = randomUUID();
 
@@ -78,43 +157,45 @@ class DesignCanvasService extends BaseService {
       .returning();
 
     this.log("Created canvas frame", { id, projectId: data.projectId, label: data.label });
-    return row as unknown as DesignCanvasFrame;
+    return toFrame(row);
   }
 
   async updateFrame(
+    projectId: string,
     frameId: string,
-    updates: Partial<{
-      label: string;
-      prompt: string;
-      generatedCode: string;
-      viewportSize: string;
-      viewportWidth: number;
-      viewportHeight: number;
-      posX: number;
-      posY: number;
-      width: number;
-      height: number;
-      status: string;
-      error: string;
-    }>
+    updates: UpdateFrameInput
   ): Promise<DesignCanvasFrame | undefined> {
+    const setValues: Record<string, unknown> = { updatedAt: Date.now() };
+    if (updates.label !== undefined) setValues.label = updates.label;
+    if (updates.prompt !== undefined) setValues.prompt = updates.prompt;
+    if (updates.generatedCode !== undefined) setValues.generatedCode = updates.generatedCode;
+    if (updates.viewportSize !== undefined) setValues.viewportSize = updates.viewportSize;
+    if (updates.viewportWidth !== undefined) setValues.viewportWidth = updates.viewportWidth;
+    if (updates.viewportHeight !== undefined) setValues.viewportHeight = updates.viewportHeight;
+    if (updates.posX !== undefined) setValues.posX = updates.posX;
+    if (updates.posY !== undefined) setValues.posY = updates.posY;
+    if (updates.width !== undefined) setValues.width = updates.width;
+    if (updates.height !== undefined) setValues.height = updates.height;
+    if (updates.status !== undefined) setValues.status = updates.status;
+    if (updates.error !== undefined) setValues.error = updates.error;
+
     const [row] = await db
       .update(designCanvasFrames)
-      .set({ ...updates, updatedAt: Date.now() } as any)
-      .where(eq(designCanvasFrames.id, frameId))
+      .set(setValues)
+      .where(and(eq(designCanvasFrames.id, frameId), eq(designCanvasFrames.projectId, projectId)))
       .returning();
-    return row as unknown as DesignCanvasFrame | undefined;
+    return row ? toFrame(row) : undefined;
   }
 
-  async deleteFrame(frameId: string): Promise<boolean> {
-    const result = await db
+  async deleteFrame(projectId: string, frameId: string): Promise<boolean> {
+    await db
       .delete(designCanvasFrames)
-      .where(eq(designCanvasFrames.id, frameId));
+      .where(and(eq(designCanvasFrames.id, frameId), eq(designCanvasFrames.projectId, projectId)));
     return true;
   }
 
-  async approveFrame(frameId: string): Promise<DesignCanvasFrame | undefined> {
-    return this.updateFrame(frameId, { status: "approved" });
+  async approveFrame(projectId: string, frameId: string): Promise<DesignCanvasFrame | undefined> {
+    return this.updateFrame(projectId, frameId, { status: "approved" });
   }
 
   async getAnnotations(projectId: string): Promise<DesignCanvasAnnotation[]> {
@@ -122,21 +203,10 @@ class DesignCanvasService extends BaseService {
       .select()
       .from(designCanvasAnnotations)
       .where(eq(designCanvasAnnotations.projectId, projectId));
-    return rows as unknown as DesignCanvasAnnotation[];
+    return rows.map(toAnnotation);
   }
 
-  async createAnnotation(data: {
-    projectId: string;
-    type?: string;
-    content: string;
-    posX?: number;
-    posY?: number;
-    width?: number;
-    height?: number;
-    arrowFrom?: { x: number; y: number };
-    arrowTo?: { x: number; y: number };
-    color?: string;
-  }): Promise<DesignCanvasAnnotation> {
+  async createAnnotation(data: CreateAnnotationInput): Promise<DesignCanvasAnnotation> {
     const id = randomUUID();
     const [row] = await db
       .insert(designCanvasAnnotations)
@@ -155,34 +225,36 @@ class DesignCanvasService extends BaseService {
         createdAt: Date.now(),
       })
       .returning();
-    return row as unknown as DesignCanvasAnnotation;
+    return toAnnotation(row);
   }
 
   async updateAnnotation(
+    projectId: string,
     annotationId: string,
-    updates: Partial<{
-      content: string;
-      posX: number;
-      posY: number;
-      width: number;
-      height: number;
-      arrowFrom: { x: number; y: number };
-      arrowTo: { x: number; y: number };
-      color: string;
-    }>
+    updates: UpdateAnnotationInput
   ): Promise<DesignCanvasAnnotation | undefined> {
+    const setValues: Record<string, unknown> = {};
+    if (updates.content !== undefined) setValues.content = updates.content;
+    if (updates.posX !== undefined) setValues.posX = updates.posX;
+    if (updates.posY !== undefined) setValues.posY = updates.posY;
+    if (updates.width !== undefined) setValues.width = updates.width;
+    if (updates.height !== undefined) setValues.height = updates.height;
+    if (updates.arrowFrom !== undefined) setValues.arrowFrom = updates.arrowFrom;
+    if (updates.arrowTo !== undefined) setValues.arrowTo = updates.arrowTo;
+    if (updates.color !== undefined) setValues.color = updates.color;
+
     const [row] = await db
       .update(designCanvasAnnotations)
-      .set(updates as any)
-      .where(eq(designCanvasAnnotations.id, annotationId))
+      .set(setValues)
+      .where(and(eq(designCanvasAnnotations.id, annotationId), eq(designCanvasAnnotations.projectId, projectId)))
       .returning();
-    return row as unknown as DesignCanvasAnnotation | undefined;
+    return row ? toAnnotation(row) : undefined;
   }
 
-  async deleteAnnotation(annotationId: string): Promise<boolean> {
+  async deleteAnnotation(projectId: string, annotationId: string): Promise<boolean> {
     await db
       .delete(designCanvasAnnotations)
-      .where(eq(designCanvasAnnotations.id, annotationId));
+      .where(and(eq(designCanvasAnnotations.id, annotationId), eq(designCanvasAnnotations.projectId, projectId)));
     return true;
   }
 

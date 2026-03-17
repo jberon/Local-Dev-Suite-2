@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { storage } from "../storage";
 import { securityScannerService } from "../services/security-scanner.service";
+import { computeSecurityScore } from "@shared/schema";
 
 const router = Router();
 
@@ -34,6 +35,7 @@ router.post("/:projectId/security/scan", async (req, res) => {
       highCount: 0,
       mediumCount: 0,
       lowCount: 0,
+      securityScore: computeSecurityScore(persisted),
     });
     return;
   }
@@ -70,13 +72,15 @@ router.post("/:projectId/security/scan", async (req, res) => {
     highCount: activeFindings.filter(f => f.severity === "high").length,
     mediumCount: activeFindings.filter(f => f.severity === "medium").length,
     lowCount: activeFindings.filter(f => f.severity === "low").length,
+    securityScore: computeSecurityScore(activeFindings),
   });
 });
 
 router.get("/:projectId/security/findings", async (req, res) => {
   const { projectId } = req.params;
   const findings = await storage.getSecurityFindings(projectId);
-  res.json(findings);
+  const score = computeSecurityScore(findings);
+  res.json({ findings, securityScore: score });
 });
 
 router.patch("/:projectId/security/findings/:findingId/dismiss", async (req, res) => {

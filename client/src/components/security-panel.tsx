@@ -6,6 +6,11 @@ import { Shield, ShieldAlert, ShieldCheck, ScanLine, Eye, EyeOff, ChevronDown, C
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { SecurityFinding } from "@shared/schema";
 
+interface FindingsResponse {
+  findings: SecurityFinding[];
+  securityScore: number;
+}
+
 const SEVERITY_CONFIG = {
   critical: { label: "Critical", className: "bg-red-500/15 text-red-500 border-red-500/20" },
   high: { label: "High", className: "bg-orange-500/15 text-orange-500 border-orange-500/20" },
@@ -35,13 +40,13 @@ export function SecurityPanel({ projectId }: SecurityPanelProps) {
 
   const [hasScanned, setHasScanned] = useState(false);
 
-  const findingsQuery = useQuery<SecurityFinding[]>({
+  const findingsQuery = useQuery<FindingsResponse>({
     queryKey: ["/api/projects", projectId, "security", "findings"],
     queryFn: async () => {
       const res = await fetch(`/api/projects/${projectId}/security/findings`);
       if (!res.ok) throw new Error("Failed to fetch findings");
       const data = await res.json();
-      if (data.length > 0) setHasScanned(true);
+      if (data.findings && data.findings.length > 0) setHasScanned(true);
       return data;
     },
     enabled: !!projectId,
@@ -68,7 +73,8 @@ export function SecurityPanel({ projectId }: SecurityPanelProps) {
     },
   });
 
-  const findings = findingsQuery.data || [];
+  const findings = findingsQuery.data?.findings || [];
+  const securityScore = findingsQuery.data?.securityScore ?? null;
   const activeFindings = findings.filter(f => !f.dismissed);
   const dismissedFindings = findings.filter(f => f.dismissed);
   const displayFindings = showDismissed ? findings : activeFindings;
@@ -111,11 +117,18 @@ export function SecurityPanel({ projectId }: SecurityPanelProps) {
                 ? "No issues found"
                 : `${activeFindings.length} issue${activeFindings.length !== 1 ? "s" : ""} found`}
             </p>
-            {findingsQuery.data && (
-              <p className="text-xs text-muted-foreground">
-                {dismissedFindings.length > 0 && `${dismissedFindings.length} dismissed`}
-              </p>
-            )}
+            <div className="flex items-center gap-2">
+              {securityScore !== null && (
+                <p className="text-xs text-muted-foreground" data-testid="text-security-score">
+                  Score: <span className={`font-medium ${securityScore >= 80 ? "text-emerald-500" : securityScore >= 50 ? "text-amber-500" : "text-red-500"}`}>{securityScore}/100</span>
+                </p>
+              )}
+              {dismissedFindings.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {dismissedFindings.length} dismissed
+                </p>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5">

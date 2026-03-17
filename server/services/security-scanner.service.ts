@@ -1,5 +1,6 @@
 import { BaseService } from "../lib/base-service";
 import type { SecurityFinding, SecurityScanResult } from "@shared/schema";
+import { computeSecurityScore } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 interface SecurityRule {
@@ -257,6 +258,7 @@ class SecurityScannerService extends BaseService {
       highCount: allFindings.filter(f => f.severity === "high").length,
       mediumCount: allFindings.filter(f => f.severity === "medium").length,
       lowCount: allFindings.filter(f => f.severity === "low").length,
+      securityScore: computeSecurityScore(allFindings),
     };
 
     this.log("Security scan completed", {
@@ -282,6 +284,7 @@ class SecurityScannerService extends BaseService {
       highCount: findings.filter(f => f.severity === "high").length,
       mediumCount: findings.filter(f => f.severity === "medium").length,
       lowCount: findings.filter(f => f.severity === "low").length,
+      securityScore: computeSecurityScore(findings),
     };
   }
 

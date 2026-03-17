@@ -46,17 +46,18 @@ export function HomeHeader() {
 
   const hasFiles = activeProject?.generatedFiles && activeProject.generatedFiles.length > 0;
 
-  const securityQuery = useQuery<SecurityFinding[]>({
+  const securityQuery = useQuery<{ findings: SecurityFinding[]; securityScore: number }>({
     queryKey: ["/api/projects", activeProjectId, "security", "findings"],
     queryFn: async () => {
       const res = await fetch(`/api/projects/${activeProjectId}/security/findings`);
-      if (!res.ok) return [];
+      if (!res.ok) return { findings: [], securityScore: 100 };
       return res.json();
     },
     enabled: !!activeProjectId,
     staleTime: 30000,
   });
-  const activeSecurityIssues = (securityQuery.data || []).filter(f => !f.dismissed);
+  const activeSecurityIssues = (securityQuery.data?.findings || []).filter(f => !f.dismissed);
+  const securityScore = securityQuery.data?.securityScore ?? null;
   const criticalHighCount = activeSecurityIssues.filter(f => f.severity === "critical" || f.severity === "high").length;
 
   const handleDownload = () => {
@@ -104,26 +105,28 @@ export function HomeHeader() {
         {activeProjectId && (
           <DeployStatusBadge projectId={activeProjectId} />
         )}
-        {activeProjectId && activeSecurityIssues.length > 0 && (
+        {activeProjectId && securityScore !== null && (
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 onClick={() => w.panels.setPanel("showSecurityPanel", true)}
                 className="flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-muted/50 transition-colors duration-200"
-                data-testid="badge-security-issues"
+                data-testid="badge-security-score"
               >
-                {criticalHighCount > 0 ? (
+                {securityScore >= 80 ? (
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                ) : criticalHighCount > 0 ? (
                   <ShieldAlert className="h-3.5 w-3.5 text-red-500" />
                 ) : (
                   <Shield className="h-3.5 w-3.5 text-amber-500" />
                 )}
-                <span className={`text-xs font-medium ${criticalHighCount > 0 ? "text-red-500" : "text-amber-500"}`}>
-                  {activeSecurityIssues.length}
+                <span className={`text-xs font-medium ${securityScore >= 80 ? "text-emerald-500" : securityScore >= 50 ? "text-amber-500" : "text-red-500"}`} data-testid="text-security-score-header">
+                  {securityScore}
                 </span>
               </button>
             </TooltipTrigger>
             <TooltipContent>
-              {activeSecurityIssues.length} security issue{activeSecurityIssues.length !== 1 ? "s" : ""} found
+              Security score: {securityScore}/100{activeSecurityIssues.length > 0 ? ` (${activeSecurityIssues.length} issue${activeSecurityIssues.length !== 1 ? "s" : ""})` : ""}
             </TooltipContent>
           </Tooltip>
         )}

@@ -71,6 +71,13 @@
       "when": 1773757124701,
       "tag": "0009_cooing_tarantula",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1773773804654,
+      "tag": "0010_loose_toxin",
+      "breakpoints": true
     }
   ]
 }

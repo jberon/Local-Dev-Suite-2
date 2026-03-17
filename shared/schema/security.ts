@@ -61,6 +61,25 @@ export const securityScanResultSchema = z.object({
   highCount: z.number(),
   mediumCount: z.number(),
   lowCount: z.number(),
+  securityScore: z.number(),
 });
 
 export type SecurityScanResult = z.infer<typeof securityScanResultSchema>;
+
+const SEVERITY_WEIGHTS: Record<string, number> = {
+  critical: 25,
+  high: 15,
+  medium: 8,
+  low: 3,
+  info: 1,
+};
+
+export function computeSecurityScore(findings: Array<{ severity: string; dismissed?: boolean }>): number {
+  const active = findings.filter(f => !f.dismissed);
+  if (active.length === 0) return 100;
+  let deductions = 0;
+  for (const f of active) {
+    deductions += SEVERITY_WEIGHTS[f.severity] || 1;
+  }
+  return Math.max(0, Math.min(100, 100 - deductions));
+}

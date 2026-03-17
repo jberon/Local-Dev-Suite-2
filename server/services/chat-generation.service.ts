@@ -73,6 +73,7 @@ import { diffGenerationService } from "./diff-generation.service";
 import { componentMemoryService } from "./component-memory.service";
 import { componentTemplateRegistryService } from "./component-template-registry.service";
 import { buildModeService, type BuildMode } from "./build-mode.service";
+import { continuousWorkService } from "./continuous-work.service";
 import type { ChangeScope } from "./change-scope-analyzer.service";
 import type { TargetedPatchResult } from "./diff-generation.service";
 
@@ -383,10 +384,11 @@ interface CodeProcessingResult {
 async function processAndValidateCode(
   rawCode: string,
   settings: LLMSettings,
-  sse: SSEWriter
+  sse: SSEWriter,
+  skipQualityPipeline: boolean = false
 ): Promise<CodeProcessingResult | null> {
   if (hasMultiFileMarkers(rawCode)) {
-    return processMultiFileCode(rawCode, settings, sse);
+    return processMultiFileCode(rawCode, settings, sse, skipQualityPipeline);
   }
 
   let codeFromMarkdown = extractCodeFromLLMResponse(rawCode);
@@ -403,17 +405,18 @@ async function processAndValidateCode(
     return null;
   }
 
-  return processSingleFileCode(cleanedCode, limitations, settings, sse);
+  return processSingleFileCode(cleanedCode, limitations, settings, sse, skipQualityPipeline);
 }
 
 async function processMultiFileCode(
   rawCode: string,
   settings: LLMSettings,
-  sse: SSEWriter
+  sse: SSEWriter,
+  skipQualityPipeline: boolean = false
 ): Promise<CodeProcessingResult | null> {
   const files = parseMultiFileCode(rawCode);
   if (files.length === 0) {
-    return processSingleFileCode(rawCode, [], settings, sse);
+    return processSingleFileCode(rawCode, [], settings, sse, skipQualityPipeline);
   }
 
   sse.write({ type: "status", message: `Parsed ${files.length} files, validating...` });
@@ -433,14 +436,20 @@ async function processMultiFileCode(
 
   const { limitations } = extractLLMLimitations(entryCode);
 
-  sse.write({ type: "status", message: "Running quality checks on entry file..." });
+  let qualityReport: { totalIssuesFixed: number; fixedCode: string; overallScore: number; summary: string; passResults: any[] } | null = null;
+  let cleanedEntryCode = entryCode;
+  let wasAutoFixed = false;
 
-  const qualityReport = await codeQualityPipelineService.analyzeAndFix(entryCode);
-  let cleanedEntryCode = qualityReport.totalIssuesFixed > 0 ? qualityReport.fixedCode : entryCode;
-  let wasAutoFixed = qualityReport.totalIssuesFixed > 0;
+  if (!skipQualityPipeline) {
+    sse.write({ type: "status", message: "Running quality checks on entry file..." });
 
-  if (wasAutoFixed) {
-    sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) in entry file` });
+    qualityReport = await codeQualityPipelineService.analyzeAndFix(entryCode);
+    cleanedEntryCode = qualityReport.totalIssuesFixed > 0 ? qualityReport.fixedCode : entryCode;
+    wasAutoFixed = qualityReport.totalIssuesFixed > 0;
+
+    if (wasAutoFixed) {
+      sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) in entry file` });
+    }
   }
 
   const validation = validateCodeSyntax(cleanedEntryCode);
@@ -484,7 +493,8 @@ async function processSingleFileCode(
   code: string,
   limitations: string[],
   settings: LLMSettings,
-  sse: SSEWriter
+  sse: SSEWriter,
+  skipQualityPipeline: boolean = false
 ): Promise<CodeProcessingResult | null> {
   let cleanedCode = code;
 
@@ -492,22 +502,26 @@ async function processSingleFileCode(
     return null;
   }
 
-  sse.write({ type: "status", message: "Running quality checks..." });
+  let qualityReport: { totalIssuesFixed: number; fixedCode: string; overallScore: number; summary: string; passResults: any[] } | null = null;
 
-  const qualityReport = await codeQualityPipelineService.analyzeAndFix(cleanedCode);
+  if (!skipQualityPipeline) {
+    sse.write({ type: "status", message: "Running quality checks..." });
 
-  if (qualityReport.totalIssuesFixed > 0) {
-    cleanedCode = qualityReport.fixedCode;
-    sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) (quality score: ${qualityReport.overallScore}/100)` });
-  }
+    qualityReport = await codeQualityPipelineService.analyzeAndFix(cleanedCode);
 
-  if (qualityReport.overallScore < 50) {
-    sse.write({ type: "quality_report", report: { score: qualityReport.overallScore, issues: qualityReport.passResults.flatMap((p: { issuesFound: Array<{ fixed: boolean; message: string }> }) => p.issuesFound.filter((i: { fixed: boolean; message: string }) => !i.fixed).map((i: { fixed: boolean; message: string }) => i.message)), summary: qualityReport.summary } });
+    if (qualityReport.totalIssuesFixed > 0) {
+      cleanedCode = qualityReport.fixedCode;
+      sse.write({ type: "status", message: `Auto-fixed ${qualityReport.totalIssuesFixed} issue(s) (quality score: ${qualityReport.overallScore}/100)` });
+    }
+
+    if (qualityReport.overallScore < 50) {
+      sse.write({ type: "quality_report", report: { score: qualityReport.overallScore, issues: qualityReport.passResults.flatMap((p: { issuesFound: Array<{ fixed: boolean; message: string }> }) => p.issuesFound.filter((i: { fixed: boolean; message: string }) => !i.fixed).map((i: { fixed: boolean; message: string }) => i.message)), summary: qualityReport.summary } });
+    }
   }
 
   const validation = validateCodeSyntax(cleanedCode);
   let retryCount = 0;
-  let wasAutoFixed = qualityReport.totalIssuesFixed > 0;
+  let wasAutoFixed = qualityReport ? qualityReport.totalIssuesFixed > 0 : false;
 
   if (!validation.valid && validation.errors.length > 0 && sse.isConnected()) {
     sse.write({ type: "status", message: "Found remaining issues, attempting LLM-based fix..." });
@@ -576,7 +590,7 @@ async function handleSuccessfulGeneration(
   startTime: number,
   generationStartTime: number,
   builderConfig: { model: string; temperature: number },
-  qualityReport: { overallScore: number; totalIssuesFixed: number; fixedCode: string; passResults: Array<{ issuesFound: Array<{ fixed: boolean; message: string }> }>; summary: string },
+  qualityReport: { overallScore: number; totalIssuesFixed: number; fixedCode: string; passResults: Array<{ issuesFound: Array<{ fixed: boolean; message: string }> }>; summary: string } | null,
   wasAutoFixed: boolean,
   retryCount: number,
   limitations: string[],
@@ -601,7 +615,7 @@ async function handleSuccessfulGeneration(
   }
 
   errorPatternLearningService.recordSuccess(builderConfig.model);
-  smartFallbackService.recordLocalResult(projectId, qualityReport.overallScore, true);
+  smartFallbackService.recordLocalResult(projectId, qualityReport?.overallScore ?? 80, true);
 
   let responseMessage = "I've generated the app for you. Check the preview panel to see it in action!";
   if (wasFixed) {
@@ -617,7 +631,7 @@ async function handleSuccessfulGeneration(
   }
 
   const fallbackDecision = smartFallbackService.evaluateQuality(
-    projectId, qualityReport.overallScore, wasFixed, retryCount
+    projectId, qualityReport?.overallScore ?? 80, wasFixed, retryCount
   );
   if (fallbackDecision.shouldFallback && !isCloud) {
     sse.write({
@@ -763,7 +777,7 @@ async function handleSuccessfulGeneration(
       if (firstStep) {
         sequentialBuildService.completeStep(buildPipelineId, firstStep.step.id, {
           code: finalCode,
-          qualityScore: qualityReport.overallScore,
+          qualityScore: qualityReport?.overallScore ?? 80,
           healthPassed: true,
         });
       }
@@ -830,7 +844,7 @@ async function handleSuccessfulGeneration(
     const hookResults = await hooksService.fireHooks(projectId, "post-generation", {
       code: finalCode,
       prompt: content,
-      qualityScore: qualityReport.overallScore,
+      qualityScore: qualityReport?.overallScore ?? 80,
     });
     if (hookResults.length > 0) {
       sse.write({ type: "hooks_executed", event: "post-generation", count: hookResults.length });
@@ -1300,11 +1314,6 @@ export class ChatGenerationService extends BaseService {
 
     generationTracker.start(projectId, content);
 
-    const skipWebSearch = buildMode === "quick-fix" || (!buildMode && buildModeService.getMode(projectId) === "quick-fix");
-    const { webSearchContext, webSearchUsed } = skipWebSearch
-      ? { webSearchContext: "", webSearchUsed: false }
-      : await performWebSearch(content, settings, sse);
-
     projectStateService.initializeState(projectId);
 
     let routingDecision: {
@@ -1355,6 +1364,7 @@ export class ChatGenerationService extends BaseService {
       description: modeProfile.description,
       estimatedTime: modeProfile.estimatedTime,
       autoDetected: !buildMode,
+      enableContinuousWork: !!modeProfile.enableContinuousWork,
     });
 
     if (routingDecision) {
@@ -1366,6 +1376,10 @@ export class ChatGenerationService extends BaseService {
         routingDecision.bestOfN_count = Math.max(routingDecision.bestOfN_count, modeProfile.bestOfNCount);
       }
     }
+
+    const { webSearchContext, webSearchUsed } = modeProfile.skipWebSearch
+      ? { webSearchContext: "", webSearchUsed: false }
+      : await performWebSearch(content, settings, sse);
 
     const { decomposedPrompt, buildPipelineId } = analyzeAndDecompose(
       projectId, content, project.generatedCode, sse, routingDecision?.useDecomposition
@@ -1750,7 +1764,7 @@ export class ChatGenerationService extends BaseService {
       } catch (_) {}
     }
 
-    const processingResult = await processAndValidateCode(fullContent, settings, sse);
+    const processingResult = await processAndValidateCode(fullContent, settings, sse, !!modeProfile.skipQualityPipeline);
 
     if (processingResult === null) {
       const endTime = Date.now();
@@ -1766,6 +1780,30 @@ export class ChatGenerationService extends BaseService {
 
       if (injectedRecommendations.length > 0) {
         pendingRecommendationStore.set(projectId, injectedRecommendations);
+      }
+
+      if (modeProfile.enableContinuousWork) {
+        try {
+          const cwSession = await continuousWorkService.startSession(projectId, {
+            focusAreas: ["features", "quality"],
+            pace: "balanced",
+            maxIterations: 3,
+          });
+          sse.write({
+            type: "deep_build_continuous",
+            message: "Deep Build complete — continuous work session started for iterative refinement.",
+            sessionId: cwSession.projectId,
+            phase: cwSession.phase,
+          });
+          logger.info("[deep-build] Continuous work session started", { projectId, phase: cwSession.phase });
+        } catch (cwErr: unknown) {
+          logger.warn("[deep-build] Could not start continuous work session", { message: getErrorMessage(cwErr) });
+          sse.write({
+            type: "deep_build_hint",
+            message: "Deep Build complete — continuous work mode is available for further iterations.",
+            enableContinuousWork: true,
+          });
+        }
       }
     } else {
       const validation = validateCodeSyntax(processingResult.cleanedCode);

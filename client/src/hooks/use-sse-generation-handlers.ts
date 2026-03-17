@@ -434,6 +434,13 @@ export async function processChatStream(
               const modeLabel = data.label || data.mode;
               const autoTag = data.autoDetected ? " (auto)" : "";
               setGenerationPhase(`${modeLabel}${autoTag} — ${data.estimatedTime}`);
+              if (data.enableContinuousWork) {
+                setGenerationPhase(`${modeLabel} — Deep pipeline active`);
+              }
+            } else if (data.type === "deep_build_continuous") {
+              setGenerationPhase("Deep Build complete — continuous refinement active");
+            } else if (data.type === "deep_build_hint") {
+              setGenerationPhase("Deep Build complete — continuous work available");
             } else if (data.type === "scope_analysis") {
               const strategyLabel = data.strategy === "targeted-patch"
                 ? "Surgical patch"

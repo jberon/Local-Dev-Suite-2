@@ -26,6 +26,19 @@ import {
 
 type BuildMode = "quick-fix" | "build" | "deep-build";
 
+function estimateComplexity(text: string): BuildMode {
+  if (!text.trim()) return "build";
+  const words = text.trim().split(/\s+/).length;
+  const lower = text.toLowerCase();
+  const quickKeywords = ["fix", "bug", "typo", "change color", "rename", "tweak", "adjust", "update text", "padding", "margin", "font", "align"];
+  const deepKeywords = ["full app", "entire", "complete", "multiple pages", "dashboard with", "build me a", "create a full", "e-commerce", "social media", "complex", "advanced", "multi-step", "authentication and", "with database"];
+  const hasQuickMatch = quickKeywords.some(k => lower.includes(k));
+  const hasDeepMatch = deepKeywords.some(k => lower.includes(k));
+  if (hasQuickMatch && words <= 15 && !hasDeepMatch) return "quick-fix";
+  if (hasDeepMatch || words > 60) return "deep-build";
+  return "build";
+}
+
 const BUILD_MODES: Array<{
   value: BuildMode;
   label: string;
@@ -102,6 +115,25 @@ export function PromptComposer({
 
   const activeModeConfig = BUILD_MODES.find(m => m.value === buildMode)!;
   const ActiveIcon = activeModeConfig.icon;
+  const suggestedMode = estimateComplexity(prompt);
+  const [userOverrode, setUserOverrode] = useState(false);
+
+  useEffect(() => {
+    if (!userOverrode && prompt.trim()) {
+      setBuildMode(suggestedMode);
+    }
+  }, [suggestedMode, userOverrode, prompt]);
+
+  useEffect(() => {
+    if (!prompt.trim()) {
+      setUserOverrode(false);
+    }
+  }, [prompt]);
+
+  const handleModeSelect = (mode: BuildMode) => {
+    setBuildMode(mode);
+    setUserOverrode(true);
+  };
 
   return (
     <div className="w-full max-w-[600px] space-y-3">
@@ -109,17 +141,20 @@ export function PromptComposer({
         {BUILD_MODES.map((m) => {
           const Icon = m.icon;
           const isActive = buildMode === m.value;
+          const isSuggested = prompt.trim() && suggestedMode === m.value && !isActive;
           return (
             <Tooltip key={m.value}>
               <TooltipTrigger asChild>
                 <button
-                  onClick={() => setBuildMode(m.value)}
+                  onClick={() => handleModeSelect(m.value)}
                   disabled={isGenerating}
                   aria-pressed={isActive}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+                  className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
                     isActive
                       ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                      : isSuggested
+                        ? "text-primary/70 ring-1 ring-primary/20 hover:bg-background/50"
+                        : "text-muted-foreground hover:text-foreground hover:bg-background/50"
                   }`}
                   data-testid={`build-mode-${m.value}`}
                 >
@@ -134,6 +169,9 @@ export function PromptComposer({
                   <Clock className="h-3 w-3" />
                   {m.estimatedTime}
                 </p>
+                {isSuggested && (
+                  <p className="text-xs text-primary mt-1 font-medium">Suggested for this prompt</p>
+                )}
               </TooltipContent>
             </Tooltip>
           );

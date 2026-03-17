@@ -141,7 +141,9 @@ export function useLocalBuild({ projectId, toast, autoStart = false, generatedFi
         toast({ title: "Dev Server Active", description: `Already running at localhost:${runData.port}` });
         return;
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[local-build] Failed to check running dev server status", err);
+    }
 
     setLocalBuildStatus("writing");
     setLocalBuildLogs(["Starting local build..."]);
@@ -221,7 +223,9 @@ export function useLocalBuild({ projectId, toast, autoStart = false, generatedFi
         try {
           const data = JSON.parse((e as MessageEvent).data);
           errorMsg = data.message || errorMsg;
-        } catch {}
+        } catch {
+          // JSON.parse of SSE error data may fail for non-JSON payloads; errorMsg default is used
+        }
         handleBuildError(errorMsg);
       });
 
@@ -305,7 +309,9 @@ export function useLocalBuild({ projectId, toast, autoStart = false, generatedFi
           startRuntimeLogStream(pid);
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn("[local-build] Failed to check if dev server is running (non-blocking)", err);
+      })
       .finally(() => {
         isCheckingRunningRef.current = false;
         setIsCheckingRunning(false);

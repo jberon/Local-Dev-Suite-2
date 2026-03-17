@@ -748,7 +748,9 @@ async function handleSuccessfulGeneration(
 
     if (existingCode) {
       for (const file of filesToTrack) {
-        componentMemoryService.recordProjectOutcome(projectId, file.path, "regenerated").catch(() => {});
+        componentMemoryService.recordProjectOutcome(projectId, file.path, "regenerated").catch((err) => {
+          logger.warn("[component-memory] recordProjectOutcome failed (non-blocking)", { projectId, path: file.path, error: getErrorMessage(err) });
+        });
       }
     }
   } catch (trackErr: unknown) {
@@ -1497,7 +1499,9 @@ export class ChatGenerationService extends BaseService {
         const namePattern = new RegExp(`\\b${rec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
         const wasKept = namePattern.test(currentCode);
         const outcome = wasKept ? "kept" : "modified";
-        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch(() => {});
+        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch((err) => {
+          logger.warn("[component-memory] recordCrossProjectReuse failed (non-blocking)", { componentId: rec.componentId, error: getErrorMessage(err) });
+        });
       }
     }
     try {
@@ -1916,7 +1920,9 @@ export class ChatGenerationService extends BaseService {
         const namePattern = new RegExp(`\\b${rec.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
         const wasKept = namePattern.test(currentCode);
         const outcome = wasKept ? "kept" : "modified";
-        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch(() => {});
+        componentMemoryService.recordCrossProjectReuse(rec.componentId, outcome).catch((err) => {
+          logger.warn("[component-memory] recordCrossProjectReuse failed (non-blocking)", { componentId: rec.componentId, error: getErrorMessage(err) });
+        });
       }
     }
 
@@ -2090,7 +2096,9 @@ export class ChatGenerationService extends BaseService {
             const oldContent = oldContentMap.get(file.path);
             const outcome: "kept" | "modified" = (oldContent !== undefined && oldContent === file.content)
               ? "kept" : "modified";
-            componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch(() => {});
+            componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch((err) => {
+              logger.warn("[component-memory] recordProjectOutcome failed (non-blocking)", { projectId, path: file.path, error: getErrorMessage(err) });
+            });
           }
         } catch (trackErr: unknown) {
           logger.warn("[component-memory] Refinement tracking failed (non-blocking)", { message: getErrorMessage(trackErr) });

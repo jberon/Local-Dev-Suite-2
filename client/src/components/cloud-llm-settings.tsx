@@ -158,7 +158,9 @@ export function CloudLLMSettings({ settings, onSettingsChange }: CloudLLMSetting
             setLocalSettings(prev => ({ ...prev, ...data }));
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn("[cloud-settings] Failed to fetch cloud settings from server (non-blocking)", err);
+        });
     }
   }, [isOpen]);
 

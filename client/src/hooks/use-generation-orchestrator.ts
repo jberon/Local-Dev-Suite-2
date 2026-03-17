@@ -290,7 +290,9 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
           await apiRequest("POST", `/api/projects/${projectId}/chat`, {
             content,
             settings,
-          }).catch(() => {});
+          }).catch((err) => {
+            console.warn("[generation] Chat message send failed (non-blocking)", getErrorMessage(err));
+          });
 
           setGenerationPhase("Generating database schema...");
 

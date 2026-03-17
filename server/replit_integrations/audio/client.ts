@@ -96,8 +96,16 @@ export async function convertToWav(audioBuffer: Buffer): Promise<Buffer> {
     return await readFile(outputPath);
   } finally {
     // Clean up temp files
-    await unlink(inputPath).catch(() => {});
-    await unlink(outputPath).catch(() => {});
+    await unlink(inputPath).catch((err) => {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.debug("[audio] Failed to remove temp input file", inputPath, (err as Error).message);
+      }
+    });
+    await unlink(outputPath).catch((err) => {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.debug("[audio] Failed to remove temp output file", outputPath, (err as Error).message);
+      }
+    });
   }
 }
 

@@ -149,7 +149,9 @@ export function registerChatRoutes(router: Router): void {
       for (const file of allFiles) {
         if (file.path) {
           const outcome: "kept" | "modified" = affectedPaths.has(file.path) ? "modified" : "kept";
-          componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch(() => {});
+          componentMemoryService.recordProjectOutcome(projectId, file.path, outcome).catch((err) => {
+            logger.warn("[component-memory] recordProjectOutcome failed (non-blocking)", { projectId, path: file.path, error: getErrorMessage(err) });
+          });
         }
       }
     } catch (outcomeErr) {

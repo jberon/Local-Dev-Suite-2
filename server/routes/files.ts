@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { z } from "zod";
 import { asyncHandler } from "../lib/async-handler";
 import { getErrorMessage } from "../lib/errors";
+import { logger } from "../lib/logger";
 import { snapshotService } from "../services/snapshot.service";
 
 const router = Router();
@@ -37,7 +38,9 @@ router.patch("/:id/files", asyncHandler(async (req, res) => {
       generatedFiles: files,
     });
 
-    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File edited: ${parsed.data.path}`).catch(() => {});
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File edited: ${parsed.data.path}`).catch((err) => {
+      logger.warn("[snapshot] Capture failed after file edit (non-blocking)", { projectId: req.params.id, error: getErrorMessage(err) });
+    });
 
     res.json(updatedProject);
   } catch (error: unknown) {
@@ -70,7 +73,9 @@ router.post("/:id/files", asyncHandler(async (req, res) => {
       generatedFiles: files,
     });
 
-    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File created: ${parsed.data.path}`).catch(() => {});
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File created: ${parsed.data.path}`).catch((err) => {
+      logger.warn("[snapshot] Capture failed after file create (non-blocking)", { projectId: req.params.id, error: getErrorMessage(err) });
+    });
 
     res.json(updatedProject);
   } catch (error: unknown) {
@@ -108,7 +113,9 @@ router.delete("/:id/files", asyncHandler(async (req, res) => {
       generatedFiles: files,
     });
 
-    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File deleted: ${filePath}`).catch(() => {});
+    snapshotService.captureSnapshot(req.params.id, "manual_edit", `File deleted: ${filePath}`).catch((err) => {
+      logger.warn("[snapshot] Capture failed after file delete (non-blocking)", { projectId: req.params.id, error: getErrorMessage(err) });
+    });
 
     res.json(updatedProject);
   } catch (error: unknown) {

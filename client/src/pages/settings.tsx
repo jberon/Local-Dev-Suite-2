@@ -67,7 +67,9 @@ function loadSettings(): LLMSettings {
       const result = llmSettingsSchema.safeParse(parsed);
       if (result.success) return result.data;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[settings] Failed to load LLM settings from localStorage", err);
+  }
   return defaultSettings;
 }
 
@@ -79,7 +81,9 @@ function loadDualModelSettings(): DualModelSettingsType {
       const result = dualModelSettingsSchema.safeParse(parsed);
       if (result.success) return result.data;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[settings] Failed to load dual model settings from localStorage", err);
+  }
   return defaultDualModelSettings;
 }
 
@@ -129,7 +133,9 @@ export default function SettingsPage() {
           setCloudSettings(prev => ({ ...prev, ...data }));
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn("[settings] Failed to fetch cloud settings from server (non-blocking)", err);
+      });
   }, []);
 
   const saveConnectionSettings = useCallback(() => {

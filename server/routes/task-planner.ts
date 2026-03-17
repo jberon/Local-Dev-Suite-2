@@ -52,6 +52,12 @@ router.post("/:projectId/tasks", asyncHandler(async (req, res) => {
 
   logger.info("Project task created", { taskId: task.id, projectId: req.params.projectId });
   res.status(201).json(task);
+
+  if (task.status === "draft" && req.query.autoplan !== "false") {
+    taskPlannerService.planTask(req.params.projectId, task.id).catch(err => {
+      logger.warn("Auto-plan on create failed", { taskId: task.id, error: String(err) });
+    });
+  }
 }));
 
 const updateTaskSchema = z.object({
@@ -118,6 +124,11 @@ router.get("/:projectId/tasks/stream", asyncHandler(async (req, res) => {
   const tasks = await storage.getProjectTasks(req.params.projectId);
   const jobs = taskPlannerService.getActiveJobs().filter(j => j.projectId === req.params.projectId);
   sse.sendData({ type: "initial_state", tasks, planningJobs: jobs });
+}));
+
+router.post("/:projectId/tasks/plan-all", asyncHandler(async (req, res) => {
+  taskPlannerService.planUnplannedTasks(req.params.projectId);
+  res.json({ status: "triggered" });
 }));
 
 router.post("/:projectId/tasks/reorder", asyncHandler(async (req, res) => {

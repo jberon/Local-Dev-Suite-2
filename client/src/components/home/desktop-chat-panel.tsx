@@ -109,14 +109,9 @@ export function DesktopChatPanel({
       const res = await apiRequest("POST", `/api/projects/${activeProjectId}/tasks`, { title, description });
       return res.json();
     },
-    onSuccess: async (task) => {
+    onSuccess: (task) => {
       queryClient.invalidateQueries({ queryKey: ["/api/projects", activeProjectId, "tasks"] });
       toast({ title: "Task queued", description: task.title });
-      if (activeProjectId) {
-        try {
-          await apiRequest("POST", `/api/projects/${activeProjectId}/tasks/${task.id}/plan`);
-        } catch {}
-      }
     },
     onError: () => {
       toast({ title: "Failed to queue task", variant: "destructive" });

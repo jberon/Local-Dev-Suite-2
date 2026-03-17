@@ -78,6 +78,34 @@ class TaskPlannerService extends BaseService {
     return false;
   }
 
+  async planUnplannedTasks(projectId: string): Promise<void> {
+    try {
+      const tasks = await storage.getProjectTasks(projectId);
+      const draftTasks = tasks.filter(
+        (t) => t.status === "draft" && !this.activeJobs.has(t.id)
+      );
+      for (const task of draftTasks) {
+        this.planTask(projectId, task.id).catch((err) => {
+          this.logger.warn("Background planning failed for task", {
+            taskId: task.id,
+            error: getErrorMessage(err),
+          });
+        });
+      }
+      if (draftTasks.length > 0) {
+        this.logger.info("Auto-triggered background planning", {
+          projectId,
+          count: draftTasks.length,
+        });
+      }
+    } catch (err) {
+      this.logger.warn("Failed to check for unplanned tasks", {
+        projectId,
+        error: getErrorMessage(err),
+      });
+    }
+  }
+
   async planTask(projectId: string, taskId: string): Promise<void> {
     const task = await storage.getProjectTask(taskId);
     if (!task) {
@@ -103,7 +131,7 @@ class TaskPlannerService extends BaseService {
     this.abortControllers.set(taskId, abortController);
 
     await storage.updateProjectTask(taskId, { status: "planning" });
-    this.broadcast(projectId, "task_planning_start", { taskId, title: task.title });
+    this.broadcast(projectId, "planning_started", { taskId, title: task.title });
 
     try {
       const client = getActiveLLMClient();
@@ -129,23 +157,30 @@ class TaskPlannerService extends BaseService {
       }
 
       const content = response.choices?.[0]?.message?.content ?? "";
+      this.broadcast(projectId, "planning_progress", {
+        taskId,
+        title: task.title,
+        phase: "parsing",
+      });
+
       const parsed = safeParseJSON(content, llmTaskPlanResponseSchema);
 
-      if (parsed) {
+      if (parsed.success) {
+        const instructions = parsed.data;
         await storage.updateProjectTask(taskId, {
           status: "planned",
-          aiInstructions: parsed,
+          aiInstructions: instructions,
         });
         job.status = "completed";
         job.completedAt = Date.now();
-        this.broadcast(projectId, "task_planning_complete", {
+        this.broadcast(projectId, "planning_complete", {
           taskId,
           title: task.title,
-          instructions: parsed,
+          instructions,
         });
-        this.logger.info("Task planning completed", { taskId, steps: parsed.steps.length });
+        this.logger.info("Task planning completed", { taskId, steps: instructions.steps?.length ?? 0 });
       } else {
-        throw new Error("Failed to parse LLM planning response");
+        throw new Error(`Failed to parse LLM planning response: ${parsed.error}`);
       }
     } catch (err) {
       if (abortController.signal.aborted) return;
@@ -156,7 +191,7 @@ class TaskPlannerService extends BaseService {
       job.completedAt = Date.now();
 
       await storage.updateProjectTask(taskId, { status: "draft" });
-      this.broadcast(projectId, "task_planning_failed", {
+      this.broadcast(projectId, "planning_failed", {
         taskId,
         title: task.title,
         error: errorMsg,

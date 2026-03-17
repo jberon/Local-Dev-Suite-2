@@ -254,19 +254,7 @@ export class RuntimeAutoFixEngine {
     }
 
     if (error.type === "type" && /Type '.*' is not assignable/i.test(error.message)) {
-      if (errorLine && error.line) {
-        const fixedLine = errorLine.replace(/= (.+?);/, "= $1 as unknown;");
-        if (fixedLine !== errorLine) {
-          return {
-            file: error.file!,
-            oldContent: errorLine,
-            newContent: `${fixedLine} // TODO: Fix type mismatch properly`,
-            lineStart: error.line,
-            lineEnd: error.line,
-            description: "Add type assertion to fix type mismatch (needs manual review)"
-          };
-        }
-      }
+      return null;
     }
 
     if (error.type === "syntax" && /Missing semicolon/i.test(error.message)) {

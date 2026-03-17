@@ -28,6 +28,31 @@ type StorageSchema = {
 
 type StorageKey = keyof StorageSchema | (string & {});
 
+type StorageValidator = (value: unknown) => boolean;
+
+const STORAGE_VALIDATORS: Partial<Record<string, StorageValidator>> = {
+  "theme": (v): v is "light" | "dark" => v === "light" || v === "dark",
+  "localforge-air-gap-mode": (v): v is boolean => typeof v === "boolean",
+  "localforge-first-run-dismissed": (v): v is boolean => typeof v === "boolean",
+  "localforge_onboarding_completed": (v): v is boolean => typeof v === "boolean",
+  "localforge-onboarding-skipped": (v): v is boolean => typeof v === "boolean",
+  "onboarding-complete": (v): v is boolean => typeof v === "boolean",
+  "agent-audio-enabled": (v): v is boolean => typeof v === "boolean",
+  "localforge-experience-level": (v): v is string => typeof v === "string",
+  "localforge-llm-settings": (v) => typeof v === "object" && v !== null && !Array.isArray(v),
+  "localforge-session": (v) =>
+    typeof v === "object" && v !== null && "timestamp" in v && typeof (v as Record<string, unknown>).timestamp === "number",
+};
+
+function getValidator(key: string): StorageValidator | undefined {
+  if (STORAGE_VALIDATORS[key]) return STORAGE_VALIDATORS[key];
+  if (key.startsWith("localforge-project-versions-"))
+    return (v) => Array.isArray(v);
+  if (key.startsWith("localforge-settings-") || key.startsWith("localforge-dual-model-") || key.startsWith("localforge-cloud-"))
+    return (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  return undefined;
+}
+
 class StorageService {
   private available: boolean;
 
@@ -56,8 +81,17 @@ class StorageService {
       const raw = localStorage.getItem(key);
       if (raw === null) return fallback as ReturnVal;
       try {
-        return JSON.parse(raw) as ReturnVal;
+        const parsed: unknown = JSON.parse(raw);
+        const validator = getValidator(key);
+        if (validator && !validator(parsed)) {
+          return fallback as ReturnVal;
+        }
+        return parsed as ReturnVal;
       } catch {
+        const validator = getValidator(key);
+        if (validator && !validator(raw)) {
+          return fallback as ReturnVal;
+        }
         return raw as ReturnVal;
       }
     } catch {

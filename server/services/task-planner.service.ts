@@ -44,19 +44,18 @@ class TaskPlannerService extends BaseService {
   private registerEventListeners(): void {
     const onGenStarted = (payload: { projectId: string }) => {
       this.generationActive.add(payload.projectId);
-      this.logger.debug("Generation active, deferring planning", { projectId: payload.projectId });
+      this.logger.debug("Generation started, planning runs at reduced priority", { projectId: payload.projectId });
     };
 
     const onGenCompleted = (payload: { projectId: string }) => {
       this.generationActive.delete(payload.projectId);
-      this.logger.info("Generation completed, triggering deferred planning", { projectId: payload.projectId });
-      this.drainPendingQueue(payload.projectId);
+      this.logger.info("Generation completed, checking for unplanned tasks", { projectId: payload.projectId });
       this.planUnplannedTasks(payload.projectId);
     };
 
     const onGenFailed = (payload: { projectId: string }) => {
       this.generationActive.delete(payload.projectId);
-      this.drainPendingQueue(payload.projectId);
+      this.planUnplannedTasks(payload.projectId);
     };
 
     this.eventUnsubs.push(eventBus.on("generation:started", onGenStarted));
@@ -68,27 +67,37 @@ class TaskPlannerService extends BaseService {
     return this.generationActive.has(projectId);
   }
 
-  private drainPendingQueue(projectId: string): void {
-    const pending = this.pendingPlanQueue.filter(p => p.projectId === projectId);
-    this.pendingPlanQueue = this.pendingPlanQueue.filter(p => p.projectId !== projectId);
-    for (const item of pending) {
-      this.planTask(item.projectId, item.taskId).catch(err => {
-        this.logger.warn("Deferred planning failed", { taskId: item.taskId, error: getErrorMessage(err) });
-      });
-    }
-  }
-
   requestPlanning(projectId: string, taskId: string): void {
-    if (this.generationActive.has(projectId)) {
-      this.logger.info("Generation active, queuing planning for later", { projectId, taskId });
+    if (this.activeJobs.has(taskId)) {
+      this.logger.debug("Planning already in progress for task", { taskId });
+      return;
+    }
+
+    const activeForProject = Array.from(this.activeJobs.values()).filter(
+      j => j.projectId === projectId && j.status === "planning"
+    );
+    if (activeForProject.length >= 1 && this.generationActive.has(projectId)) {
+      this.logger.info("Queuing planning (1 already active during build)", { projectId, taskId });
       if (!this.pendingPlanQueue.some(p => p.taskId === taskId)) {
         this.pendingPlanQueue.push({ projectId, taskId });
       }
-      this.broadcast(projectId, "planning_deferred", { taskId, reason: "generation_active" });
-    } else {
-      this.planTask(projectId, taskId).catch(err => {
-        this.logger.warn("Planning request failed", { taskId, error: getErrorMessage(err) });
-      });
+      return;
+    }
+
+    const lowPriority = this.generationActive.has(projectId);
+    this.planTask(projectId, taskId, lowPriority).then(() => {
+      this.drainNextPending(projectId);
+    }).catch(err => {
+      this.logger.warn("Planning request failed", { taskId, error: getErrorMessage(err) });
+      this.drainNextPending(projectId);
+    });
+  }
+
+  private drainNextPending(projectId: string): void {
+    const idx = this.pendingPlanQueue.findIndex(p => p.projectId === projectId);
+    if (idx !== -1) {
+      const next = this.pendingPlanQueue.splice(idx, 1)[0];
+      this.requestPlanning(next.projectId, next.taskId);
     }
   }
 
@@ -166,7 +175,7 @@ class TaskPlannerService extends BaseService {
     }
   }
 
-  async planTask(projectId: string, taskId: string): Promise<void> {
+  async planTask(projectId: string, taskId: string, lowPriority = false): Promise<void> {
     const task = await storage.getProjectTask(taskId);
     if (!task) {
       this.logger.warn("Task not found for planning", { taskId });
@@ -202,6 +211,7 @@ class TaskPlannerService extends BaseService {
       const codeContext = this.buildCodeContext(project);
       const userPrompt = this.buildPlanningPrompt(task, codeContext);
 
+      this.logger.info("Starting LLM planning", { taskId, lowPriority });
       const response = await client.chat.completions.create({
         model: LLM_DEFAULTS.model,
         messages: [
@@ -209,7 +219,7 @@ class TaskPlannerService extends BaseService {
           { role: "user", content: userPrompt },
         ],
         temperature: 0.3,
-        max_tokens: 4096,
+        max_tokens: lowPriority ? 2048 : 4096,
       });
 
       if (abortController.signal.aborted) {

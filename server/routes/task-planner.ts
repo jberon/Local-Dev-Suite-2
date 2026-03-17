@@ -98,10 +98,7 @@ router.post("/:projectId/tasks/:taskId/plan", asyncHandler(async (req, res) => {
     return res.status(404).json({ error: "Task not found" });
   }
 
-  taskPlannerService.planTask(req.params.projectId, req.params.taskId).catch(err => {
-    logger.error("Background planning failed", { taskId: req.params.taskId, error: String(err) });
-  });
-
+  taskPlannerService.requestPlanning(req.params.projectId, req.params.taskId);
   res.json({ status: "planning", taskId: req.params.taskId });
 }));
 

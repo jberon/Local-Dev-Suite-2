@@ -21,6 +21,7 @@ const ESSENTIAL_ITEMS: BarItem[] = [
   { key: "files", icon: FolderTree, label: "Files", panelKey: "showFileExplorer", stateKey: "showFileExplorer", feature: "file-explorer" },
   { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
   { key: "errors", icon: AlertCircle, label: "Errors", panelKey: "showErrorRecovery", stateKey: "showErrorRecovery" },
+  { key: "search", icon: Search, label: "Code Search", panelKey: "showCodeSearch", stateKey: "showCodeSearch" },
   { key: "security", icon: Shield, label: "Security", panelKey: "showSecurityPanel", stateKey: "showSecurityPanel" },
   { key: "canvas", icon: PenTool, label: "Design Canvas", panelKey: "showDesignCanvas", stateKey: "showDesignCanvas" },
   { key: "share", icon: Share2, label: "Share / Export", panelKey: "showShareDialog", stateKey: "", action: "set" },
@@ -72,6 +73,7 @@ export function ActivityBar() {
     showTaskBoard: w.panels.showTaskBoard,
     showDesignCanvas: w.panels.showDesignCanvas,
     showSecurityPanel: w.panels.showSecurityPanel,
+    showCodeSearch: w.panels.showCodeSearch,
   };
 
   const getActive = (stateKey: string): boolean => {

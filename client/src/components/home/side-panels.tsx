@@ -6,7 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList, PenTool, Shield } from "lucide-react";
+import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList, PenTool, Shield, Search } from "lucide-react";
 import { FileExplorer } from "@/components/file-explorer";
 import { DatabasePanel } from "@/components/database-panel";
 import { AIInsightsPanel } from "@/components/ai-insights-panel";
@@ -24,6 +24,7 @@ import { ShareProjectDialog } from "@/components/share-project-dialog";
 import { TaskBoardPanel } from "@/components/task-board-panel";
 import { DesignCanvas } from "@/components/design-canvas/design-canvas";
 import { SecurityPanel } from "@/components/security-panel";
+import { CodeSearchPanel } from "@/components/code-search-panel";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedFileExplorer = memo(FileExplorer);
@@ -92,6 +93,7 @@ export function SidePanels() {
     showTaskBoard,
     showDesignCanvas,
     showSecurityPanel,
+    showCodeSearch,
   } = w.panels;
 
   return (
@@ -316,6 +318,22 @@ export function SidePanels() {
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <Shield className="h-8 w-8 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">Select a project to scan for security issues</p>
+              </div>
+            )}
+          </PanelBody>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showCodeSearch} onOpenChange={(v) => setPanel('showCodeSearch', v)}>
+        <SheetContent side="right" className="w-[460px] sm:max-w-[460px] p-0">
+          <PanelHeader icon={Search} title="Code Search" description="Search and replace across project files" />
+          <PanelBody>
+            {activeProjectId ? (
+              <CodeSearchPanel projectId={activeProjectId} />
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <Search className="h-8 w-8 text-muted-foreground/40 mb-3" />
+                <p className="text-sm text-muted-foreground">Select a project to search</p>
               </div>
             )}
           </PanelBody>

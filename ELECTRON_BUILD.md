@@ -90,14 +90,14 @@ After building, your app will be in the `release` folder:
 - `LocalForge-<version>-arm64.dmg` - Installer for Apple Silicon Macs
 - `LocalForge-<version>.app` - Application bundle
 
-### Step 5: (Optional) Add a custom icon
+### Step 5: App icon
 
-The source icon is at `electron/assets/icon.svg`. To set a custom app icon:
-1. Create a 1024x1024 PNG from the SVG (or your own design)
-2. For macOS: convert to `.icns` using `iconutil -c icns icon.iconset`
-3. For Windows: convert to `.ico`
-4. Place the platform-specific icon files at `electron/assets/` (e.g. `icon.icns`, `icon.ico`, `icon.png`)
-5. `electron-builder.json` already references `electron/assets/icon` — it auto-selects the correct format per platform
+A 1024x1024 PNG icon is included at `electron/assets/icon.png` and referenced by `electron-builder.json`. electron-builder auto-converts the PNG to `.icns` for macOS during packaging.
+
+To customize the icon:
+1. Replace `electron/assets/icon.png` with your own 1024x1024 PNG
+2. The source SVG is at `electron/assets/icon.svg` for vector editing
+3. For Windows builds, also provide `electron/assets/icon.ico`
 
 ## Running the Desktop App
 

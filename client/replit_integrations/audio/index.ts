@@ -14,7 +14,7 @@
  *   const recorder = useVoiceRecorder();
  *   const stream = useVoiceStream({
  *     onTranscript: (_, full) => setTranscript(full),
- *     onComplete: (text) => console.log("Done:", text),
+ *     onComplete: (text) => { /* handle completed transcript */ },
  *   });
  * 
  *   const handleClick = async () => {

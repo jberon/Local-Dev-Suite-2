@@ -568,6 +568,7 @@ export class MemoryStorage implements IStorage {
       status: (data.status as ProjectTask["status"]) ?? "draft",
       aiInstructions: data.aiInstructions ?? null,
       position: data.position ?? 0,
+      dependsOn: data.dependsOn ?? [],
       createdAt: now,
       updatedAt: now,
     };
@@ -1385,6 +1386,7 @@ export class DatabaseStorage implements IStorage {
       status: data.status ?? "draft",
       aiInstructions: data.aiInstructions ?? null,
       position: data.position ?? 0,
+      dependsOn: data.dependsOn ?? [],
       createdAt: now,
       updatedAt: now,
     }).returning();
@@ -1398,6 +1400,7 @@ export class DatabaseStorage implements IStorage {
     if (updates.status !== undefined) updateData.status = updates.status;
     if (updates.aiInstructions !== undefined) updateData.aiInstructions = updates.aiInstructions;
     if (updates.position !== undefined) updateData.position = updates.position;
+    if (updates.dependsOn !== undefined) updateData.dependsOn = updates.dependsOn;
 
     const [row] = await db!.update(projectTasks)
       .set(updateData)

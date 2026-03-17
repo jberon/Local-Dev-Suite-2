@@ -265,7 +265,7 @@ export function SidePanels() {
       </Sheet>
 
       <Sheet open={showTaskBoard} onOpenChange={(v) => setPanel('showTaskBoard', v)}>
-        <SheetContent side="right" className="w-[420px] sm:max-w-[420px] p-0">
+        <SheetContent side="right" className="w-[900px] sm:max-w-[900px] p-0">
           <PanelHeader icon={ClipboardList} title="Task Board" description="Plan, queue, and track build tasks with AI-drafted instructions" />
           <PanelBody className="p-4">
             {activeProjectId ? (

@@ -206,6 +206,7 @@ export const projectTasks = pgTable("project_tasks", {
   status: varchar("status", { length: 20 }).notNull().default("draft"),
   aiInstructions: jsonb("ai_instructions"),
   position: bigint("position", { mode: "number" }).notNull().default(0),
+  dependsOn: text("depends_on").array().default([]),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 }, (table) => [
@@ -221,6 +222,7 @@ export const projectTaskSchema = z.object({
   status: z.enum(projectTaskStatuses),
   aiInstructions: z.any().nullable().optional(),
   position: z.number(),
+  dependsOn: z.array(z.string()).nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });

@@ -40,6 +40,7 @@ const createTaskSchema = z.object({
   title: z.string().min(1).max(500),
   description: z.string().max(5000).optional(),
   status: z.enum(["draft", "planning", "planned", "building", "done", "failed"]).optional(),
+  dependsOn: z.array(z.string()).optional(),
 });
 
 router.post("/:projectId/tasks", asyncHandler(async (req, res) => {
@@ -56,12 +57,21 @@ router.post("/:projectId/tasks", asyncHandler(async (req, res) => {
   const existingTasks = await storage.getProjectTasks(req.params.projectId);
   const maxPosition = existingTasks.reduce((max, t) => Math.max(max, t.position), 0);
 
+  if (parsed.data.dependsOn?.length) {
+    const projectTaskIds = new Set(existingTasks.map(t => t.id));
+    const invalid = parsed.data.dependsOn.filter(id => !projectTaskIds.has(id));
+    if (invalid.length > 0) {
+      return res.status(400).json({ error: "Invalid dependency IDs", invalidIds: invalid });
+    }
+  }
+
   const task = await storage.createProjectTask({
     projectId: req.params.projectId,
     title: parsed.data.title,
     description: parsed.data.description ?? null,
     status: parsed.data.status ?? "draft",
     position: maxPosition + 1,
+    dependsOn: parsed.data.dependsOn ?? [],
   });
 
   logger.info("Project task created", { taskId: task.id, projectId: req.params.projectId });
@@ -74,10 +84,11 @@ router.post("/:projectId/tasks", asyncHandler(async (req, res) => {
 
 const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
-  description: z.string().max(5000).optional(),
+  description: z.string().max(5000).nullable().optional(),
   status: z.enum(["draft", "planning", "planned", "building", "done", "failed"]).optional(),
   position: z.number().optional(),
   aiInstructions: z.any().optional(),
+  dependsOn: z.array(z.string()).optional(),
 });
 
 router.patch("/:projectId/tasks/:taskId", asyncHandler(async (req, res) => {
@@ -89,6 +100,15 @@ router.patch("/:projectId/tasks/:taskId", asyncHandler(async (req, res) => {
   const existing = await storage.getProjectTask(req.params.taskId);
   if (!existing || existing.projectId !== req.params.projectId) {
     return res.status(404).json({ error: "Task not found" });
+  }
+
+  if (parsed.data.dependsOn?.length) {
+    const projectTasks = await storage.getProjectTasks(req.params.projectId);
+    const projectTaskIds = new Set(projectTasks.map(t => t.id));
+    const invalid = parsed.data.dependsOn.filter(id => id === req.params.taskId || !projectTaskIds.has(id));
+    if (invalid.length > 0) {
+      return res.status(400).json({ error: "Invalid dependency IDs", invalidIds: invalid });
+    }
   }
 
   const updated = await storage.updateProjectTask(req.params.taskId, parsed.data);
@@ -127,6 +147,18 @@ router.post("/:projectId/tasks/:taskId/start-build", asyncHandler(async (req, re
   }
 
   const allTasks = await storage.getProjectTasks(req.params.projectId);
+
+  const deps = existing.dependsOn || [];
+  if (deps.length > 0) {
+    const unblockedDeps = deps.filter((depId: string) => {
+      const depTask = allTasks.find(t => t.id === depId);
+      return !depTask || depTask.status !== "done";
+    });
+    if (unblockedDeps.length > 0) {
+      return res.status(409).json({ error: "Task is blocked by unfinished dependencies", blockedBy: unblockedDeps });
+    }
+  }
+
   const alreadyBuilding = allTasks.find(t => t.status === "building" && t.id !== req.params.taskId);
   if (alreadyBuilding) {
     return res.status(409).json({ error: "Another task is already being built", activeTaskId: alreadyBuilding.id });

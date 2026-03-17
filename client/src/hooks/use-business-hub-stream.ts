@@ -57,7 +57,9 @@ export function useBusinessHubStream({ projectId, enabled, onEvent }: UseBusines
         const event: BusinessHubEvent = { type, data, timestamp: Date.now() };
         setEvents(prev => [...prev.slice(-200), event]);
         onEventRef.current?.(event);
-      } catch {}
+      } catch (err) {
+        console.warn("[business-hub] SSE event parse failed (non-blocking)", err);
+      }
     };
 
     const eventTypes = [

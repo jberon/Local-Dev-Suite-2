@@ -147,7 +147,9 @@ export function useProjectWorkspace() {
             ),
           });
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[project-workspace] SSE event parse failed (non-blocking)", err);
+      }
     });
     return () => es.close();
   }, [activeProjectId, toast]);

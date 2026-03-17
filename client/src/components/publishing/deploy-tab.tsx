@@ -100,7 +100,9 @@ function getStoredPrefs(): { provider: DeployProvider; projectName: string } | n
   try {
     const stored = localStorage.getItem(DEPLOY_PREFS_KEY);
     if (stored) return JSON.parse(stored);
-  } catch {}
+  } catch (err) {
+    console.warn("[deploy-tab] Failed to read deploy prefs from localStorage", err);
+  }
   return null;
 }
 

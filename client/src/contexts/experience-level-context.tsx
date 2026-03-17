@@ -74,7 +74,9 @@ function getStoredLevel(): ExperienceLevel {
     if (stored === "beginner" || stored === "intermediate" || stored === "advanced") {
       return stored;
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[experience-level] Failed to read level from localStorage", err);
+  }
   return "beginner";
 }
 
@@ -85,7 +87,9 @@ export function ExperienceLevelProvider({ children }: { children: ReactNode }) {
     setLevelRaw(newLevel);
     try {
       localStorage.setItem(STORAGE_KEY, newLevel);
-    } catch {}
+    } catch (err) {
+      console.warn("[experience-level] Failed to save level to localStorage", err);
+    }
   }, []);
 
   const isFeatureVisible = useCallback((feature: string) => {

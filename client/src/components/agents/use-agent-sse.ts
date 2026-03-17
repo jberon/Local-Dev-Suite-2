@@ -39,7 +39,9 @@ export function useAgentSSE() {
             if (msg.data.events) queryClient.setQueryData(["/api/agent-queue/events"], msg.data.events);
             break;
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[agent-sse] SSE message parse failed (non-blocking)", err);
+      }
     };
 
     const fetchStateSnapshot = async () => {
@@ -54,7 +56,9 @@ export function useAgentSSE() {
         if (statsRes.ok) queryClient.setQueryData(["/api/agent-queue/stats"], await statsRes.json());
         if (resourcesRes.ok) queryClient.setQueryData(["/api/agent-queue/resources"], await resourcesRes.json());
         if (eventsRes.ok) queryClient.setQueryData(["/api/agent-queue/events"], await eventsRes.json());
-      } catch {}
+      } catch (err) {
+        console.warn("[agent-sse] State snapshot fetch failed (non-blocking)", err);
+      }
     };
 
     const startPollingFallback = () => {

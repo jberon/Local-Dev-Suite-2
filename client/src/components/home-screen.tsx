@@ -385,7 +385,9 @@ function BusinessHubInline({ projectId }: { projectId: string }) {
       await apiRequest("POST", `/api/projects/${projectId}/business-hub/stop`);
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "business-hub"] });
       toast({ title: "Executive team stopped" });
-    } catch {}
+    } catch (err) {
+      console.warn("[home-screen] Failed to stop business hub", err);
+    }
   };
 
   if (isLoading) {

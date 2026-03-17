@@ -14,7 +14,9 @@ export function useServiceHealth() {
       const parsed = JSON.parse(saved);
       serperApiKey = parsed.serperApiKey || "";
     }
-  } catch {}
+  } catch (err) {
+    console.warn("[service-health] Failed to read LLM settings from localStorage", err);
+  }
 
   const { data, isLoading } = useQuery<ServiceHealthData>({
     queryKey: ["/api/health/services", serperApiKey ? "with-key" : "no-key"],

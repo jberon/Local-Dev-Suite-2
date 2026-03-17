@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler";
+import { logger } from "../../lib/logger";
+import { getErrorMessage } from "../../lib/errors";
 import { buildModeService, type BuildMode } from "../../services/build-mode.service";
 import { smartModelRoutingService } from "../../services/smart-model-routing.service";
 
@@ -52,7 +54,9 @@ export function registerBuildModeRoutes(router: Router): void {
       try {
         const routing = smartModelRoutingService.routeTask(prompt, undefined, "local-model");
         score = routing.complexityScore;
-      } catch {}
+      } catch (err) {
+        logger.warn("[build-mode] Smart routing failed during auto-detect (non-blocking)", { error: getErrorMessage(err) });
+      }
     }
     const mode = buildModeService.autoDetectMode(prompt, score);
     res.json({ suggestedMode: mode, complexityScore: score });

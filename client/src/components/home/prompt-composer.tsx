@@ -62,7 +62,9 @@ function useServerSuggestedMode(prompt: string): BuildMode | null {
           const data = await res.json();
           if (data.suggestedMode) setServerMode(data.suggestedMode);
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[prompt-composer] Build mode detection failed (non-blocking)", err);
+      }
     }, 500);
 
     return () => {

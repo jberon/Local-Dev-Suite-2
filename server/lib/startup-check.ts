@@ -51,7 +51,9 @@ async function checkPostgres(): Promise<boolean> {
   try {
     const parsed = new URL(url);
     dbName = parsed.pathname.replace("/", "") || "unknown";
-  } catch {}
+  } catch {
+    // URL parsing failure for display name is non-critical; dbName remains "unknown"
+  }
 
   const client = new Client({ connectionString: url, connectionTimeoutMillis: 5000 });
 
@@ -81,7 +83,9 @@ async function checkPostgres(): Promise<boolean> {
       `${message}\nFix: ${fix}`,
     );
 
-    try { await client.end(); } catch {}
+    try { await client.end(); } catch {
+      // Cleanup; connection may already be closed
+    }
     return false;
   }
 }

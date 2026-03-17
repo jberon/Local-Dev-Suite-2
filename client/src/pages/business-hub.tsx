@@ -158,7 +158,9 @@ export default function BusinessHubPage() {
           const parsed = JSON.parse(saved);
           if (parsed.serperApiKey) serperApiKey = parsed.serperApiKey;
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[business-hub] Failed to read LLM settings from localStorage", err);
+      }
       await apiRequest("POST", `/api/projects/${projectId}/business-hub/start`, {
         budget: budgetCents,
         config: {

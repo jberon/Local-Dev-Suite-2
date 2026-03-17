@@ -69,7 +69,9 @@ class V2OrchestratorService extends BaseService {
       try {
         const { hardwareOptimizerService } = await import("./hardware-optimizer.service");
         hardwareOptimizerService.getHardwareProfile();
-      } catch {}
+      } catch (err) {
+        console.warn("[v2-orchestrator] Hardware profile lookup failed (non-blocking)", err);
+      }
     }
 
     const contextTokens = Math.ceil(optimizedContext.length / 4);

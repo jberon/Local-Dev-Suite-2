@@ -320,7 +320,9 @@ class NetlifyProvider implements DeployProviderInterface {
                 }
               }
             }
-          } catch {}
+          } catch (err) {
+            console.warn("[deploy] Netlify function log fetch failed (non-blocking)", err);
+          }
         }
       }
 
@@ -373,7 +375,9 @@ class NetlifyProvider implements DeployProviderInterface {
               unit: "GB",
             };
           }
-        } catch {}
+        } catch (err) {
+          console.warn("[deploy] Netlify bandwidth fetch failed (non-blocking)", err);
+        }
       }
 
       const totalFormSubmissions = forms.reduce((sum: number, f: any) => sum + (f.submission_count || 0), 0);
@@ -651,7 +655,9 @@ class RailwayProvider implements DeployProviderInterface {
               });
             }
           }
-        } catch {}
+        } catch (err) {
+          console.warn("[deploy] Railway deployment log fetch failed (non-blocking)", err);
+        }
       }
 
       entries.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());

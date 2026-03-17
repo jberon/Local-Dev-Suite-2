@@ -232,7 +232,9 @@ export default function KnowledgeBasePage() {
             invalidateKB();
             cleanup();
           }
-        } catch {}
+        } catch (err) {
+          console.warn("[knowledge-base] SSE event parse failed (non-blocking)", err);
+        }
       };
 
       EVENT_TYPES.forEach(type => es!.addEventListener(type, handleEvent(type) as EventListener));

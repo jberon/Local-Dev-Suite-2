@@ -618,7 +618,9 @@ router.post("/feedback", asyncHandler(async (req, res) => {
     rating: parsed.data.rating,
     modelUsed: parsed.data.modelUsed,
     templateUsed: parsed.data.templateUsed,
-  }).catch(() => {});
+  }).catch((err) => {
+    logger.warn("[feedback] processFeedback failed (non-blocking)", { jobId: parsed.data.jobId, error: getErrorMessage(err) });
+  });
   res.json(entry);
 }));
 

@@ -117,7 +117,9 @@ export function AgentControlCenter({
     try {
       localStorage.setItem("localforge-onboarding-completed", "true");
       localStorage.removeItem("localforge-onboarding-skipped");
-    } catch {}
+    } catch (err) {
+      console.warn("[agent-control] Failed to save onboarding state to localStorage", err);
+    }
   }, []);
 
   const handleDragStart = useCallback((jobId: string) => { dragSourceRef.current = jobId; }, []);

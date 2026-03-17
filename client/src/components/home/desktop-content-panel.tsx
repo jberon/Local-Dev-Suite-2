@@ -173,7 +173,9 @@ export function DesktopContentPanel() {
                             headers: { "Content-Type": "application/json" },
                           });
                           queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-                        } catch {}
+                        } catch (err) {
+                          console.warn("[patch] Accept patch failed", err);
+                        }
                       }
                       setTargetedPatch(null);
                     }}
@@ -184,7 +186,9 @@ export function DesktopContentPanel() {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                           });
-                        } catch {}
+                        } catch (err) {
+                          console.warn("[patch] Reject patch failed", err);
+                        }
                       }
                       setTargetedPatch(null);
                     }}

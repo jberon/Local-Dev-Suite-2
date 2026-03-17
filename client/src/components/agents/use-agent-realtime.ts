@@ -38,12 +38,14 @@ export function useAgentRealtime(jobs: AgentJob[], notificationsEnabled: boolean
       gain.gain.setValueAtTime(0.15, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
       osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.5);
-    } catch {}
+    } catch {
+      // Web Audio API may fail on some browsers; sound is non-critical
+    }
   }, [audioEnabled, getAudioContext]);
 
   const toggleAudio = useCallback(() => {
     getAudioContext();
-    setAudioEnabled(prev => { const next = !prev; try { localStorage.setItem("agent-audio-enabled", String(next)); } catch {} return next; });
+    setAudioEnabled(prev => { const next = !prev; try { localStorage.setItem("agent-audio-enabled", String(next)); } catch { /* localStorage write is non-critical */ } return next; });
   }, [getAudioContext]);
 
   useEffect(() => {
@@ -80,7 +82,9 @@ export function useAgentRealtime(jobs: AgentJob[], notificationsEnabled: boolean
             if (msg.data.events) queryClient.setQueryData(["/api/agent-queue/events"], msg.data.events);
             break;
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[agent-realtime] SSE message parse failed (non-blocking)", err);
+      }
     };
 
     const fetchStateSnapshot = async () => {
@@ -95,7 +99,9 @@ export function useAgentRealtime(jobs: AgentJob[], notificationsEnabled: boolean
         if (statsRes.ok) queryClient.setQueryData(["/api/agent-queue/stats"], await statsRes.json());
         if (resourcesRes.ok) queryClient.setQueryData(["/api/agent-queue/resources"], await resourcesRes.json());
         if (eventsRes.ok) queryClient.setQueryData(["/api/agent-queue/events"], await eventsRes.json());
-      } catch {}
+      } catch (err) {
+        console.warn("[agent-realtime] State snapshot fetch failed (non-blocking)", err);
+      }
     };
 
     const startPollingFallback = () => {
@@ -145,7 +151,7 @@ export function useAgentRealtime(jobs: AgentJob[], notificationsEnabled: boolean
       const prev = prevJobsRef.current.find(j => j.id === job.id);
       if (prev && prev.status === "running" && job.status === "completed") {
         playCompletionSound();
-        if (notificationsEnabled) { try { new Notification("Agent Completed", { body: `"${job.projectName}" finished building`, icon: "/favicon.ico" }); } catch {} }
+        if (notificationsEnabled) { try { new Notification("Agent Completed", { body: `"${job.projectName}" finished building`, icon: "/favicon.ico" }); } catch { /* Notification API may be blocked */ } }
       }
     }
     prevJobsRef.current = jobs;

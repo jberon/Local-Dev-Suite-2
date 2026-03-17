@@ -188,7 +188,9 @@ export function ContinuousWorkPanel({ projectId, onSessionChange }: ContinuousWo
         } else {
           refetchStatus();
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[continuous-work] SSE event parse failed (non-blocking)", err);
+      }
     };
 
     const eventTypes = [

@@ -132,7 +132,9 @@ function getStoredViewMode(): ViewMode {
   try {
     const stored = localStorage.getItem(VIEW_MODE_KEY);
     if (stored === "board" || stored === "list") return stored;
-  } catch {}
+  } catch (err) {
+    console.warn("[task-board] Failed to read view mode from localStorage", err);
+  }
   return "board";
 }
 
@@ -151,7 +153,7 @@ export function TaskBoardPanel({ projectId }: TaskBoardPanelProps) {
 
   const handleViewModeChange = useCallback((mode: ViewMode) => {
     setViewMode(mode);
-    try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch {}
+    try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch { /* localStorage write is non-critical */ }
   }, []);
 
   const { data: tasks = [], isLoading } = useQuery<ProjectTaskItem[]>({

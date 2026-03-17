@@ -19,6 +19,7 @@ import {
   Trash2,
   Copy,
   Pencil,
+  FolderInput,
   ChevronDown,
   ChevronRight,
   X,
@@ -114,9 +115,32 @@ function getImageDimensionsFromDataUrl(dataUrl: string): Promise<{ width: number
   });
 }
 
-function buildImportPath(assetPath: string): string {
+function detectBundlerType(files: GeneratedFile[]): "vite" | "webpack" | "nextjs" | "generic" {
+  for (const f of files) {
+    if (f.path.includes("vite.config") || f.path.includes("vite.config.ts") || f.path.includes("vite.config.js")) return "vite";
+    if (f.path.includes("next.config") || f.path.includes("next.config.ts") || f.path.includes("next.config.js")) return "nextjs";
+    if (f.path.includes("webpack.config")) return "webpack";
+  }
+  return "vite";
+}
+
+function buildImportPath(assetPath: string, files: GeneratedFile[]): string {
   const normalized = assetPath.startsWith("/") ? assetPath.slice(1) : assetPath;
-  return `import assetUrl from './${normalized}';`;
+  const bundler = detectBundlerType(files);
+
+  switch (bundler) {
+    case "nextjs":
+      if (normalized.startsWith("public/")) {
+        const publicPath = normalized.replace(/^public\//, "/");
+        return `// Next.js public asset\nconst assetUrl = '${publicPath}';`;
+      }
+      return `import assetUrl from '@/${normalized}';`;
+    case "webpack":
+      return `import assetUrl from './${normalized}';`;
+    case "vite":
+    default:
+      return `import assetUrl from './${normalized}';`;
+  }
 }
 
 interface AssetManagerPanelProps {
@@ -230,9 +254,9 @@ export function AssetManagerPanel({
   }, [handleUploadFiles]);
 
   const handleCopyImportPath = useCallback((path: string) => {
-    const importStatement = buildImportPath(path);
+    const importStatement = buildImportPath(path, files);
     navigator.clipboard.writeText(importStatement);
-  }, []);
+  }, [files]);
 
   const handleStartRename = useCallback((path: string) => {
     const name = path.split("/").pop() || "";

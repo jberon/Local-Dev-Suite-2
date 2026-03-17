@@ -18,12 +18,15 @@ router.post("/:projectId/security/scan", async (req, res) => {
       ? [{ path: "app.tsx", content: project.generatedCode }]
       : [];
 
-  await storage.clearSecurityFindings(projectId);
+  const dismissedFingerprints = await storage.getSecurityFindingFingerprints(projectId);
+
+  await storage.clearUndismissedSecurityFindings(projectId);
 
   if (files.length === 0) {
+    const persisted = await storage.getSecurityFindings(projectId);
     res.json({
       projectId,
-      findings: [],
+      findings: persisted,
       scannedAt: Date.now(),
       scannedFiles: 0,
       totalIssues: 0,
@@ -38,6 +41,10 @@ router.post("/:projectId/security/scan", async (req, res) => {
   const result = securityScannerService.scanFiles(projectId, files);
 
   for (const finding of result.findings) {
+    const fp = `${finding.ruleId}::${finding.filePath || ""}::${finding.line || 0}`;
+    if (dismissedFingerprints.get(fp)) {
+      continue;
+    }
     await storage.createSecurityFinding({
       projectId: finding.projectId,
       ruleId: finding.ruleId,
@@ -54,9 +61,15 @@ router.post("/:projectId/security/scan", async (req, res) => {
   }
 
   const persisted = await storage.getSecurityFindings(projectId);
+  const activeFindings = persisted.filter(f => !f.dismissed);
   res.json({
     ...result,
     findings: persisted,
+    totalIssues: activeFindings.length,
+    criticalCount: activeFindings.filter(f => f.severity === "critical").length,
+    highCount: activeFindings.filter(f => f.severity === "high").length,
+    mediumCount: activeFindings.filter(f => f.severity === "medium").length,
+    lowCount: activeFindings.filter(f => f.severity === "low").length,
   });
 });
 
@@ -68,8 +81,8 @@ router.get("/:projectId/security/findings", async (req, res) => {
 
 router.patch("/:projectId/security/findings/:findingId/dismiss", async (req, res) => {
   const { projectId, findingId } = req.params;
-  const updated = await storage.dismissSecurityFinding(findingId);
-  if (!updated || updated.projectId !== projectId) {
+  const updated = await storage.dismissSecurityFinding(projectId, findingId);
+  if (!updated) {
     res.status(404).json({ error: "Finding not found" });
     return;
   }

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DeployButton } from "@/components/deploy-button";
 import { DeployStatusBadge } from "@/components/publishing/deploy-status-badge";
-import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2, MoreHorizontal, BookOpen } from "lucide-react";
+import { ChevronDown, FlaskConical, Plus, GraduationCap, ShieldCheck, Cloud, ShieldOff, HelpCircle, Settings, Download, GitFork, History, Share2, MoreHorizontal, BookOpen, Shield, ShieldAlert } from "lucide-react";
 import { ProjectForkDialog } from "@/components/project-fork-dialog";
 import { IterationTimeline } from "@/components/iteration-timeline";
 import { ShareDialog } from "@/components/share-dialog";
@@ -21,6 +21,8 @@ import { BuildWithAgentButton } from "@/components/agents/build-with-agent-butto
 import { useExperienceLevel, type ExperienceLevel } from "@/contexts/experience-level-context";
 import { useToast } from "@/hooks/use-toast";
 import { useWorkspace } from "@/contexts/workspace-context";
+import { useQuery } from "@tanstack/react-query";
+import type { SecurityFinding } from "@shared/schema";
 
 const LEVEL_LABELS: Record<ExperienceLevel, string> = {
   beginner: "Beginner",
@@ -43,6 +45,19 @@ export function HomeHeader() {
   const [showShare, setShowShare] = useState(false);
 
   const hasFiles = activeProject?.generatedFiles && activeProject.generatedFiles.length > 0;
+
+  const securityQuery = useQuery<SecurityFinding[]>({
+    queryKey: ["/api/projects", activeProjectId, "security", "findings"],
+    queryFn: async () => {
+      const res = await fetch(`/api/projects/${activeProjectId}/security/findings`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!activeProjectId,
+    staleTime: 30000,
+  });
+  const activeSecurityIssues = (securityQuery.data || []).filter(f => !f.dismissed);
+  const criticalHighCount = activeSecurityIssues.filter(f => f.severity === "critical" || f.severity === "high").length;
 
   const handleDownload = () => {
     if (!activeProject) return;
@@ -88,6 +103,29 @@ export function HomeHeader() {
 
         {activeProjectId && (
           <DeployStatusBadge projectId={activeProjectId} />
+        )}
+        {activeProjectId && activeSecurityIssues.length > 0 && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => w.panels.setPanel("showSecurityPanel", true)}
+                className="flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-muted/50 transition-colors duration-200"
+                data-testid="badge-security-issues"
+              >
+                {criticalHighCount > 0 ? (
+                  <ShieldAlert className="h-3.5 w-3.5 text-red-500" />
+                ) : (
+                  <Shield className="h-3.5 w-3.5 text-amber-500" />
+                )}
+                <span className={`text-xs font-medium ${criticalHighCount > 0 ? "text-red-500" : "text-amber-500"}`}>
+                  {activeSecurityIssues.length}
+                </span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {activeSecurityIssues.length} security issue{activeSecurityIssues.length !== 1 ? "s" : ""} found
+            </TooltipContent>
+          </Tooltip>
         )}
       </div>
 

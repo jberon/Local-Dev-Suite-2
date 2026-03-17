@@ -96,8 +96,9 @@ export interface IStorage {
 
   getSecurityFindings(projectId: string): Promise<SecurityFinding[]>;
   createSecurityFinding(data: InsertSecurityFinding): Promise<SecurityFinding>;
-  dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined>;
-  clearSecurityFindings(projectId: string): Promise<number>;
+  dismissSecurityFinding(projectId: string, findingId: string): Promise<SecurityFinding | undefined>;
+  clearUndismissedSecurityFindings(projectId: string): Promise<number>;
+  getSecurityFindingFingerprints(projectId: string): Promise<Map<string, boolean>>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -673,23 +674,34 @@ export class MemoryStorage implements IStorage {
     return finding;
   }
 
-  async dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined> {
-    const finding = this.memSecurityFindings.get(id);
-    if (!finding) return undefined;
+  async dismissSecurityFinding(projectId: string, findingId: string): Promise<SecurityFinding | undefined> {
+    const finding = this.memSecurityFindings.get(findingId);
+    if (!finding || finding.projectId !== projectId) return undefined;
     finding.dismissed = true;
     finding.dismissedAt = Date.now();
     return finding;
   }
 
-  async clearSecurityFindings(projectId: string): Promise<number> {
+  async clearUndismissedSecurityFindings(projectId: string): Promise<number> {
     let count = 0;
     for (const [id, f] of this.memSecurityFindings) {
-      if (f.projectId === projectId) {
+      if (f.projectId === projectId && !f.dismissed) {
         this.memSecurityFindings.delete(id);
         count++;
       }
     }
     return count;
+  }
+
+  async getSecurityFindingFingerprints(projectId: string): Promise<Map<string, boolean>> {
+    const map = new Map<string, boolean>();
+    for (const f of this.memSecurityFindings.values()) {
+      if (f.projectId === projectId) {
+        const fp = `${f.ruleId}::${f.filePath || ""}::${f.line || 0}`;
+        map.set(fp, f.dismissed);
+      }
+    }
+    return map;
   }
 }
 
@@ -1656,11 +1668,11 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined> {
+  async dismissSecurityFinding(projectId: string, findingId: string): Promise<SecurityFinding | undefined> {
     const now = Date.now();
     const [row] = await db!.update(securityFindings)
       .set({ dismissed: true, dismissedAt: now })
-      .where(eq(securityFindings.id, id))
+      .where(and(eq(securityFindings.id, findingId), eq(securityFindings.projectId, projectId)))
       .returning();
     if (!row) return undefined;
     return {
@@ -1681,11 +1693,27 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async clearSecurityFindings(projectId: string): Promise<number> {
+  async clearUndismissedSecurityFindings(projectId: string): Promise<number> {
     const result = await db!.delete(securityFindings)
-      .where(eq(securityFindings.projectId, projectId))
+      .where(and(eq(securityFindings.projectId, projectId), eq(securityFindings.dismissed, false)))
       .returning();
     return result.length;
+  }
+
+  async getSecurityFindingFingerprints(projectId: string): Promise<Map<string, boolean>> {
+    const rows = await db!.select({
+      ruleId: securityFindings.ruleId,
+      filePath: securityFindings.filePath,
+      line: securityFindings.line,
+      dismissed: securityFindings.dismissed,
+    }).from(securityFindings)
+      .where(eq(securityFindings.projectId, projectId));
+    const map = new Map<string, boolean>();
+    for (const r of rows) {
+      const fp = `${r.ruleId}::${r.filePath || ""}::${r.line || 0}`;
+      map.set(fp, r.dismissed);
+    }
+    return map;
   }
 }
 

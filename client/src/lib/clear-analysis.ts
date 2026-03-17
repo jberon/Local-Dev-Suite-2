@@ -152,17 +152,29 @@ function analyzeAdaptive(lower: string, context?: ProjectContext): ClearDimensio
   const mentionsData = /\b(data|model|schema|database|api|endpoint|field|column|table)\b/.test(lower);
   const mentionsProject = context.projectName ? lower.includes(context.projectName.toLowerCase()) : false;
 
-  if (context.hasCode && !mentionsExisting && !mentionsData) {
-    return { key: "adaptive", label: "Adaptive", score: 0, maxScore: 1, tip: "You have existing code — mention what to keep, update, or extend" };
+  const hasConversationHistory = context.recentMessages && context.recentMessages.length > 0;
+  const buildsContinuity = hasConversationHistory && (
+    /\b(also|next|now|then|after that|additionally)\b/.test(lower) ||
+    mentionsExisting
+  );
+
+  if (context.hasCode && !mentionsExisting && !mentionsData && !buildsContinuity) {
+    const tip = hasConversationHistory
+      ? "Reference earlier requests or say what to update — the AI has context from your conversation"
+      : "You have existing code — mention what to keep, update, or extend";
+    return { key: "adaptive", label: "Adaptive", score: 0, maxScore: 1, tip };
   }
   if (context.hasDataModel && !mentionsData) {
     return { key: "adaptive", label: "Adaptive", score: 0, maxScore: 1, tip: "Reference your existing data model to get more accurate results" };
   }
-  if (mentionsExisting || mentionsData || mentionsProject) {
+  if (mentionsExisting || mentionsData || mentionsProject || buildsContinuity) {
     return { key: "adaptive", label: "Adaptive", score: 1, maxScore: 1, tip: "Good use of project context" };
   }
-  if (!context.hasCode && !context.hasDataModel) {
+  if (!context.hasCode && !context.hasDataModel && !hasConversationHistory) {
     return { key: "adaptive", label: "Adaptive", score: 1, maxScore: 1, tip: "Fresh project — no existing context to reference" };
+  }
+  if (hasConversationHistory && !context.hasCode) {
+    return { key: "adaptive", label: "Adaptive", score: 1, maxScore: 1, tip: "Building on your conversation" };
   }
   return { key: "adaptive", label: "Adaptive", score: 0, maxScore: 1, tip: "Mention how this relates to your existing project" };
 }

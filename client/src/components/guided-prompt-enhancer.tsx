@@ -195,13 +195,21 @@ export function GuidedPromptEnhancer({
   const [polishedPrompt, setPolishedPrompt] = useState<string | null>(null);
 
   const w = useWorkspace();
-  const projectContext = useMemo(() => ({
-    hasCode: !!w.activeProject?.generatedCode,
-    hasDataModel: !!(w.activeProject?.generatedFiles?.some((f: { path: string }) => f.path.includes("schema") || f.path.includes("model"))),
-    hasFiles: !!w.activeProject?.generatedFiles?.length,
-    fileCount: w.activeProject?.generatedFiles?.length || 0,
-    projectName: w.activeProject?.name,
-  }), [w.activeProject]);
+  const projectContext = useMemo(() => {
+    const msgs = w.activeProject?.messages as Array<{ role: string; content: string }> | undefined;
+    const recentUserMessages = msgs
+      ?.filter((m) => m.role === "user")
+      .slice(-5)
+      .map((m) => m.content) ?? [];
+    return {
+      hasCode: !!w.activeProject?.generatedCode,
+      hasDataModel: !!(w.activeProject?.generatedFiles?.some((f: { path: string }) => f.path.includes("schema") || f.path.includes("model"))),
+      hasFiles: !!w.activeProject?.generatedFiles?.length,
+      fileCount: w.activeProject?.generatedFiles?.length || 0,
+      projectName: w.activeProject?.name,
+      recentMessages: recentUserMessages,
+    };
+  }, [w.activeProject]);
 
   const clearAnalysis = useMemo(() => analyzeClear(currentPrompt, projectContext), [currentPrompt, projectContext]);
   const elementAnalysis = useMemo(() => analyzeElements(currentPrompt), [currentPrompt]);

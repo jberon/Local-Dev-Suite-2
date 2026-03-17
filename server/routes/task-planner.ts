@@ -3,6 +3,7 @@ import { asyncHandler } from "../lib/async-handler";
 import { z } from "zod";
 import { storage } from "../storage";
 import { taskPlannerService } from "../services/task-planner.service";
+import { parallelAgentQueue } from "../services/parallel-agent-queue.service";
 import { createSSEConnection } from "../lib/sse";
 import logger from "../lib/logger";
 
@@ -132,7 +133,68 @@ router.post("/:projectId/tasks/:taskId/start-build", asyncHandler(async (req, re
   }
 
   const updated = await storage.updateProjectTask(req.params.taskId, { status: "building" });
-  logger.info("Task build started", { taskId: req.params.taskId, projectId: req.params.projectId });
+
+  const project = await storage.getProject(req.params.projectId);
+  const projectName = project?.name || "Unknown Project";
+
+  let buildPrompt = `Build task: ${existing.title}`;
+  if (existing.description) {
+    buildPrompt += `\n\nDescription: ${existing.description}`;
+  }
+  if (existing.aiInstructions) {
+    try {
+      const instructions = typeof existing.aiInstructions === "string"
+        ? JSON.parse(existing.aiInstructions)
+        : existing.aiInstructions;
+      if (instructions.summary) {
+        buildPrompt += `\n\nPlan Summary: ${instructions.summary}`;
+      }
+      if (instructions.approach) {
+        buildPrompt += `\nApproach: ${instructions.approach}`;
+      }
+      if (instructions.steps?.length) {
+        buildPrompt += "\n\nSteps:";
+        for (const step of instructions.steps) {
+          buildPrompt += `\n- ${step.description}`;
+          if (step.files?.length) {
+            buildPrompt += ` (files: ${step.files.join(", ")})`;
+          }
+        }
+      }
+    } catch {
+      buildPrompt += `\n\nInstructions: ${String(existing.aiInstructions)}`;
+    }
+  }
+
+  try {
+    const job = parallelAgentQueue.enqueue(req.params.projectId, projectName, buildPrompt);
+    logger.info("Task build started via agent queue", {
+      taskId: req.params.taskId,
+      projectId: req.params.projectId,
+      jobId: job.id,
+    });
+    res.json({ ...updated, jobId: job.id });
+  } catch (enqueueErr: unknown) {
+    logger.warn("Agent queue enqueue failed, task marked as building", {
+      taskId: req.params.taskId,
+      error: enqueueErr instanceof Error ? enqueueErr.message : String(enqueueErr),
+    });
+    res.json(updated);
+  }
+}));
+
+router.post("/:projectId/tasks/:taskId/complete-build", asyncHandler(async (req, res) => {
+  const existing = await storage.getProjectTask(req.params.taskId);
+  if (!existing || existing.projectId !== req.params.projectId) {
+    return res.status(404).json({ error: "Task not found" });
+  }
+
+  if (existing.status !== "building") {
+    return res.status(400).json({ error: "Task must be in 'building' status to complete" });
+  }
+
+  const updated = await storage.updateProjectTask(req.params.taskId, { status: "done" });
+  logger.info("Task build completed", { taskId: req.params.taskId, projectId: req.params.projectId });
   res.json(updated);
 }));
 

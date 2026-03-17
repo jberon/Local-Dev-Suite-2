@@ -10,6 +10,8 @@ import { storage } from "../../storage";
 import { logger } from "../../lib/logger";
 import { getErrorMessage } from "../../lib/errors";
 import { createSSEConnection } from "../../lib/sse";
+import { eventBus } from "../../lib/event-bus";
+import { generationTracker } from "../../services/generation-tracker.service";
 
 const refineRequestSchema = z.object({
   refinement: z.string().min(1),
@@ -44,6 +46,8 @@ export function registerChatRoutes(router: Router): void {
     } catch (error: unknown) {
       logger.error("Chat error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       writer.write({ type: "error", error: getErrorMessage(error) });
+      generationTracker.complete(projectId);
+      eventBus.emit("generation:failed", { projectId, error: getErrorMessage(error) });
     }
 
     sse.close();
@@ -76,6 +80,8 @@ export function registerChatRoutes(router: Router): void {
     } catch (error: unknown) {
       logger.error("Refinement error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       writer.write({ type: "error", error: getErrorMessage(error) });
+      generationTracker.complete(projectId);
+      eventBus.emit("generation:failed", { projectId, error: getErrorMessage(error) });
     }
 
     sse.close();

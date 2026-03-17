@@ -52,11 +52,17 @@ class TaskPlannerService extends BaseService {
     const onGenCompleted = (payload: { projectId: string }) => {
       this.generationActive.delete(payload.projectId);
       this.logger.info("Generation completed, checking for unplanned tasks", { projectId: payload.projectId });
+      this.autoCompleteBuildingTask(payload.projectId).catch(err => {
+        this.logger.warn("Failed to auto-complete building task", { error: getErrorMessage(err) });
+      });
       this.planUnplannedTasks(payload.projectId);
     };
 
     const onGenFailed = (payload: { projectId: string }) => {
       this.generationActive.delete(payload.projectId);
+      this.revertBuildingTask(payload.projectId).catch(err => {
+        this.logger.warn("Failed to revert building task", { error: getErrorMessage(err) });
+      });
       this.planUnplannedTasks(payload.projectId);
     };
 
@@ -100,6 +106,26 @@ class TaskPlannerService extends BaseService {
     if (idx !== -1) {
       const next = this.pendingPlanQueue.splice(idx, 1)[0];
       this.requestPlanning(next.projectId, next.taskId);
+    }
+  }
+
+  private async autoCompleteBuildingTask(projectId: string): Promise<void> {
+    const tasks = await storage.getProjectTasks(projectId);
+    const buildingTask = tasks.find(t => t.status === "building");
+    if (buildingTask) {
+      await storage.updateProjectTask(buildingTask.id, { status: "done" });
+      this.broadcast(projectId, "task_completed", { taskId: buildingTask.id, title: buildingTask.title });
+      this.logger.info("Auto-completed building task", { taskId: buildingTask.id, projectId });
+    }
+  }
+
+  private async revertBuildingTask(projectId: string): Promise<void> {
+    const tasks = await storage.getProjectTasks(projectId);
+    const buildingTask = tasks.find(t => t.status === "building");
+    if (buildingTask) {
+      await storage.updateProjectTask(buildingTask.id, { status: "planned" });
+      this.broadcast(projectId, "task_reverted", { taskId: buildingTask.id, title: buildingTask.title });
+      this.logger.info("Reverted building task to planned after generation failure", { taskId: buildingTask.id, projectId });
     }
   }
 

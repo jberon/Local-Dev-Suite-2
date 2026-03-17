@@ -11,7 +11,7 @@ const decomposeSchema = z.object({
 });
 
 const skipStepSchema = z.object({
-  reason: z.string().optional(),
+  reason: z.string().default("Skipped by user"),
 });
 
 const thinkingModeSchema = z.object({
@@ -44,7 +44,7 @@ const addStepSchema = z.object({
 
 const completeSessionSchema = z.object({
   conclusion: z.string(),
-  confidence: z.number().optional(),
+  confidence: z.number().min(0).max(1).default(0.5),
 });
 
 export function registerReasoningRoutes(router: Router): void {
@@ -59,12 +59,12 @@ export function registerReasoningRoutes(router: Router): void {
   }));
 
   router.get("/reasoning/chains/:chainId", asyncHandler((req, res) => {
-    const chain = multiStepReasoningService.getChain(req.params.chainId as string);
+    const chain = multiStepReasoningService.getChain(req.params.chainId);
     res.json(chain || { error: "Chain not found" });
   }));
 
   router.get("/reasoning/chains/:chainId/progress", asyncHandler((req, res) => {
-    const progress = multiStepReasoningService.getChainProgress(req.params.chainId as string);
+    const progress = multiStepReasoningService.getChainProgress(req.params.chainId);
     res.json(progress);
   }));
 
@@ -75,15 +75,15 @@ export function registerReasoningRoutes(router: Router): void {
     }
     const { reason } = parsed.data;
     const success = multiStepReasoningService.skipStep(
-      req.params.chainId as string,
-      req.params.stepId as string,
-      reason as string
+      req.params.chainId,
+      req.params.stepId,
+      reason
     );
     res.json({ success });
   }));
 
   router.post("/reasoning/chains/:chainId/abort", asyncHandler((_req, res) => {
-    const success = multiStepReasoningService.abortChain(_req.params.chainId as string);
+    const success = multiStepReasoningService.abortChain(_req.params.chainId);
     res.json({ success });
   }));
 
@@ -139,7 +139,7 @@ export function registerReasoningRoutes(router: Router): void {
   }));
 
   router.get("/thinking/sessions/:sessionId", asyncHandler((req, res) => {
-    const session = extendedThinkingService.getSession(req.params.sessionId as string);
+    const session = extendedThinkingService.getSession(req.params.sessionId);
     res.json(session || { error: "Session not found" });
   }));
 
@@ -150,7 +150,7 @@ export function registerReasoningRoutes(router: Router): void {
     }
     const { type, content, insights, questions } = parsed.data;
     const step = extendedThinkingService.addStep(
-      req.params.sessionId as string,
+      req.params.sessionId,
       type,
       content,
       insights,
@@ -166,15 +166,15 @@ export function registerReasoningRoutes(router: Router): void {
     }
     const { conclusion, confidence } = parsed.data;
     const session = extendedThinkingService.completeSession(
-      req.params.sessionId as string,
+      req.params.sessionId,
       conclusion,
-      confidence as number
+      confidence
     );
     res.json(session || { error: "Session not found" });
   }));
 
   router.get("/thinking/sessions/:sessionId/prompt", asyncHandler((req, res) => {
-    const session = extendedThinkingService.getSession(req.params.sessionId as string);
+    const session = extendedThinkingService.getSession(req.params.sessionId);
     if (!session) {
       return res.status(404).json({ error: "Session not found" });
     }

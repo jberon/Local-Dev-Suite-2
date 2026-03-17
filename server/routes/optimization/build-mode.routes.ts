@@ -1,16 +1,19 @@
 import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler";
-import { buildModeService } from "../../services/build-mode.service";
+import { buildModeService, type BuildMode } from "../../services/build-mode.service";
+
+const buildModeValues = ["quick-fix", "build", "deep-build"] as const;
 
 const setModeSchema = z.object({
-  mode: z.string(),
+  mode: z.enum(buildModeValues),
   projectId: z.string().optional(),
   reason: z.string().optional(),
 });
 
 const detectModeSchema = z.object({
   prompt: z.string(),
+  complexityScore: z.number().min(0).max(10).optional(),
 });
 
 const settingsSchema = z.object({}).passthrough();
@@ -22,13 +25,18 @@ export function registerBuildModeRoutes(router: Router): void {
     res.json(config);
   }));
 
+  router.get("/build-mode/profiles", asyncHandler((_req, res) => {
+    const profiles = buildModeService.getAllProfiles();
+    res.json(profiles);
+  }));
+
   router.put("/build-mode", asyncHandler((req, res) => {
     const parsed = setModeSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
     const { mode, projectId, reason } = parsed.data;
-    buildModeService.setMode(mode as any, projectId, reason);
+    buildModeService.setMode(mode, projectId, reason);
     res.json({ success: true, mode });
   }));
 
@@ -37,8 +45,8 @@ export function registerBuildModeRoutes(router: Router): void {
     if (!parsed.success) {
       return res.status(400).json({ error: "Invalid request", details: parsed.error.errors });
     }
-    const { prompt } = parsed.data;
-    const mode = buildModeService.autoDetectMode(prompt);
+    const { prompt, complexityScore } = parsed.data;
+    const mode = buildModeService.autoDetectMode(prompt, complexityScore);
     res.json({ suggestedMode: mode });
   }));
 

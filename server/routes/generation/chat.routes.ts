@@ -26,7 +26,7 @@ export function registerChatRoutes(router: Router): void {
       return res.status(400).json({ error: "Invalid chat request", details: parsed.error.errors });
     }
 
-    const { content, settings } = parsed.data;
+    const { content, settings, buildMode } = parsed.data;
     const projectId = String(req.params.id);
 
     const sse = createSSEConnection(req, res, "chat");
@@ -43,7 +43,7 @@ export function registerChatRoutes(router: Router): void {
     };
 
     try {
-      await chatGenerationService.handleChat(projectId, content, settings, writer);
+      await chatGenerationService.handleChat(projectId, content, settings, writer, buildMode);
     } catch (error: unknown) {
       logger.error("Chat error", {}, error instanceof Error ? error : new Error(getErrorMessage(error)));
       writer.write({ type: "error", error: getErrorMessage(error) });

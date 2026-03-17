@@ -166,7 +166,8 @@ describe("Chat Routes", () => {
         "proj1",
         "Hello",
         expect.objectContaining({ model: "test-model" }),
-        expect.objectContaining({ write: expect.any(Function), isConnected: expect.any(Function) })
+        expect.objectContaining({ write: expect.any(Function), isConnected: expect.any(Function) }),
+        undefined
       );
     });
 

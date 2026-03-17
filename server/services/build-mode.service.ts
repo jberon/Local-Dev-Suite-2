@@ -1,64 +1,103 @@
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 
-export type BuildMode = "fast" | "full";
+export type BuildMode = "quick-fix" | "build" | "deep-build";
 
-interface BuildModeConfig {
+interface BuildModeProfile {
   mode: BuildMode;
-  maxTokens: number;
-  temperature: number;
-  enabledServices: string[];
-  estimatedTime: string;
+  label: string;
   description: string;
-}
-
-interface FastModeSettings {
+  estimatedTime: string;
   maxTokens: number;
   temperature: number;
-  skipServices: string[];
-  focusOnFiles: boolean;
-  singleFileEdits: boolean;
+  skipDecomposition: boolean;
+  skipMultiPass: boolean;
+  skipBestOfN: boolean;
+  skipQualityPipeline: boolean;
+  skipWebSearch: boolean;
+  enableContinuousWork: boolean;
+  bestOfNCount: number;
+  promptPrefix: string;
+  promptConstraints: string[];
 }
 
-interface FullBuildSettings {
-  maxTokens: number;
-  temperature: number;
-  enableAllServices: boolean;
-  generateTests: boolean;
-  generateDocs: boolean;
-  runValidation: boolean;
-}
-
-const DEFAULT_FAST_SETTINGS: FastModeSettings = {
-  maxTokens: 2048,
-  temperature: 0.3,
-  skipServices: [
-    "auto-documentation",
-    "test-coverage",
-    "bundle-optimizer",
-    "accessibility-checker",
-    "performance-profiler"
-  ],
-  focusOnFiles: true,
-  singleFileEdits: true
-};
-
-const DEFAULT_FULL_SETTINGS: FullBuildSettings = {
-  maxTokens: 8192,
-  temperature: 0.5,
-  enableAllServices: true,
-  generateTests: true,
-  generateDocs: true,
-  runValidation: true
+const BUILD_MODE_PROFILES: Record<BuildMode, BuildModeProfile> = {
+  "quick-fix": {
+    mode: "quick-fix",
+    label: "Quick Fix",
+    description: "Fast, scoped changes — color tweaks, text edits, single-component fixes",
+    estimatedTime: "10-60s",
+    maxTokens: 2048,
+    temperature: 0.15,
+    skipDecomposition: true,
+    skipMultiPass: true,
+    skipBestOfN: true,
+    skipQualityPipeline: true,
+    skipWebSearch: true,
+    enableContinuousWork: false,
+    bestOfNCount: 1,
+    promptPrefix: "Make a quick, targeted edit. Focus only on the specific change requested.",
+    promptConstraints: [
+      "Edit only the files directly related to the request",
+      "Do not refactor unrelated code",
+      "Skip documentation and test generation",
+      "Keep changes minimal and focused",
+      "Prioritize speed over comprehensiveness",
+    ],
+  },
+  "build": {
+    mode: "build",
+    label: "Build",
+    description: "Full generation — smart routing, decomposition, quality pipeline, auto-fix",
+    estimatedTime: "1-10min",
+    maxTokens: 8192,
+    temperature: 0.3,
+    skipDecomposition: false,
+    skipMultiPass: false,
+    skipBestOfN: false,
+    skipQualityPipeline: false,
+    skipWebSearch: false,
+    enableContinuousWork: false,
+    bestOfNCount: 3,
+    promptPrefix: "Build a comprehensive, production-ready solution.",
+    promptConstraints: [
+      "Generate complete implementations with error handling",
+      "Include TypeScript types",
+      "Consider edge cases",
+      "Follow best practices",
+    ],
+  },
+  "deep-build": {
+    mode: "deep-build",
+    label: "Deep Build",
+    description: "Complex multi-feature builds — aggressive decomposition, multi-pass, iterative refinement",
+    estimatedTime: "10-30min",
+    maxTokens: 16384,
+    temperature: 0.4,
+    skipDecomposition: false,
+    skipMultiPass: false,
+    skipBestOfN: false,
+    skipQualityPipeline: false,
+    skipWebSearch: false,
+    enableContinuousWork: true,
+    bestOfNCount: 5,
+    promptPrefix: "Build a comprehensive, multi-feature application with careful architecture.",
+    promptConstraints: [
+      "Generate complete implementations with error handling",
+      "Include TypeScript types and documentation",
+      "Consider edge cases and performance",
+      "Apply decomposition for complex features",
+      "Use multi-pass refinement for quality",
+      "Add appropriate tests",
+    ],
+  },
 };
 
 class BuildModeService extends BaseService {
   private static instance: BuildModeService;
   private readonly MAX_HISTORY = 500;
-  private currentMode: BuildMode = "full";
+  private currentMode: BuildMode = "build";
   private projectModes: ManagedMap<string, BuildMode>;
-  private fastSettings: FastModeSettings = { ...DEFAULT_FAST_SETTINGS };
-  private fullSettings: FullBuildSettings = { ...DEFAULT_FULL_SETTINGS };
   private modeHistory: Array<{ projectId: string; mode: BuildMode; timestamp: Date; reason?: string }> = [];
 
   private constructor() {
@@ -84,10 +123,9 @@ class BuildModeService extends BaseService {
       projectId: projectId || "global",
       mode,
       timestamp: new Date(),
-      reason
+      reason,
     });
     this.evictHistoryIfNeeded();
-
     this.log("Build mode changed", { mode, projectId, reason });
   }
 
@@ -110,90 +148,46 @@ class BuildModeService extends BaseService {
     return this.currentMode;
   }
 
-  getConfig(projectId?: string): BuildModeConfig {
+  getProfile(projectId?: string): BuildModeProfile {
     const mode = this.getMode(projectId);
+    return { ...BUILD_MODE_PROFILES[mode] };
+  }
 
-    if (mode === "fast") {
-      return {
-        mode: "fast",
-        maxTokens: this.fastSettings.maxTokens,
-        temperature: this.fastSettings.temperature,
-        enabledServices: this.getEnabledServicesForFast(),
-        estimatedTime: "10-60 seconds",
-        description: "Quick, targeted edits with minimal overhead"
-      };
+  getProfileForMode(mode: BuildMode): BuildModeProfile {
+    return { ...BUILD_MODE_PROFILES[mode] };
+  }
+
+  getAllProfiles(): BuildModeProfile[] {
+    return Object.values(BUILD_MODE_PROFILES).map(p => ({ ...p }));
+  }
+
+  autoDetectMode(prompt: string, complexityScore?: number): BuildMode {
+    if (complexityScore !== undefined) {
+      if (complexityScore <= 3) return "quick-fix";
+      if (complexityScore <= 7) return "build";
+      return "deep-build";
     }
 
-    return {
-      mode: "full",
-      maxTokens: this.fullSettings.maxTokens,
-      temperature: this.fullSettings.temperature,
-      enabledServices: this.getAllServices(),
-      estimatedTime: "5-15 minutes",
-      description: "Comprehensive full-stack generation with all automation"
-    };
-  }
-
-  private getEnabledServicesForFast(): string[] {
-    const allServices = this.getAllServices();
-    return allServices.filter(s => !this.fastSettings.skipServices.includes(s));
-  }
-
-  private getAllServices(): string[] {
-    return [
-      "auto-validation",
-      "context-pruning",
-      "model-hot-swap",
-      "health-alerts",
-      "auto-dependency",
-      "generation-checkpoints",
-      "smart-retry",
-      "auto-documentation",
-      "security-scanning",
-      "bundle-optimizer",
-      "test-coverage",
-      "accessibility-checker",
-      "code-deduplication",
-      "api-contract-validation",
-      "import-optimizer",
-      "performance-profiler",
-      "user-preference-learning",
-      "style-memory",
-      "feedback-loop",
-      "semantic-search",
-      "auto-context-injection",
-      "error-prevention",
-      "proactive-refactoring",
-      "dependency-health",
-      "pattern-library",
-      "smart-templates",
-      "multi-step-reasoning",
-      "self-validation"
+    const quickIndicators = [
+      "fix", "change color", "update text", "modify", "tweak", "adjust",
+      "rename", "remove", "delete", "quick", "simple",
+      "just", "only", "small", "minor", "typo", "bug",
     ];
-  }
 
-  getFastSettings(): FastModeSettings {
-    return { ...this.fastSettings };
-  }
+    const deepIndicators = [
+      "full application", "complete app", "multi-page", "dashboard with",
+      "complex", "comprehensive", "entire", "rebuild", "overhaul",
+      "architecture", "multiple features", "full-stack",
+    ];
 
-  setFastSettings(settings: Partial<FastModeSettings>): void {
-    this.fastSettings = { ...this.fastSettings, ...settings };
-    this.log("Fast mode settings updated", { settings });
-  }
+    const lowerPrompt = prompt.toLowerCase();
 
-  getFullSettings(): FullBuildSettings {
-    return { ...this.fullSettings };
-  }
+    const quickScore = quickIndicators.filter(i => lowerPrompt.includes(i)).length;
+    const deepScore = deepIndicators.filter(i => lowerPrompt.includes(i)).length;
 
-  setFullSettings(settings: Partial<FullBuildSettings>): void {
-    this.fullSettings = { ...this.fullSettings, ...settings };
-    this.log("Full build settings updated", { settings });
-  }
-
-  shouldSkipService(serviceName: string, projectId?: string): boolean {
-    const mode = this.getMode(projectId);
-    if (mode === "full") return false;
-    return this.fastSettings.skipServices.includes(serviceName);
+    if (quickScore > deepScore && prompt.length < 200) return "quick-fix";
+    if (deepScore > quickScore || prompt.length > 500) return "deep-build";
+    return "build";
   }
 
   getPromptModifiers(projectId?: string): {
@@ -201,60 +195,24 @@ class BuildModeService extends BaseService {
     suffix: string;
     constraints: string[];
   } {
-    const mode = this.getMode(projectId);
-
-    if (mode === "fast") {
-      return {
-        prefix: "Make a quick, targeted edit. Focus only on the specific change requested.",
-        suffix: "Keep changes minimal and focused. Do not refactor unrelated code.",
-        constraints: [
-          "Edit only the files directly related to the request",
-          "Do not add new dependencies unless absolutely necessary",
-          "Skip documentation generation",
-          "Skip test generation",
-          "Prioritize speed over comprehensiveness"
-        ]
-      };
-    }
-
+    const profile = this.getProfile(projectId);
     return {
-      prefix: "Build a comprehensive, production-ready solution.",
-      suffix: "Ensure all best practices are followed and the solution is complete.",
-      constraints: [
-        "Generate complete implementations",
-        "Include error handling",
-        "Add appropriate TypeScript types",
-        "Consider edge cases",
-        "Generate tests where appropriate",
-        "Add documentation comments"
-      ]
+      prefix: profile.promptPrefix,
+      suffix: profile.mode === "quick-fix"
+        ? "Keep changes minimal and focused. Do not refactor unrelated code."
+        : "Ensure all best practices are followed and the solution is complete.",
+      constraints: profile.promptConstraints,
     };
   }
 
-  autoDetectMode(prompt: string): BuildMode {
-    const fastIndicators = [
-      "fix", "change", "update", "modify", "tweak", "adjust",
-      "rename", "remove", "delete", "add a", "quick", "simple",
-      "just", "only", "small", "minor", "typo", "bug"
+  shouldSkipService(serviceName: string, projectId?: string): boolean {
+    const profile = this.getProfile(projectId);
+    if (profile.mode === "build" || profile.mode === "deep-build") return false;
+    const skipInQuickFix = [
+      "auto-documentation", "test-coverage", "bundle-optimizer",
+      "accessibility-checker", "performance-profiler",
     ];
-
-    const fullIndicators = [
-      "build", "create", "implement", "develop", "design",
-      "full", "complete", "comprehensive", "new feature",
-      "refactor entire", "rebuild", "overhaul", "application",
-      "project", "system", "architecture"
-    ];
-
-    const lowerPrompt = prompt.toLowerCase();
-    
-    const fastScore = fastIndicators.filter(i => lowerPrompt.includes(i)).length;
-    const fullScore = fullIndicators.filter(i => lowerPrompt.includes(i)).length;
-
-    if (fastScore > fullScore && prompt.length < 200) {
-      return "fast";
-    }
-
-    return "full";
+    return skipInQuickFix.includes(serviceName);
   }
 
   getModeHistory(projectId?: string, limit: number = 20): typeof this.modeHistory {
@@ -268,17 +226,57 @@ class BuildModeService extends BaseService {
   getStats(): {
     currentMode: BuildMode;
     projectCount: number;
-    fastModeUsage: number;
-    fullModeUsage: number;
+    modeUsage: Record<BuildMode, number>;
   } {
-    const fastCount = this.modeHistory.filter(h => h.mode === "fast").length;
-    const fullCount = this.modeHistory.filter(h => h.mode === "full").length;
-
+    const usage: Record<BuildMode, number> = { "quick-fix": 0, "build": 0, "deep-build": 0 };
+    for (const h of this.modeHistory) {
+      usage[h.mode]++;
+    }
     return {
       currentMode: this.currentMode,
       projectCount: this.projectModes.size,
-      fastModeUsage: fastCount,
-      fullModeUsage: fullCount
+      modeUsage: usage,
+    };
+  }
+
+  getFastSettings() {
+    return {
+      maxTokens: BUILD_MODE_PROFILES["quick-fix"].maxTokens,
+      temperature: BUILD_MODE_PROFILES["quick-fix"].temperature,
+      skipServices: ["auto-documentation", "test-coverage", "bundle-optimizer", "accessibility-checker", "performance-profiler"],
+      focusOnFiles: true,
+      singleFileEdits: true,
+    };
+  }
+
+  setFastSettings(_settings: Record<string, unknown>): void {
+    this.log("Fast settings update (no-op, using profile)");
+  }
+
+  getFullSettings() {
+    return {
+      maxTokens: BUILD_MODE_PROFILES["build"].maxTokens,
+      temperature: BUILD_MODE_PROFILES["build"].temperature,
+      enableAllServices: true,
+      generateTests: true,
+      generateDocs: true,
+      runValidation: true,
+    };
+  }
+
+  setFullSettings(_settings: Record<string, unknown>): void {
+    this.log("Full settings update (no-op, using profile)");
+  }
+
+  getConfig(projectId?: string) {
+    const profile = this.getProfile(projectId);
+    return {
+      mode: profile.mode,
+      maxTokens: profile.maxTokens,
+      temperature: profile.temperature,
+      enabledServices: profile.mode === "quick-fix" ? [] : ["all"],
+      estimatedTime: profile.estimatedTime,
+      description: profile.description,
     };
   }
 }

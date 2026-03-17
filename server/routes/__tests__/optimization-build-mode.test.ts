@@ -14,6 +14,7 @@ vi.mock("../../services/build-mode.service", () => ({
     getFullSettings: vi.fn(),
     setFullSettings: vi.fn(),
     getStats: vi.fn(),
+    getAllProfiles: vi.fn(),
   },
 }));
 
@@ -39,7 +40,7 @@ describe("build-mode routes", () => {
 
   describe("GET /build-mode", () => {
     it("should return build mode config", async () => {
-      const mockConfig = { mode: "fast", projectId: null };
+      const mockConfig = { mode: "quick-fix", projectId: null };
       vi.mocked(buildModeService.getConfig).mockReturnValue(mockConfig as any);
 
       const res = await request(app).get("/build-mode");
@@ -55,12 +56,29 @@ describe("build-mode routes", () => {
     });
   });
 
+  describe("GET /build-mode/profiles", () => {
+    it("should return all profiles", async () => {
+      const mockProfiles = [{ mode: "quick-fix" }, { mode: "build" }, { mode: "deep-build" }];
+      vi.mocked(buildModeService.getAllProfiles).mockReturnValue(mockProfiles as any);
+
+      const res = await request(app).get("/build-mode/profiles");
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(mockProfiles);
+    });
+  });
+
   describe("PUT /build-mode", () => {
     it("should set build mode", async () => {
-      const res = await request(app).put("/build-mode").send({ mode: "fast" });
+      const res = await request(app).put("/build-mode").send({ mode: "quick-fix" });
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ success: true, mode: "fast" });
-      expect(buildModeService.setMode).toHaveBeenCalledWith("fast", undefined, undefined);
+      expect(res.body).toEqual({ success: true, mode: "quick-fix" });
+      expect(buildModeService.setMode).toHaveBeenCalledWith("quick-fix", undefined, undefined);
+    });
+
+    it("should accept deep-build mode", async () => {
+      const res = await request(app).put("/build-mode").send({ mode: "deep-build" });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true, mode: "deep-build" });
     });
 
     it("should return 400 for missing mode", async () => {
@@ -68,15 +86,28 @@ describe("build-mode routes", () => {
       expect(res.status).toBe(400);
       expect(res.body.error).toBe("Invalid request");
     });
+
+    it("should return 400 for invalid mode value", async () => {
+      const res = await request(app).put("/build-mode").send({ mode: "invalid" });
+      expect(res.status).toBe(400);
+    });
   });
 
   describe("POST /build-mode/detect", () => {
     it("should detect mode from prompt", async () => {
-      vi.mocked(buildModeService.autoDetectMode).mockReturnValue("fast" as any);
+      vi.mocked(buildModeService.autoDetectMode).mockReturnValue("quick-fix" as any);
 
       const res = await request(app).post("/build-mode/detect").send({ prompt: "quick fix" });
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ suggestedMode: "fast" });
+      expect(res.body).toEqual({ suggestedMode: "quick-fix" });
+    });
+
+    it("should pass complexityScore when provided", async () => {
+      vi.mocked(buildModeService.autoDetectMode).mockReturnValue("deep-build" as any);
+
+      const res = await request(app).post("/build-mode/detect").send({ prompt: "build app", complexityScore: 8 });
+      expect(res.status).toBe(200);
+      expect(buildModeService.autoDetectMode).toHaveBeenCalledWith("build app", 8);
     });
 
     it("should return 400 for missing prompt", async () => {
@@ -87,7 +118,7 @@ describe("build-mode routes", () => {
 
   describe("GET /build-mode/prompt-modifiers", () => {
     it("should return prompt modifiers", async () => {
-      const mockModifiers = { speed: "fast" };
+      const mockModifiers = { prefix: "Build quickly", suffix: "", constraints: [] };
       vi.mocked(buildModeService.getPromptModifiers).mockReturnValue(mockModifiers as any);
 
       const res = await request(app).get("/build-mode/prompt-modifiers");

@@ -183,6 +183,7 @@ export const PLANNING_SYSTEM_PROMPT = SIMPLE_PLANNING_SYSTEM;
 export const chatRequestSchema = z.object({
   content: z.string().min(1, "Message content is required"),
   settings: llmSettingsSchema,
+  buildMode: z.enum(["quick-fix", "build", "deep-build"]).optional(),
 });
 
 export function extractCodeFromLLMResponse(fullContent: string): string {

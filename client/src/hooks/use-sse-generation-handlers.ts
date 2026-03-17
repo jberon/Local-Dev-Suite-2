@@ -430,6 +430,10 @@ export async function processChatStream(
               } else if (data.status === "skipped") {
                 setGenerationPhase("Finalizing...");
               }
+            } else if (data.type === "build_mode") {
+              const modeLabel = data.label || data.mode;
+              const autoTag = data.autoDetected ? " (auto)" : "";
+              setGenerationPhase(`${modeLabel}${autoTag} — ${data.estimatedTime}`);
             } else if (data.type === "scope_analysis") {
               const strategyLabel = data.strategy === "targeted-patch"
                 ? "Surgical patch"

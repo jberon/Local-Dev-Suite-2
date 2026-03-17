@@ -23,7 +23,7 @@ interface UseGenerationReturn extends GenerationState {
   resetState: () => void;
   generateWithDreamTeam: (projectId: string, content: string) => Promise<Record<string, unknown> | null>;
   generateProduction: (projectId: string, content: string) => Promise<Record<string, unknown> | null>;
-  generateStandard: (projectId: string, content: string, effectiveSettings: LLMSettings) => Promise<Record<string, unknown> | null>;
+  generateStandard: (projectId: string, content: string, effectiveSettings: LLMSettings, buildMode?: string) => Promise<Record<string, unknown> | null>;
 }
 
 const initialState: GenerationState = {
@@ -252,7 +252,7 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
   );
 
   const generateStandard = useCallback(
-    async (projectId: string, content: string, effectiveSettings: LLMSettings) => {
+    async (projectId: string, content: string, effectiveSettings: LLMSettings, buildMode?: string) => {
       setState((prev) => ({
         ...prev,
         isGenerating: true,
@@ -260,10 +260,13 @@ export function useGeneration({ settings, onSuccess, onError }: UseGenerationOpt
         streamingCode: "",
       }));
 
-      return streamFromEndpoint(`/api/projects/${projectId}/chat`, {
+      const body: Record<string, unknown> = {
         content,
         settings: effectiveSettings,
-      });
+      };
+      if (buildMode) body.buildMode = buildMode;
+
+      return streamFromEndpoint(`/api/projects/${projectId}/chat`, body);
     },
     [streamFromEndpoint]
   );

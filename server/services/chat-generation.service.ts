@@ -72,6 +72,7 @@ import { changeScopeAnalyzerService } from "./change-scope-analyzer.service";
 import { diffGenerationService } from "./diff-generation.service";
 import { componentMemoryService } from "./component-memory.service";
 import { componentTemplateRegistryService } from "./component-template-registry.service";
+import { buildModeService, type BuildMode } from "./build-mode.service";
 import type { ChangeScope } from "./change-scope-analyzer.service";
 import type { TargetedPatchResult } from "./diff-generation.service";
 
@@ -1260,7 +1261,8 @@ export class ChatGenerationService extends BaseService {
     projectId: string,
     content: string,
     settings: LLMSettings,
-    sse: SSEWriter
+    sse: SSEWriter,
+    buildMode?: BuildMode
   ): Promise<void> {
     const startTime = Date.now();
 
@@ -1298,7 +1300,10 @@ export class ChatGenerationService extends BaseService {
 
     generationTracker.start(projectId, content);
 
-    const { webSearchContext, webSearchUsed } = await performWebSearch(content, settings, sse);
+    const skipWebSearch = buildMode === "quick-fix" || (!buildMode && buildModeService.getMode(projectId) === "quick-fix");
+    const { webSearchContext, webSearchUsed } = skipWebSearch
+      ? { webSearchContext: "", webSearchUsed: false }
+      : await performWebSearch(content, settings, sse);
 
     projectStateService.initializeState(projectId);
 
@@ -1337,6 +1342,29 @@ export class ChatGenerationService extends BaseService {
       });
     } catch (routingErr: unknown) {
       logger.error("[smart-routing] Failed", { message: getErrorMessage(routingErr) });
+    }
+
+    const activeBuildMode = buildMode || buildModeService.autoDetectMode(content, routingDecision?.complexityScore);
+    buildModeService.setMode(activeBuildMode, projectId, buildMode ? "user-selected" : "auto-detected");
+    const modeProfile = buildModeService.getProfileForMode(activeBuildMode);
+
+    sse.write({
+      type: "build_mode",
+      mode: modeProfile.mode,
+      label: modeProfile.label,
+      description: modeProfile.description,
+      estimatedTime: modeProfile.estimatedTime,
+      autoDetected: !buildMode,
+    });
+
+    if (routingDecision) {
+      if (modeProfile.skipDecomposition) routingDecision.useDecomposition = false;
+      if (modeProfile.skipMultiPass) routingDecision.useMultiPass = false;
+      if (modeProfile.skipBestOfN) {
+        routingDecision.useBestOfN = false;
+      } else {
+        routingDecision.bestOfN_count = Math.max(routingDecision.bestOfN_count, modeProfile.bestOfNCount);
+      }
     }
 
     const { decomposedPrompt, buildPipelineId } = analyzeAndDecompose(
@@ -1485,14 +1513,28 @@ export class ChatGenerationService extends BaseService {
       systemMessage += autoComponentContext;
     }
 
-    let effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : builderConfig.temperature;
-    let effectiveMaxTokens: number | undefined;
+    if (modeProfile.promptPrefix) {
+      systemMessage = `${modeProfile.promptPrefix}\n\n${systemMessage}`;
+    }
+
+    let effectiveTemp = refinementClassification?.type === 'style' ? 0.2 : modeProfile.temperature;
+    let effectiveMaxTokens: number = modeProfile.maxTokens;
 
     if (routingDecision) {
       if (refinementClassification?.type !== 'style') {
-        effectiveTemp = routingDecision.suggestedTemperature;
+        if (activeBuildMode === "quick-fix") {
+          effectiveTemp = Math.min(routingDecision.suggestedTemperature, modeProfile.temperature);
+        } else if (activeBuildMode === "deep-build") {
+          effectiveTemp = Math.max(routingDecision.suggestedTemperature, modeProfile.temperature);
+        } else {
+          effectiveTemp = routingDecision.suggestedTemperature;
+        }
       }
-      effectiveMaxTokens = routingDecision.suggestedMaxTokens;
+      if (activeBuildMode === "quick-fix") {
+        effectiveMaxTokens = Math.min(routingDecision.suggestedMaxTokens, modeProfile.maxTokens);
+      } else {
+        effectiveMaxTokens = Math.max(routingDecision.suggestedMaxTokens, modeProfile.maxTokens);
+      }
     }
 
     const messages = refinementClassification?.suggestedApproach !== 'full-rewrite' && refinementClassification?.confidence && refinementClassification.confidence > 0.3

@@ -362,10 +362,16 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
             ...baseSettings,
             temperature: templateTemperature ?? baseSettings.temperature,
           };
+          let storedBuildMode = localStorage.getItem("localforge-build-mode") || undefined;
+          if (storedBuildMode === "fast") storedBuildMode = "quick-fix";
+          if (storedBuildMode === "full") storedBuildMode = "build";
+          if (storedBuildMode && !["quick-fix", "build", "deep-build"].includes(storedBuildMode)) storedBuildMode = undefined;
+          const chatBody: Record<string, unknown> = { content, settings: effectiveSettings };
+          if (storedBuildMode) chatBody.buildMode = storedBuildMode;
           const response = await fetch(`/api/projects/${projectId}/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content, settings: effectiveSettings }),
+            body: JSON.stringify(chatBody),
           });
 
           if (!response.ok && !response.headers.get("content-type")?.includes("text/event-stream")) {

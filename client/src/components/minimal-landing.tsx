@@ -10,8 +10,8 @@ interface MinimalLandingProps {
   testModeActive?: boolean;
   testModeConnected?: boolean;
   userName?: string;
-  buildMode?: "fast" | "full";
-  onBuildModeChange?: (mode: "fast" | "full") => void;
+  buildMode?: "quick-fix" | "build" | "deep-build";
+  onBuildModeChange?: (mode: "quick-fix" | "build" | "deep-build") => void;
   autonomyLevel?: "low" | "medium" | "high" | "max";
   onAutonomyChange?: (level: "low" | "medium" | "high" | "max") => void;
   onAttach?: () => void;
@@ -26,7 +26,7 @@ export function MinimalLanding({
   testModeActive = false,
   testModeConnected = false,
   userName,
-  buildMode = "fast",
+  buildMode = "build",
   onBuildModeChange,
   autonomyLevel = "medium",
   onAutonomyChange,

@@ -1,14 +1,17 @@
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
   ArrowRight,
   Paperclip,
   Zap,
   Sparkles,
+  Layers,
   Globe,
   Settings,
   Palette,
   SlidersHorizontal,
   Box,
+  Clock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,6 +23,42 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
+
+type BuildMode = "quick-fix" | "build" | "deep-build";
+
+const BUILD_MODES: Array<{
+  value: BuildMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+  estimatedTime: string;
+  icon: typeof Zap;
+}> = [
+  {
+    value: "quick-fix",
+    label: "Quick Fix",
+    shortLabel: "Quick",
+    description: "Scoped changes, bug fixes, style tweaks",
+    estimatedTime: "10-60s",
+    icon: Zap,
+  },
+  {
+    value: "build",
+    label: "Build",
+    shortLabel: "Build",
+    description: "Full generation with smart routing and quality pipeline",
+    estimatedTime: "1-10min",
+    icon: Sparkles,
+  },
+  {
+    value: "deep-build",
+    label: "Deep Build",
+    shortLabel: "Deep",
+    description: "Multi-feature builds with decomposition and iterative refinement",
+    estimatedTime: "10-30min",
+    icon: Layers,
+  },
+];
 
 interface PromptComposerProps {
   prompt: string;
@@ -49,9 +88,58 @@ export function PromptComposer({
   onOpenImportUrl,
 }: PromptComposerProps) {
   const [, navigate] = useLocation();
+  const [buildMode, setBuildMode] = useState<BuildMode>(() => {
+    const stored = localStorage.getItem("localforge-build-mode");
+    if (stored === "fast") return "quick-fix";
+    if (stored === "full") return "build";
+    if (stored === "quick-fix" || stored === "build" || stored === "deep-build") return stored;
+    return "build";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("localforge-build-mode", buildMode);
+  }, [buildMode]);
+
+  const activeModeConfig = BUILD_MODES.find(m => m.value === buildMode)!;
+  const ActiveIcon = activeModeConfig.icon;
 
   return (
     <div className="w-full max-w-[600px] space-y-3">
+      <div className="flex items-center justify-center gap-1 p-1 bg-muted/50 rounded-xl w-fit mx-auto" data-testid="build-mode-selector">
+        {BUILD_MODES.map((m) => {
+          const Icon = m.icon;
+          const isActive = buildMode === m.value;
+          return (
+            <Tooltip key={m.value}>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => setBuildMode(m.value)}
+                  disabled={isGenerating}
+                  aria-pressed={isActive}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+                    isActive
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                  }`}
+                  data-testid={`build-mode-${m.value}`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{m.shortLabel}</span>
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="max-w-[200px]">
+                <p className="font-medium text-sm">{m.label}</p>
+                <p className="text-xs text-muted-foreground">{m.description}</p>
+                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  {m.estimatedTime}
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          );
+        })}
+      </div>
+
       <div className="relative bg-background border rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all">
         <textarea
           value={prompt}
@@ -93,7 +181,6 @@ export function PromptComposer({
               <TooltipContent>Design system</TooltipContent>
             </Tooltip>
 
-
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button 
@@ -105,22 +192,6 @@ export function PromptComposer({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
-                <DropdownMenuLabel className="text-xs text-muted-foreground">Build Speed</DropdownMenuLabel>
-                <DropdownMenuItem className="gap-2" data-testid="menu-item-build-fast">
-                  <Zap className="h-4 w-4" />
-                  <div>
-                    <div className="font-medium text-sm">Fast</div>
-                    <div className="text-xs text-muted-foreground">Quick edits (10-60s)</div>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuItem className="gap-2" data-testid="menu-item-build-full">
-                  <Sparkles className="h-4 w-4" />
-                  <div>
-                    <div className="font-medium text-sm">Full Build</div>
-                    <div className="text-xs text-muted-foreground">Complete app (5-15min)</div>
-                  </div>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-xs text-muted-foreground">App Type</DropdownMenuLabel>
                 <DropdownMenuItem data-testid="menu-item-app-web" className="gap-2">
                   <Globe className="h-3.5 w-3.5" />
@@ -170,7 +241,8 @@ export function PromptComposer({
               className="gap-1.5 ml-1 rounded-xl"
               data-testid="button-start-generation"
             >
-              <span className="font-medium">Build</span>
+              <ActiveIcon className="h-3.5 w-3.5" />
+              <span className="font-medium">{activeModeConfig.shortLabel}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </div>

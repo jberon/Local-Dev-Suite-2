@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
-import { Wifi, WifiOff, Loader2, Check } from "lucide-react";
+import { Wifi, WifiOff, Loader2, Check, Figma, Eye, EyeOff, Trash2 } from "lucide-react";
 import type { LLMSettings } from "@shared/schema";
+
+const FIGMA_TOKEN_KEY = "localforge-figma-token";
 
 interface ConnectionTabProps {
   settings: LLMSettings;
@@ -137,6 +140,107 @@ export function ConnectionTab({
           </div>
         </CardContent>
       </Card>
+
+      <FigmaTokenCard />
     </div>
+  );
+}
+
+function FigmaTokenCard() {
+  const [token, setToken] = useState(localStorage.getItem(FIGMA_TOKEN_KEY) || "");
+  const [showToken, setShowToken] = useState(false);
+  const [saved, setSaved] = useState(!!localStorage.getItem(FIGMA_TOKEN_KEY));
+
+  const handleSave = () => {
+    if (token.trim()) {
+      localStorage.setItem(FIGMA_TOKEN_KEY, token.trim());
+      setSaved(true);
+    }
+  };
+
+  const handleRemove = () => {
+    localStorage.removeItem(FIGMA_TOKEN_KEY);
+    setToken("");
+    setSaved(false);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Figma className="w-4 h-4" />
+          Figma Integration
+        </CardTitle>
+        <CardDescription>
+          Connect your Figma account to import designs directly.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="figma-token">Personal Access Token</Label>
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Input
+                id="figma-token"
+                type={showToken ? "text" : "password"}
+                value={token}
+                onChange={(e) => { setToken(e.target.value); setSaved(false); }}
+                placeholder="figd_..."
+                className="font-mono text-sm pr-10"
+                data-testid="input-figma-token"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7"
+                onClick={() => setShowToken(!showToken)}
+                data-testid="button-toggle-figma-token"
+              >
+                {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </Button>
+            </div>
+            {saved && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleRemove}
+                className="text-destructive hover:text-destructive"
+                data-testid="button-remove-figma-token"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Generate a token at <span className="font-medium">Figma &gt; Settings &gt; Personal access tokens</span>. The token is stored locally in your browser.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${saved && token ? "bg-green-500" : "bg-muted-foreground/40"}`} />
+            <span className="text-xs text-muted-foreground">
+              {saved && token ? "Token configured" : "Not configured"}
+            </span>
+          </div>
+          <Button
+            onClick={handleSave}
+            disabled={!token.trim() || saved}
+            size="sm"
+            data-testid="button-save-figma-token"
+          >
+            {saved ? (
+              <>
+                <Check className="w-3.5 h-3.5 mr-1.5" />
+                Saved
+              </>
+            ) : (
+              "Save Token"
+            )}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

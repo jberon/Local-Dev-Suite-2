@@ -1,5 +1,6 @@
 import { Router } from "express";
 import imageImportRoutes from "./image-import.routes";
+import figmaImportRoutes from "./figma-import.routes";
 import templatesRoutes from "./templates.routes";
 import modelRouterRoutes from "./model-router.routes";
 import visualEditorRoutes from "./visual-editor.routes";
@@ -22,6 +23,7 @@ import { registerValidationRoutes } from "./validation.routes";
 const router = Router();
 
 router.use("/image-import", imageImportRoutes);
+router.use("/figma-import", figmaImportRoutes);
 router.use("/templates", templatesRoutes);
 router.use("/model-router", modelRouterRoutes);
 router.use("/visual-editor", visualEditorRoutes);

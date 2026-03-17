@@ -47,6 +47,7 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **LLM Response Validation:** Employs Zod schemas for robust validation and typing of all LLM JSON responses (e.g., `server/lib/llm-response-schemas.ts`).
 - **Smart Error Boundaries:** `EnhancedErrorBoundary` auto-retries transient errors, shows context-specific suggestions via `classifyError` (10 error categories including auth/403/429/OOM/context-length/model-not-found/500, with `settingsPath` field for direct navigation), and offers navigation to relevant settings. `ErrorBoundary` and `PreviewErrorBoundary` also show classified suggestions.
 - **Performance Profiles:** 3 hardware profiles (Efficiency/Balanced/Performance) in `server/lib/m4-pro-config.ts`. Persisted in localStorage, selectable in Hardware tab (`/settings`). API: `GET /api/llm/performance-profiles`, `POST /api/llm/performance-profiles/apply`.
+- **E2E Testing Pipeline:** Automated Playwright-based E2E testing with test generation, execution, failure screenshots, and a test-fix loop.
 - **Architectural Patterns:** Employs `BaseService` singletons, `lazyService()` proxies, SSE connection management, `CorrelationLogger` for tracing, and progressive disclosure for UI complexity.
 - **Design System Tokens:** Standardized radii (`rounded-2xl`, `rounded-xl`, `rounded-lg`), glass utilities (`.glass`, `.glass-subtle`, `.glass-strong`), layered shadows, and consistent `transition-all duration-200` for animations, adhering to the Apple-like design language.
 
@@ -80,3 +81,4 @@ LocalForge is a privacy-first, AI-powered web application builder that generates
 - **express-session + connect-pg-simple:** Session management.
 - **passport:** Authentication.
 - **pg:** PostgreSQL client.
+- **playwright:** Headless browser automation for E2E testing.

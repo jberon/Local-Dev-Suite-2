@@ -48,6 +48,13 @@ interface HealthEvent {
   "health:critical": { service: string; message: string };
 }
 
+interface E2ETestEvent {
+  "e2e:started": { projectId: string; suiteId: string; testCount: number };
+  "e2e:completed": { projectId: string; suiteId: string; passed: number; failed: number; duration: number; iteration: number };
+  "e2e:failed": { projectId: string; suiteId: string; error: string };
+  "e2e:fix-iteration": { projectId: string; iteration: number; maxIterations: number; failedTests: number };
+}
+
 export interface DomainEvents
   extends GenerationEvent,
     ProjectEvent,
@@ -56,7 +63,8 @@ export interface DomainEvents
     ContextEvent,
     FeedbackEvent,
     ModelEvent,
-    HealthEvent {}
+    HealthEvent,
+    E2ETestEvent {}
 
 type EventHandler<T> = (payload: T) => void | Promise<void>;
 

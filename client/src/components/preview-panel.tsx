@@ -24,6 +24,8 @@ import { useLocalBuild } from "./preview/use-local-build";
 import { useFileOperations } from "./preview/use-file-operations";
 import { useCodeEditor } from "./preview/use-code-editor";
 import { VerifyProgressIndicator } from "./verify-progress";
+import { E2ETestResultsPanel } from "./e2e-test-results";
+import { useE2ETesting } from "@/hooks/use-e2e-testing";
 import { queryClient } from "@/lib/queryClient";
 
 export { getFileLanguage } from "./preview/code-editor-pane";
@@ -59,7 +61,7 @@ export function PreviewPanel({
   onCodeUpdate,
   onFilesUpdate,
 }: PreviewPanelProps) {
-  const [activeTab, setActiveTab] = useState<"preview" | "files" | "publish" | "console" | "search">("preview");
+  const [activeTab, setActiveTab] = useState<"preview" | "files" | "publish" | "console" | "search" | "e2e">("preview");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const safeGeneratedFiles = generatedFiles ?? [];
   const [showRegenerateDialog, setShowRegenerateDialog] = useState(false);
@@ -252,6 +254,17 @@ export function PreviewPanel({
       variant: success ? "default" : "destructive",
     });
   }, [projectId, toast]);
+
+  const {
+    isRunning: isE2ERunning,
+    isGenerating: isE2EGenerating,
+    lastResult: e2eLastResult,
+    allIterations: e2eIterations,
+    error: e2eError,
+    runTests: runE2ETests,
+    runWithAutofix: runE2EWithAutofix,
+    clearResults: clearE2EResults,
+  } = useE2ETesting({ projectId });
 
   const { result: envResult, detect: detectEnv, dismiss: dismissEnv, hasEnvVars } = useEnvDetection(projectId ?? "");
 
@@ -489,6 +502,18 @@ export function PreviewPanel({
                 projectName={projectName}
                 generatedFiles={generatedFiles}
                 isFullStack={hasFullStackProject}
+              />
+            ) : activeTab === "e2e" ? (
+              <E2ETestResultsPanel
+                isRunning={isE2ERunning}
+                isGenerating={isE2EGenerating}
+                lastResult={e2eLastResult}
+                allIterations={e2eIterations}
+                error={e2eError}
+                onRunTests={() => runE2ETests()}
+                onRunWithAutofix={() => runE2EWithAutofix()}
+                onClear={clearE2EResults}
+                hasDevServer={localBuildStatus === "running"}
               />
             ) : null}
             </div>

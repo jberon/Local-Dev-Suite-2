@@ -24,6 +24,7 @@ import healthRoutes from "./routes/health";
 import databaseRoutes from "./routes/database";
 import optimizationRoutes from "./routes/optimization";
 import localBuildRoutes from "./routes/local-build";
+import e2eTestRoutes from "./routes/e2e-tests";
 import intelligenceRoutes from "./routes/intelligence";
 import runtimeRoutes from "./routes/runtime";
 import discussionRoutes from "./routes/discussion";
@@ -57,7 +58,7 @@ import { eventBus } from "./lib/event-bus";
 // Agent Domain:      /api/v1/agent-queue, /api/dream-team, /api/parallel
 // Infrastructure:    /api/health, /api/database
 // Intelligence:      /api/intelligence (merged with v2)
-// Build:             /api/local-build, /api/optimization, /api/runtime
+// Build:             /api/local-build, /api/e2e-tests, /api/optimization, /api/runtime
 // Integration:       /api/git, /api/templates
 // =============================================================================
 
@@ -193,6 +194,7 @@ export async function registerRoutes(
   // --- Build ---
   app.use("/api/optimization", apiRateLimiter, optimizationRoutes);
   app.use("/api/local-build", apiRateLimiter, localBuildRoutes);
+  app.use("/api/e2e-tests", apiRateLimiter, e2eTestRoutes);
   app.use("/api/runtime", apiRateLimiter, runtimeRoutes);
 
   // --- Integration ---

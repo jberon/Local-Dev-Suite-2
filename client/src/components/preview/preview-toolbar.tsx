@@ -1,14 +1,14 @@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Eye, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, Download, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, RotateCcw, MousePointer2, AlertTriangle, ShieldCheck } from "lucide-react";
+import { Eye, Copy, Check, RefreshCw, Maximize2, Minimize2, FolderTree, Download, Play, Terminal, Search, Package, Wrench, ChevronDown, ExternalLink, Loader2, Zap, Hammer, Square, RotateCcw, MousePointer2, AlertTriangle, ShieldCheck, Beaker } from "lucide-react";
 import type { ConsoleLog } from "../console-panel";
 import type { GeneratedFile } from "@shared/schema";
 import { SnapshotTimeline } from "../snapshot-timeline";
 
 export interface PreviewToolbarProps {
-  activeTab: "preview" | "files" | "publish" | "console" | "search";
-  setActiveTab: (tab: "preview" | "files" | "publish" | "console" | "search") => void;
+  activeTab: "preview" | "files" | "publish" | "console" | "search" | "e2e";
+  setActiveTab: (tab: "preview" | "files" | "publish" | "console" | "search" | "e2e") => void;
   hasFullStackProject: boolean;
   generatedFiles: GeneratedFile[];
   devToolsExpanded: boolean;
@@ -102,7 +102,7 @@ export function PreviewToolbar({
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3 border-b min-w-0">
       <div className="flex items-center gap-3 min-w-0 flex-shrink overflow-x-auto">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "preview" | "files" | "publish" | "console" | "search")}>
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "preview" | "files" | "publish" | "console" | "search" | "e2e")}>
           <TabsList className="h-9">
             <TabsTrigger value="preview" className="text-sm gap-1.5" data-testid="tab-preview">
               <Eye className="h-4 w-4" />
@@ -146,6 +146,10 @@ export function PreviewToolbar({
                         {consoleLogs.length > 0 && (
                           <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">{consoleLogs.length}</Badge>
                         )}
+                      </TabsTrigger>
+                      <TabsTrigger value="e2e" className="text-sm gap-1.5" data-testid="tab-e2e">
+                        <Beaker className="h-4 w-4" />
+                        E2E
                       </TabsTrigger>
                     </div>
                   )}

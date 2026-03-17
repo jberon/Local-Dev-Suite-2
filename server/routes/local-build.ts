@@ -1,6 +1,9 @@
 import { Router, Request, Response } from "express";
 import { localProjectBuilder, ProjectFile } from "../services/local-project-builder.service";
 import { projectTemplateService } from "../services/project-template.service";
+import { e2eTestRunnerService } from "../services/e2e-test-runner.service";
+import { e2eTestGeneratorService } from "../services/e2e-test-generator.service";
+import { eventBus } from "../lib/event-bus";
 import { storage } from "../storage";
 import { logger } from "../lib/logger";
 import { asyncHandler } from "../lib/async-handler";
@@ -248,6 +251,59 @@ router.get("/:projectId/build-stream", asyncHandler(async (req: Request, res: Re
   const onReady = ({ projectId: readyProjectId, port }: { projectId: string; port: number }) => {
     if (readyProjectId === projectId) {
       sse.send("ready", { port, url: `http://localhost:${port}` });
+
+      (async () => {
+        try {
+          const proj = await storage.getProject(projectId);
+          if (!proj || !proj.generatedFiles || proj.generatedFiles.length === 0) return;
+
+          const projFiles = proj.generatedFiles.map((f: GeneratedFile) => ({
+            path: f.path,
+            content: f.content,
+          }));
+
+          const testCases = e2eTestGeneratorService.generateTests(projFiles, proj.name);
+          if (testCases.length === 0) return;
+
+          const url = `http://localhost:${port}`;
+
+          eventBus.emit("e2e:started", {
+            projectId,
+            suiteId: `auto_${Date.now()}`,
+            testCount: testCases.length,
+          });
+
+          sse.send("e2e-started", { testCount: testCases.length });
+
+          const result = await e2eTestRunnerService.runTests(projectId, url, testCases);
+
+          eventBus.emit("e2e:completed", {
+            projectId,
+            suiteId: result.suiteId,
+            passed: result.passed,
+            failed: result.failed,
+            duration: result.duration,
+            iteration: 1,
+          });
+
+          sse.send("e2e-completed", {
+            suiteId: result.suiteId,
+            passed: result.passed,
+            failed: result.failed,
+            duration: result.duration,
+            results: result.results.map(r => ({
+              testName: r.testName,
+              passed: r.passed,
+              error: r.error,
+              duration: r.duration,
+              consoleErrors: r.consoleErrors,
+            })),
+          });
+        } catch (err) {
+          logger.warn("Auto E2E tests failed", { projectId, error: getErrorMessage(err) });
+          sse.send("e2e-error", { error: getErrorMessage(err) });
+        }
+      })();
     }
   };
 

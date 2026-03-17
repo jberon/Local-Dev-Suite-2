@@ -2,6 +2,29 @@ import { getErrorMessage } from "../lib/errors";
 import { BaseService, ManagedMap } from "../lib/base-service";
 import { lazyService } from "../lib/lazy-service";
 
+export interface DAGEdge {
+  from: string;
+  to: string;
+  type: "hard" | "soft" | "conflict";
+}
+
+export interface DAGNode {
+  id: string;
+  subtask: Subtask;
+  inEdges: DAGEdge[];
+  outEdges: DAGEdge[];
+  depth: number;
+  parallelGroup: number;
+}
+
+export interface TaskDAG {
+  nodes: Map<string, DAGNode>;
+  edges: DAGEdge[];
+  parallelGroups: DAGNode[][];
+  maxParallelism: number;
+  criticalPathLength: number;
+}
+
 export interface Subtask {
   id: string;
   parentId?: string;
@@ -68,6 +91,7 @@ export interface DecomposedTask {
   subtasks: Subtask[];
   dependencyGraph: Map<string, string[]>;
   executionOrder: string[];
+  dag: TaskDAG;
   status: "pending" | "running" | "completed" | "failed" | "paused";
   progress: {
     total: number;
@@ -76,6 +100,7 @@ export interface DecomposedTask {
     inProgress: number;
   };
   createdAt: number;
+  startedAt?: number;
   completedAt?: number;
 }
 
@@ -163,6 +188,7 @@ class TaskDecompositionService extends BaseService {
     const subtasks = await this.generateSubtasks(prompt, strategy, context);
     const dependencyGraph = this.buildDependencyGraph(subtasks);
     const executionOrder = this.topologicalSort(subtasks, dependencyGraph);
+    const dag = this.buildTaskDAG(subtasks);
 
     const decomposedTask: DecomposedTask = {
       id: taskId,
@@ -172,6 +198,7 @@ class TaskDecompositionService extends BaseService {
       subtasks,
       dependencyGraph,
       executionOrder,
+      dag,
       status: "pending",
       progress: {
         total: subtasks.length,
@@ -236,13 +263,14 @@ class TaskDecompositionService extends BaseService {
     }
 
     if (strategy.subtaskTypes.includes("api_endpoint")) {
+      const apiDeps = subtasks.filter(s => s.type === "database" || s.type === "architecture").map(s => s.id);
       subtasks.push(this.createSubtask({
         title: "Implement API Endpoints",
         description: "Create API routes and controllers for data operations",
         type: "api_endpoint",
         priority: 3,
         assignedAgent: "coder",
-        dependencies: subtasks.filter(s => s.type === "database").map(s => s.id),
+        dependencies: apiDeps,
         estimatedComplexity: "moderate"
       }));
     }
@@ -252,13 +280,14 @@ class TaskDecompositionService extends BaseService {
         /form|table|list|card|modal|button|input|dashboard/i.test(k)
       );
       
+      const uiDeps = subtasks.filter(s => s.type === "architecture" || s.type === "database").map(s => s.id);
       subtasks.push(this.createSubtask({
         title: "Build UI Components",
         description: `Create user interface components${componentKeywords.length > 0 ? `: ${componentKeywords.join(", ")}` : ""}`,
         type: "ui_component",
-        priority: 4,
+        priority: 3,
         assignedAgent: "ui_designer",
-        dependencies: subtasks.filter(s => s.type === "api_endpoint").map(s => s.id),
+        dependencies: uiDeps,
         estimatedComplexity: "moderate"
       }));
     }
@@ -377,6 +406,7 @@ class TaskDecompositionService extends BaseService {
     }
 
     task.status = "running";
+    task.startedAt = Date.now();
     this.log("Starting task execution", { taskId, subtaskCount: task.subtasks.length });
   }
 
@@ -499,6 +529,319 @@ class TaskDecompositionService extends BaseService {
         }
       }
       this.log("Task cancelled", { taskId });
+    }
+  }
+
+  rebuildDAGGroups(taskId: string): void {
+    const task = this.activeTasks.get(taskId);
+    if (!task) return;
+
+    const nodes = task.dag.nodes;
+    for (const node of nodes.values()) {
+      node.inEdges = [];
+      node.outEdges = [];
+    }
+
+    for (const edge of task.dag.edges) {
+      const fromNode = nodes.get(edge.from);
+      const toNode = nodes.get(edge.to);
+      if (fromNode) fromNode.outEdges.push(edge);
+      if (toNode) toNode.inEdges.push(edge);
+    }
+
+    this.calculateDAGDepths(nodes);
+    const parallelGroups = this.computeParallelGroups(nodes);
+
+    let groupIndex = 0;
+    for (const group of parallelGroups) {
+      for (const node of group) {
+        node.parallelGroup = groupIndex;
+      }
+      groupIndex++;
+    }
+
+    task.dag.parallelGroups = parallelGroups;
+    task.dag.maxParallelism = Math.max(1, ...parallelGroups.map(g => g.length));
+    task.dag.criticalPathLength = parallelGroups.length;
+
+    this.log("DAG groups rebuilt after conflict edges", {
+      taskId,
+      parallelGroupCount: parallelGroups.length,
+      maxParallelism: task.dag.maxParallelism,
+    });
+  }
+
+  buildTaskDAG(subtasks: Subtask[]): TaskDAG {
+    const nodes = new Map<string, DAGNode>();
+    const edges: DAGEdge[] = [];
+
+    for (const subtask of subtasks) {
+      nodes.set(subtask.id, {
+        id: subtask.id,
+        subtask,
+        inEdges: [],
+        outEdges: [],
+        depth: 0,
+        parallelGroup: -1,
+      });
+    }
+
+    for (const subtask of subtasks) {
+      const validDeps: string[] = [];
+      for (const depId of subtask.dependencies) {
+        if (!nodes.has(depId)) {
+          this.logWarn("Skipping unknown dependency", { subtaskId: subtask.id, depId });
+          continue;
+        }
+        validDeps.push(depId);
+        const edge: DAGEdge = { from: depId, to: subtask.id, type: "hard" };
+        edges.push(edge);
+        const fromNode = nodes.get(depId);
+        const toNode = nodes.get(subtask.id);
+        if (fromNode) fromNode.outEdges.push(edge);
+        if (toNode) toNode.inEdges.push(edge);
+      }
+      subtask.dependencies = validDeps;
+    }
+
+    this.calculateDAGDepths(nodes);
+    const parallelGroups = this.computeParallelGroups(nodes);
+
+    let groupIndex = 0;
+    for (const group of parallelGroups) {
+      for (const node of group) {
+        node.parallelGroup = groupIndex;
+      }
+      groupIndex++;
+    }
+
+    const maxParallelism = Math.max(1, ...parallelGroups.map(g => g.length));
+    const criticalPathLength = parallelGroups.length;
+
+    this.log("Task DAG built", {
+      nodeCount: nodes.size,
+      edgeCount: edges.length,
+      parallelGroupCount: parallelGroups.length,
+      maxParallelism,
+      criticalPathLength,
+    });
+
+    return { nodes, edges, parallelGroups, maxParallelism, criticalPathLength };
+  }
+
+  private calculateDAGDepths(nodes: Map<string, DAGNode>): void {
+    const visited = new Set<string>();
+
+    const calcDepth = (nodeId: string): number => {
+      if (visited.has(nodeId)) {
+        const node = nodes.get(nodeId);
+        return node?.depth || 0;
+      }
+      visited.add(nodeId);
+      const node = nodes.get(nodeId);
+      if (!node) return 0;
+
+      if (node.inEdges.length === 0) {
+        node.depth = 0;
+        return 0;
+      }
+
+      let maxParentDepth = 0;
+      for (const edge of node.inEdges) {
+        const parentDepth = calcDepth(edge.from);
+        maxParentDepth = Math.max(maxParentDepth, parentDepth);
+      }
+      node.depth = maxParentDepth + 1;
+      return node.depth;
+    };
+
+    for (const nodeId of nodes.keys()) {
+      calcDepth(nodeId);
+    }
+  }
+
+  private computeParallelGroups(nodes: Map<string, DAGNode>): DAGNode[][] {
+    const maxDepth = Math.max(0, ...Array.from(nodes.values()).map(n => n.depth));
+    const groups: DAGNode[][] = [];
+
+    for (let d = 0; d <= maxDepth; d++) {
+      const group = Array.from(nodes.values())
+        .filter(n => n.depth === d)
+        .sort((a, b) => a.subtask.priority - b.subtask.priority);
+      if (group.length > 0) {
+        groups.push(group);
+      }
+    }
+
+    return groups;
+  }
+
+  findAllExecutableSubtasks(taskId: string): Subtask[] {
+    const task = this.activeTasks.get(taskId);
+    if (!task || task.status !== "running") return [];
+
+    const ready: Subtask[] = [];
+    for (const subtask of task.subtasks) {
+      if (subtask.status !== "pending") continue;
+
+      const depsCompleted = subtask.dependencies.every(depId => {
+        const dep = task.subtasks.find(s => s.id === depId);
+        return dep?.status === "completed";
+      });
+
+      if (!depsCompleted) continue;
+
+      const dagNode = task.dag.nodes.get(subtask.id);
+      if (dagNode) {
+        const conflictEdgesBlocking = dagNode.inEdges.some(edge => {
+          if (edge.type !== "conflict") return false;
+          const depSubtask = task.subtasks.find(s => s.id === edge.from);
+          return depSubtask && depSubtask.status !== "completed" && depSubtask.status !== "failed" && depSubtask.status !== "skipped";
+        });
+        if (conflictEdgesBlocking) continue;
+      }
+
+      ready.push(subtask);
+    }
+
+    return ready;
+  }
+
+  getDAG(taskId: string): TaskDAG | undefined {
+    const task = this.activeTasks.get(taskId);
+    return task?.dag;
+  }
+
+  getDAGVisualization(taskId: string): {
+    taskId: string;
+    nodes: Array<{ id: string; title: string; type: SubtaskType; status: SubtaskStatus; depth: number; parallelGroup: number; complexity: string; runningMs?: number; error?: string }>;
+    edges: Array<{ from: string; to: string; type: string }>;
+    groups: Array<{ index: number; nodeIds: string[] }>;
+    metrics: { maxParallelism: number; criticalPathLength: number; estimatedSpeedup: number };
+    wallClockMs: number;
+    totalCpuMs: number;
+    status: "pending" | "running" | "completed" | "failed";
+  } | null {
+    const task = this.activeTasks.get(taskId);
+    if (!task) return null;
+
+    const dag = task.dag;
+    const nodesArr = Array.from(dag.nodes.values()).map(n => {
+      const runningMs = n.subtask.startedAt && !n.subtask.completedAt
+        ? Date.now() - n.subtask.startedAt
+        : n.subtask.startedAt && n.subtask.completedAt
+        ? n.subtask.completedAt - n.subtask.startedAt
+        : undefined;
+
+      return {
+        id: n.id,
+        title: n.subtask.title,
+        type: n.subtask.type,
+        status: n.subtask.status,
+        depth: n.depth,
+        parallelGroup: n.parallelGroup,
+        complexity: n.subtask.estimatedComplexity,
+        runningMs,
+        error: n.subtask.result?.errors?.[0],
+      };
+    });
+
+    const edgesArr = dag.edges.map(e => ({
+      from: e.from,
+      to: e.to,
+      type: e.type,
+    }));
+
+    const groups = dag.parallelGroups.map((g, i) => ({
+      index: i,
+      nodeIds: g.map(n => n.id),
+    }));
+
+    const totalTasks = task.subtasks.length;
+    const criticalPath = dag.criticalPathLength;
+    const estimatedSpeedup = criticalPath > 0 ? totalTasks / criticalPath : 1;
+
+    const wallClockMs = task.startedAt ? Date.now() - task.startedAt : 0;
+    const totalCpuMs = task.subtasks.reduce((sum, s) => {
+      if (s.startedAt && s.completedAt) return sum + (s.completedAt - s.startedAt);
+      return sum;
+    }, 0);
+
+    return {
+      taskId,
+      nodes: nodesArr,
+      edges: edgesArr,
+      groups,
+      metrics: {
+        maxParallelism: dag.maxParallelism,
+        criticalPathLength: criticalPath,
+        estimatedSpeedup: Math.round(estimatedSpeedup * 10) / 10,
+      },
+      wallClockMs,
+      totalCpuMs,
+      status: task.status as "pending" | "running" | "completed" | "failed",
+    };
+  }
+
+  markSubtaskInProgress(taskId: string, subtaskId: string): void {
+    const task = this.activeTasks.get(taskId);
+    if (!task) return;
+    const subtask = task.subtasks.find(s => s.id === subtaskId);
+    if (subtask && subtask.status === "pending") {
+      subtask.status = "in_progress";
+      subtask.startedAt = Date.now();
+      task.progress.inProgress++;
+    }
+  }
+
+  markSubtaskCompleted(taskId: string, subtaskId: string, result: SubtaskResult): void {
+    const task = this.activeTasks.get(taskId);
+    if (!task) return;
+    const subtask = task.subtasks.find(s => s.id === subtaskId);
+    if (subtask && subtask.status === "in_progress") {
+      subtask.status = "completed";
+      subtask.result = result;
+      subtask.completedAt = Date.now();
+      task.progress.inProgress--;
+      task.progress.completed++;
+
+      if (task.progress.completed + task.progress.failed === task.progress.total) {
+        task.status = task.progress.failed > 0 ? "failed" : "completed";
+        task.completedAt = Date.now();
+      }
+    }
+  }
+
+  markSubtaskFailed(taskId: string, subtaskId: string, error: string): void {
+    const task = this.activeTasks.get(taskId);
+    if (!task) return;
+    const subtask = task.subtasks.find(s => s.id === subtaskId);
+    if (subtask && subtask.status === "in_progress") {
+      subtask.retryCount++;
+      if (subtask.retryCount >= subtask.maxRetries) {
+        subtask.status = "failed";
+        subtask.result = {
+          success: false,
+          output: "",
+          artifacts: [],
+          errors: [error],
+          metrics: { tokensUsed: 0, timeMs: Date.now() - (subtask.startedAt || Date.now()) },
+        };
+        subtask.completedAt = Date.now();
+        task.progress.inProgress--;
+        task.progress.failed++;
+
+        const terminalCount = task.subtasks.filter(
+          s => s.status === "completed" || s.status === "failed"
+        ).length;
+        if (terminalCount === task.subtasks.length) {
+          task.status = task.progress.failed > 0 ? "failed" : "completed";
+          task.completedAt = Date.now();
+        }
+      } else {
+        subtask.status = "pending";
+        task.progress.inProgress--;
+      }
     }
   }
 

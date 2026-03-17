@@ -69,6 +69,9 @@ export function registerTeamRoutes(router: Router): void {
           case "tasks_updated":
             sse.sendData({ type: "tasks_updated", tasks: event.tasks, completedCount: event.completedCount, totalCount: event.totalCount });
             break;
+          case "parallel_dag_update":
+            sse.sendData({ type: "parallel_dag_update", dagState: event.dagState });
+            break;
           case "search_result":
             sse.sendData({ type: "search", query: event.query, count: event.resultCount });
             break;

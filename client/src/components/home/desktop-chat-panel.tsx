@@ -6,6 +6,8 @@ import { SmartErrorRecovery } from "@/components/smart-error-recovery";
 import { AIThinkingPanel } from "@/components/ai-thinking-panel";
 import { DreamTeamThinkingTab } from "@/components/dream-team-thinking-tab";
 import { TaskProgressPanel, type TaskItem } from "@/components/task-progress-panel";
+import { ParallelDAGView } from "@/components/parallel/parallel-dag-view";
+import type { ParallelDAGState } from "@/components/parallel/types";
 import { PlanModeTaskList, PlanProgress, type PlanTask } from "@/components/plan-mode-task-list";
 import { PlanModeInfo, DiscussModeInfo, type AgentMode } from "@/components/plan-build-mode-toggle";
 import type { DreamTeamSettings as DreamTeamSettingsType, DreamTeamDiscussion } from "@shared/schema";
@@ -40,6 +42,7 @@ interface DesktopChatPanelProps {
   generationPhase: string | null;
   streamingCode: string;
   orchestratorTasks: { tasks: TaskItem[]; completedCount: number; totalCount: number };
+  parallelDAGState?: ParallelDAGState | null;
   planTasks: PlanTask[];
   setPlanTasks: (tasks: PlanTask[]) => void;
   handleStartBuildingFromPlan: (tasks: PlanTask[], projectId?: string) => void;
@@ -80,6 +83,7 @@ export function DesktopChatPanel({
   generationPhase,
   streamingCode,
   orchestratorTasks,
+  parallelDAGState,
   planTasks,
   setPlanTasks,
   handleStartBuildingFromPlan,
@@ -196,6 +200,12 @@ export function DesktopChatPanel({
             totalCount={orchestratorTasks.totalCount}
             isVisible={true}
           />
+        </div>
+      )}
+      
+      {parallelDAGState && parallelDAGState.nodes.length > 0 && (
+        <div className="px-2 pb-2 shrink-0" data-testid="parallel-dag-container">
+          <ParallelDAGView dagState={parallelDAGState} />
         </div>
       )}
       

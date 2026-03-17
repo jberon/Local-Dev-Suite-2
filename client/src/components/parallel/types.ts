@@ -89,3 +89,60 @@ export function truncateModel(model: string): string {
   if (model.length <= 30) return model;
   return model.slice(0, 27) + "...";
 }
+
+export interface DAGTaskNode {
+  id: string;
+  title: string;
+  type: string;
+  status: "pending" | "blocked" | "in_progress" | "completed" | "failed" | "skipped";
+  depth: number;
+  parallelGroup: number;
+  complexity: string;
+  runningMs?: number;
+  error?: string;
+}
+
+export interface DAGEdge {
+  from: string;
+  to: string;
+  type: string;
+}
+
+export interface DAGGroup {
+  index: number;
+  nodeIds: string[];
+}
+
+export interface DAGMetrics {
+  maxParallelism: number;
+  criticalPathLength: number;
+  estimatedSpeedup: number;
+}
+
+export interface ParallelDAGState {
+  taskId: string;
+  nodes: DAGTaskNode[];
+  edges: DAGEdge[];
+  groups: DAGGroup[];
+  metrics: DAGMetrics;
+  wallClockMs: number;
+  totalCpuMs: number;
+  status: "pending" | "running" | "completed" | "failed";
+}
+
+export interface SchedulerEvent {
+  type: string;
+  taskId: string;
+  subtaskId?: string;
+  subtaskTitle?: string;
+  parallelGroup?: number;
+  progress?: {
+    total: number;
+    completed: number;
+    failed: number;
+    inProgress: number;
+    activeSubtasks: string[];
+  };
+  error?: string;
+  timestamp: number;
+}

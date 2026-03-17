@@ -295,6 +295,7 @@ export function useProjectWorkspace() {
     generationRequestRef,
     targetedPatch,
     setTargetedPatch,
+    parallelDAGState,
   } = useGenerationOrchestrator({
     activeProjectId,
     setActiveProjectId,
@@ -541,6 +542,7 @@ export function useProjectWorkspace() {
     setWebSearchPermissionPending,
     targetedPatch,
     setTargetedPatch,
+    parallelDAGState,
 
     handleIntelligentGenerate,
     handleDownload,

@@ -1,6 +1,7 @@
 import { CORE_DREAM_TEAM } from "@shared/schema";
 import { logger } from "../../lib/logger";
 import { taskDecompositionService, type DecomposedTask } from "../task-decomposition.service";
+import { parallelSchedulerService, type SchedulerEvent, type ParallelExecutionResult } from "../parallel-scheduler.service";
 import { projectMemoryService, type DecisionCategory } from "../project-memory.service";
 import { codeRunnerService } from "../code-runner.service";
 import { unifiedAutoFixService, type AutoFixSession } from "../unified-autofix.service";
@@ -38,6 +39,99 @@ export async function decomposeRequest(
     logger.error("Task decomposition failed", {}, error as Error);
     return null;
   }
+}
+
+export async function executeParallelDecomposition(
+  taskId: string,
+  emit: EmitFn,
+  executor: (subtask: import("../task-decomposition.service").Subtask) => Promise<import("../task-decomposition.service").SubtaskResult>
+): Promise<ParallelExecutionResult | null> {
+  try {
+    const task = taskDecompositionService.getTask(taskId);
+    if (!task || task.dag.maxParallelism <= 1) {
+      return null;
+    }
+
+    emit({
+      type: "phase_change",
+      phase: "building",
+      message: `Executing ${task.subtasks.length} subtasks in parallel (max ${task.dag.maxParallelism}x concurrency)`,
+    });
+
+    const result = await parallelSchedulerService.executeParallel(
+      taskId,
+      executor,
+      (event: SchedulerEvent) => {
+        if (event.type === "task_started" && event.subtaskTitle) {
+          emit({
+            type: "thinking",
+            model: "builder",
+            content: `Started: ${event.subtaskTitle}`,
+          });
+        } else if (event.type === "task_completed" && event.subtaskTitle) {
+          emit({
+            type: "thinking",
+            model: "builder",
+            content: `Completed: ${event.subtaskTitle}`,
+          });
+        } else if (event.type === "task_failed" && event.subtaskTitle) {
+          emit({
+            type: "thinking",
+            model: "builder",
+            content: `Failed: ${event.subtaskTitle} - ${event.error || "unknown error"}`,
+          });
+        }
+
+        if (event.progress) {
+          const subtaskTypeToOrchestratorType = (t: string): "plan" | "build" | "fix" | "search" | "validate" | "review" => {
+            switch (t) {
+              case "architecture": return "plan";
+              case "testing": return "validate";
+              case "refactoring": return "fix";
+              default: return "build";
+            }
+          };
+          emit({
+            type: "tasks_updated",
+            tasks: task.subtasks.map(s => ({
+              id: s.id,
+              title: s.title,
+              type: subtaskTypeToOrchestratorType(s.type),
+              status: s.status === "blocked" ? "pending" as const : s.status,
+              description: s.description,
+            })),
+            completedCount: event.progress.completed,
+            totalCount: event.progress.total,
+          });
+
+          const dagViz = taskDecompositionService.getDAGVisualization(taskId);
+          if (dagViz) {
+            emit({
+              type: "parallel_dag_update",
+              dagState: dagViz,
+            });
+          }
+        }
+      }
+    );
+
+    emit({
+      type: "phase_change",
+      phase: "building",
+      message: `Parallel execution complete: ${result.completedSubtasks}/${result.totalSubtasks} tasks, ${result.speedup}x speedup`,
+    });
+
+    return result;
+  } catch (error) {
+    logger.error("Parallel decomposition execution failed", {}, error as Error);
+    return null;
+  }
+}
+
+export async function getParallelDAGState(
+  taskId: string
+): ReturnType<typeof taskDecompositionService.getDAGVisualization> {
+  return taskDecompositionService.getDAGVisualization(taskId);
 }
 
 export async function recordToMemory(

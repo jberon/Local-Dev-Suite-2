@@ -110,6 +110,69 @@ router.post("/orchestrator/cancel/:pipelineId", asyncHandler(async (req: Request
   }
 }));
 
+router.get("/scheduler/config", asyncHandler(async (_req: Request, res: Response) => {
+  try {
+    const { parallelSchedulerService } = await import("../services/parallel-scheduler.service");
+    res.json(parallelSchedulerService.getConfig());
+  } catch (e: unknown) {
+    logger.debug("Failed to fetch scheduler config", { error: getErrorMessage(e) });
+    res.json({});
+  }
+}));
+
+router.post("/scheduler/configure", asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const { parallelSchedulerService } = await import("../services/parallel-scheduler.service");
+    parallelSchedulerService.configure(req.body);
+    res.json({ success: true, config: parallelSchedulerService.getConfig() });
+  } catch (e: unknown) {
+    res.status(500).json({ error: getErrorMessage(e) });
+  }
+}));
+
+router.get("/scheduler/execution/:taskId", asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const { parallelSchedulerService } = await import("../services/parallel-scheduler.service");
+    const state = parallelSchedulerService.getExecutionState(String(req.params.taskId));
+    res.json(state || { active: false });
+  } catch (e: unknown) {
+    res.json({ active: false });
+  }
+}));
+
+router.post("/scheduler/cancel/:taskId", asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const { parallelSchedulerService } = await import("../services/parallel-scheduler.service");
+    const cancelled = parallelSchedulerService.cancelExecution(String(req.params.taskId));
+    res.json({ success: cancelled });
+  } catch (e: unknown) {
+    res.status(500).json({ error: getErrorMessage(e) });
+  }
+}));
+
+router.get("/dag/:taskId", asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const { taskDecompositionService } = await import("../services/task-decomposition.service");
+    const viz = taskDecompositionService.getDAGVisualization(String(req.params.taskId));
+    if (!viz) {
+      return res.status(404).json({ error: "Task not found" });
+    }
+    res.json(viz);
+  } catch (e: unknown) {
+    res.status(500).json({ error: getErrorMessage(e) });
+  }
+}));
+
+router.get("/dag/:taskId/ready", asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const { taskDecompositionService } = await import("../services/task-decomposition.service");
+    const ready = taskDecompositionService.findAllExecutableSubtasks(String(req.params.taskId));
+    res.json({ ready: ready.map(s => ({ id: s.id, title: s.title, type: s.type })) });
+  } catch (e: unknown) {
+    res.json({ ready: [] });
+  }
+}));
+
 router.get("/performance/stats", asyncHandler(async (_req: Request, res: Response) => {
   try {
     const { performanceModelRouting } = await import("../services/performance-model-routing.service");

@@ -5,6 +5,7 @@ import type { Action } from "@/components/action-group-row";
 import type { MobileTab } from "@/components/mobile-tab-bar";
 import type { TaskItem } from "@/components/task-progress-panel";
 import type { LLMSettings } from "@shared/schema";
+import type { ParallelDAGState } from "@/components/parallel/types";
 
 export interface PatchChange {
   path: string;
@@ -36,6 +37,7 @@ export interface SSEHandlerDeps {
   toast: (opts: { title: string; description: string; variant?: "default" | "destructive" }) => void;
   setWebSearchPermissionPending?: (v: { message: string; needsApiKey: boolean; pendingContent?: string } | null) => void;
   setTargetedPatch?: (v: TargetedPatchData | null) => void;
+  setParallelDAGState?: (v: ParallelDAGState | null) => void;
 }
 
 export async function processOrchestratorStream(
@@ -140,6 +142,20 @@ export async function processOrchestratorStream(
                 completedCount: data.completedCount,
                 totalCount: data.totalCount,
               });
+            } else if (data.type === "parallel_dag_update") {
+              if (deps.setParallelDAGState && data.dagState && data.dagState.taskId && Array.isArray(data.dagState.nodes)) {
+                const dagState: ParallelDAGState = {
+                  taskId: data.dagState.taskId,
+                  nodes: data.dagState.nodes,
+                  edges: data.dagState.edges || [],
+                  groups: data.dagState.groups || [],
+                  metrics: data.dagState.metrics || { maxParallelism: 1, criticalPathLength: 1, estimatedSpeedup: 1 },
+                  wallClockMs: data.dagState.wallClockMs || 0,
+                  totalCpuMs: data.dagState.totalCpuMs || 0,
+                  status: data.dagState.status || "pending",
+                };
+                deps.setParallelDAGState(dagState);
+              }
             } else if (data.type === "search") {
               setGenerationPhase(`Web search: ${data.query}`);
               setOrchestratorThinking({ model: "web_search", content: `Searching: ${data.query}` });

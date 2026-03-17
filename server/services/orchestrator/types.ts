@@ -56,6 +56,7 @@ export type OrchestratorEvent =
   | { type: "task_start"; task: OrchestratorTask }
   | { type: "task_complete"; task: OrchestratorTask }
   | { type: "tasks_updated"; tasks: OrchestratorTask[]; completedCount: number; totalCount: number }
+  | { type: "parallel_dag_update"; dagState: { taskId: string; nodes: Array<{ id: string; title: string; type: string; status: string; depth: number; parallelGroup: number; complexity: string; runningMs?: number; error?: string }>; edges: Array<{ from: string; to: string; type: string }>; groups: Array<{ index: number; nodeIds: string[] }>; metrics: { maxParallelism: number; criticalPathLength: number; estimatedSpeedup: number }; wallClockMs: number; totalCpuMs: number; status: string } }
   | { type: "thinking"; model: "planner" | "builder" | "web_search"; content: string }
   | { type: "code_chunk"; content: string }
   | { type: "search"; query: string }

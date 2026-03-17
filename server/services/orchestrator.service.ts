@@ -21,7 +21,7 @@ import type { PlannerMode, LLMSettings, OrchestratorTask, QualityProfile, Orches
 import { PLANNING_PROMPT, BUILDING_PROMPT, FIX_PROMPT, DIAGNOSIS_PROMPT, REVIEW_PROMPT } from "./orchestrator/prompts";
 import { parseMultiFileCode, validateImportGraph, findEntryFile } from "./orchestrator/multi-file-parser";
 import { validateCode } from "./orchestrator/validation";
-import { decomposeRequest, recordToMemory, runEnhancedAutoFix as runEnhancedAutoFixOp, runUIUXAnalysis as runUIUXAnalysisOp, runRefactoringPass as runRefactoringPassOp, getProjectContext as getProjectContextOp } from "./orchestrator/enhanced-ops";
+import { decomposeRequest, executeParallelDecomposition, recordToMemory, runEnhancedAutoFix as runEnhancedAutoFixOp, runUIUXAnalysis as runUIUXAnalysisOp, runRefactoringPass as runRefactoringPassOp, getProjectContext as getProjectContextOp } from "./orchestrator/enhanced-ops";
 import { outputParserService } from "./output-parser.service";
 import { adaptiveTemperatureService } from "./adaptive-temperature.service";
 import { conversationMemoryService } from "./conversation-memory.service";
@@ -394,7 +394,50 @@ export class AIOrchestrator extends BaseOrchestrator<OrchestratorEvent> {
 
       if (this.aborted) throw new Error("Aborted");
       
-      const retryOutcome = await this.buildWithSmartRetry(plan, userRequest, existingCode, martin, kent);
+      let parallelResult: Awaited<ReturnType<typeof executeParallelDecomposition>> = null;
+      if (decomposedTask && decomposedTask.dag.maxParallelism > 1) {
+        this.emit({
+          type: "thinking",
+          model: "planner",
+          content: `DAG analysis: ${decomposedTask.dag.parallelGroups.length} execution groups, up to ${decomposedTask.dag.maxParallelism}x parallelism`
+        });
+
+        const builderConfig = this.getBuilderConfig();
+        parallelResult = await executeParallelDecomposition(
+          decomposedTask.id,
+          (e) => this.emit(e),
+          async (subtask) => {
+            const startTime = Date.now();
+            const client = createLLMClient(builderConfig);
+            const systemPrompt = "You are a code generation assistant. Generate clean, functional code for the given subtask.";
+            const subtaskPrompt = `Generate code for the following subtask:\n\nTitle: ${subtask.title}\nDescription: ${subtask.description}\nType: ${subtask.type}\n\nUser Request Context: ${userRequest}\n\n${existingCode ? `Existing Code:\n${existingCode.slice(0, 2000)}\n\n` : ""}Output only the code.`;
+
+            const output = await generateCompletion(client, systemPrompt, subtaskPrompt);
+            const tokensUsed = output.length;
+
+            return {
+              success: output.length > 0,
+              output,
+              artifacts: output.length > 0 ? [output] : [],
+              errors: output.length === 0 ? ["Empty response from LLM"] : [],
+              metrics: { tokensUsed, timeMs: Date.now() - startTime },
+            };
+          }
+        );
+      }
+
+      let enrichedUserRequest = userRequest;
+      if (parallelResult && parallelResult.success) {
+        const subtaskOutputs = decomposedTask!.subtasks
+          .filter(s => s.result?.success && s.result.output)
+          .map(s => `[${s.title}]:\n${s.result!.output.slice(0, 1000)}`)
+          .join("\n\n");
+        if (subtaskOutputs.length > 0) {
+          enrichedUserRequest = `${userRequest}\n\nPreviously completed parallel subtask outputs for context:\n${subtaskOutputs}`;
+        }
+      }
+
+      const retryOutcome = await this.buildWithSmartRetry(plan, enrichedUserRequest, existingCode, martin, kent);
 
       if (this.dreamTeam && this.projectId) {
         await this.dreamTeam.generateReadme(this.projectId, 

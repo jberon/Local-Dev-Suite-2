@@ -186,6 +186,7 @@ function HomeInner() {
                   generationPhase={w.generationPhase}
                   streamingCode={w.streamingCode}
                   orchestratorTasks={w.orchestratorTasks}
+                  parallelDAGState={w.parallelDAGState}
                   planTasks={w.planTasks}
                   setPlanTasks={w.setPlanTasks}
                   handleStartBuildingFromPlan={w.handleStartBuildingFromPlan}

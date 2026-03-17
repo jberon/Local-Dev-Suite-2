@@ -160,6 +160,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
   } | null>(null);
   const [isDiscussionGenerating, setIsDiscussionGenerating] = useState(false);
   const [targetedPatch, setTargetedPatch] = useState<import("@/hooks/use-sse-generation-handlers").TargetedPatchData | null>(null);
+  const [parallelDAGState, setParallelDAGState] = useState<import("@/components/parallel/types").ParallelDAGState | null>(null);
 
   const sseHandlerDeps = {
     settings,
@@ -176,6 +177,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     handleMobileTabChange,
     toast,
     setTargetedPatch,
+    setParallelDAGState,
   };
 
   const startDreamTeamDiscussion = useCallback(async (topic: string, context: string) => {
@@ -271,6 +273,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
       setIsGenerating(true);
       setStreamingCode("");
       setGenerationPhase("Analyzing request...");
+      setParallelDAGState(null);
       setCurrentActions([{ id: crypto.randomUUID(), type: "thinking", label: "Analyzing request", status: "running" }]);
       setOrchestratorTasks({ tasks: [], completedCount: 0, totalCount: 0 });
 
@@ -328,6 +331,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
               setIsGenerating(false);
               setGenerationPhase(null);
               setCurrentActions([]);
+              setParallelDAGState(null);
               setOrchestratorPhase(null);
               setOrchestratorThinking(null);
               generationRequestRef.current = null;
@@ -343,6 +347,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
               setIsGenerating(false);
               setGenerationPhase(null);
               setCurrentActions([]);
+              setParallelDAGState(null);
               setOrchestratorPhase(null);
               setOrchestratorThinking(null);
               generationRequestRef.current = null;
@@ -388,6 +393,7 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
         setIsGenerating(false);
         setGenerationPhase(null);
         setCurrentActions([]);
+        setParallelDAGState(null);
         setStreamingCode("");
         generationRequestRef.current = null;
       }
@@ -469,5 +475,6 @@ export function useGenerationOrchestrator(options: UseGenerationOrchestratorOpti
     generationRequestRef,
     targetedPatch,
     setTargetedPatch,
+    parallelDAGState,
   };
 }

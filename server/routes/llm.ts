@@ -246,7 +246,7 @@ router.post("/enhance-prompt", enhancePromptRateLimit, asyncHandler(async (req, 
 
 const polishPromptSchema = z.object({
   prompt: z.string().min(1),
-  weakDimensions: z.array(z.string()),
+  weakDimensions: z.array(z.enum(["concise", "logical", "explicit", "adaptive", "reflective"])),
   settings: llmSettingsSchema,
 });
 

@@ -32,6 +32,10 @@ import {
   MoreVertical,
   Clock,
   Link2,
+  LayoutGrid,
+  List,
+  ExternalLink,
+  Ban,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -121,17 +125,34 @@ function isTaskBlocked(task: ProjectTaskItem, allTasks: ProjectTaskItem[]): { bl
   return { blocked: blockers.length > 0, blockers };
 }
 
+type ViewMode = "board" | "list";
+const VIEW_MODE_KEY = "task-board-view-mode";
+
+function getStoredViewMode(): ViewMode {
+  try {
+    const stored = localStorage.getItem(VIEW_MODE_KEY);
+    if (stored === "board" || stored === "list") return stored;
+  } catch {}
+  return "board";
+}
+
 interface TaskBoardPanelProps {
   projectId: string;
 }
 
 export function TaskBoardPanel({ projectId }: TaskBoardPanelProps) {
   const { toast } = useToast();
+  const [viewMode, setViewMode] = useState<ViewMode>(getStoredViewMode);
   const [searchQuery, setSearchQuery] = useState("");
   const [inlineTitle, setInlineTitle] = useState("");
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverTaskId, setDragOverTaskId] = useState<string | null>(null);
+
+  const handleViewModeChange = useCallback((mode: ViewMode) => {
+    setViewMode(mode);
+    try { localStorage.setItem(VIEW_MODE_KEY, mode); } catch {}
+  }, []);
 
   const { data: tasks = [], isLoading } = useQuery<ProjectTaskItem[]>({
     queryKey: ["/api/projects", projectId, "tasks"],
@@ -316,6 +337,32 @@ export function TaskBoardPanel({ projectId }: TaskBoardPanelProps) {
             </button>
           )}
         </div>
+        {tasks.length > 0 && (
+          <div className="flex items-center rounded-md border border-border/60 bg-muted/30 p-0.5 shrink-0" data-testid="view-mode-toggle">
+            <button
+              onClick={() => handleViewModeChange("board")}
+              className={cn(
+                "flex items-center justify-center h-6 w-6 rounded-sm transition-colors",
+                viewMode === "board" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+              )}
+              title="Board view"
+              data-testid="button-view-board"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => handleViewModeChange("list")}
+              className={cn(
+                "flex items-center justify-center h-6 w-6 rounded-sm transition-colors",
+                viewMode === "list" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"
+              )}
+              title="List view"
+              data-testid="button-view-list"
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         <span className="text-xs text-muted-foreground whitespace-nowrap">
           {tasks.length} task{tasks.length !== 1 ? "s" : ""}
         </span>
@@ -331,80 +378,353 @@ export function TaskBoardPanel({ projectId }: TaskBoardPanelProps) {
         </div>
       )}
 
-      <div className="flex gap-3 overflow-x-auto pb-4 flex-1 min-h-0">
-        {KANBAN_COLUMNS.map(col => {
-          const colTasks = columnTasks[col.key] || [];
+      {tasks.length > 0 && viewMode === "board" && (
+        <div className="flex gap-3 overflow-x-auto pb-4 flex-1 min-h-0">
+          {KANBAN_COLUMNS.map(col => {
+            const colTasks = columnTasks[col.key as keyof typeof columnTasks] || [];
 
-          return (
-            <div
-              key={col.key}
-              className="flex flex-col min-w-[220px] w-[220px] shrink-0 bg-muted/20 rounded-lg border border-border/30"
-              data-testid={`column-${col.key}`}
-            >
-              <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border/30">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  {col.label}
-                </span>
-                <Badge variant="secondary" className="text-[10px] h-4 min-w-[16px] justify-center px-1 ml-auto">
-                  {colTasks.length}
-                </Badge>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                {colTasks.map(task => (
-                  <KanbanCard
-                    key={task.id}
-                    task={task}
-                    allTasks={tasks}
-                    projectId={projectId}
-                    expanded={expandedTaskId === task.id}
-                    onToggleExpand={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-                    onPlan={() => planMutation.mutate(task.id)}
-                    onStartBuild={() => startBuildMutation.mutate(task.id)}
-                    onUpdateStatus={(status) => updateMutation.mutate({ taskId: task.id, updates: { status } })}
-                    onUpdate={(updates) => updateMutation.mutate({ taskId: task.id, updates })}
-                    onDelete={() => deleteMutation.mutate(task.id)}
-                    isPlanPending={planMutation.isPending}
-                    isDragging={draggedTaskId === task.id}
-                    isDragOver={dragOverTaskId === task.id}
-                    onDragStart={() => handleDragStart(task.id)}
-                    onDragOver={(e) => handleDragOver(e, task.id)}
-                    onDragEnd={handleDragEnd}
-                  />
-                ))}
-              </div>
-
-              {col.key === "drafts" && (
-                <div className="p-2 border-t border-border/30">
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      placeholder="Plan a new task…"
-                      value={inlineTitle}
-                      onChange={(e) => setInlineTitle(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && handleInlineCreate()}
-                      className="h-7 text-xs flex-1"
-                      data-testid="input-inline-add-task"
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 shrink-0"
-                      onClick={handleInlineCreate}
-                      disabled={!inlineTitle.trim() || createMutation.isPending}
-                      data-testid="button-inline-add-task"
-                    >
-                      {createMutation.isPending ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="h-3.5 w-3.5" />
-                      )}
-                    </Button>
-                  </div>
+            return (
+              <div
+                key={col.key}
+                className="flex flex-col min-w-[220px] w-[220px] shrink-0 bg-muted/20 rounded-lg border border-border/30"
+                data-testid={`column-${col.key}`}
+              >
+                <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border/30">
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    {col.label}
+                  </span>
+                  <Badge variant="secondary" className="text-[10px] h-4 min-w-[16px] justify-center px-1 ml-auto">
+                    {colTasks.length}
+                  </Badge>
                 </div>
-              )}
+
+                <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                  {colTasks.map(task => (
+                    <KanbanCard
+                      key={task.id}
+                      task={task}
+                      allTasks={tasks}
+                      projectId={projectId}
+                      expanded={expandedTaskId === task.id}
+                      onToggleExpand={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+                      onPlan={() => planMutation.mutate(task.id)}
+                      onStartBuild={() => startBuildMutation.mutate(task.id)}
+                      onUpdateStatus={(status) => updateMutation.mutate({ taskId: task.id, updates: { status } })}
+                      onUpdate={(updates) => updateMutation.mutate({ taskId: task.id, updates })}
+                      onDelete={() => deleteMutation.mutate(task.id)}
+                      isPlanPending={planMutation.isPending}
+                      isDragging={draggedTaskId === task.id}
+                      isDragOver={dragOverTaskId === task.id}
+                      onDragStart={() => handleDragStart(task.id)}
+                      onDragOver={(e) => handleDragOver(e, task.id)}
+                      onDragEnd={handleDragEnd}
+                    />
+                  ))}
+                </div>
+
+                {col.key === "drafts" && (
+                  <div className="p-2 border-t border-border/30">
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        placeholder="Plan a new task…"
+                        value={inlineTitle}
+                        onChange={(e) => setInlineTitle(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && handleInlineCreate()}
+                        className="h-7 text-xs flex-1"
+                        data-testid="input-inline-add-task"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 shrink-0"
+                        onClick={handleInlineCreate}
+                        disabled={!inlineTitle.trim() || createMutation.isPending}
+                        data-testid="button-inline-add-task"
+                      >
+                        {createMutation.isPending ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tasks.length > 0 && viewMode === "list" && (
+        <TaskListView
+          tasks={filteredTasks}
+          allTasks={tasks}
+          projectId={projectId}
+          expandedTaskId={expandedTaskId}
+          onToggleExpand={(id) => setExpandedTaskId(expandedTaskId === id ? null : id)}
+          onPlan={(id) => planMutation.mutate(id)}
+          onStartBuild={(id) => startBuildMutation.mutate(id)}
+          onUpdateStatus={(id, status) => updateMutation.mutate({ taskId: id, updates: { status } })}
+          onDelete={(id) => deleteMutation.mutate(id)}
+          isPlanPending={planMutation.isPending}
+          inlineTitle={inlineTitle}
+          onInlineTitleChange={setInlineTitle}
+          onInlineCreate={handleInlineCreate}
+          isCreatePending={createMutation.isPending}
+        />
+      )}
+    </div>
+  );
+}
+
+const LIST_STATUS_ORDER: Array<ProjectTaskItem["status"]> = ["building", "planned", "planning", "draft", "failed", "done"];
+
+interface TaskListViewProps {
+  tasks: ProjectTaskItem[];
+  allTasks: ProjectTaskItem[];
+  projectId: string;
+  expandedTaskId: string | null;
+  onToggleExpand: (id: string) => void;
+  onPlan: (id: string) => void;
+  onStartBuild: (id: string) => void;
+  onUpdateStatus: (id: string, status: string) => void;
+  onDelete: (id: string) => void;
+  isPlanPending: boolean;
+  inlineTitle: string;
+  onInlineTitleChange: (v: string) => void;
+  onInlineCreate: () => void;
+  isCreatePending: boolean;
+}
+
+function TaskListView({
+  tasks,
+  allTasks,
+  projectId,
+  expandedTaskId,
+  onToggleExpand,
+  onPlan,
+  onStartBuild,
+  onUpdateStatus,
+  onDelete,
+  isPlanPending,
+  inlineTitle,
+  onInlineTitleChange,
+  onInlineCreate,
+  isCreatePending,
+}: TaskListViewProps) {
+  const sortedTasks = [...tasks].sort((a, b) => {
+    const aIdx = LIST_STATUS_ORDER.indexOf(a.status);
+    const bIdx = LIST_STATUS_ORDER.indexOf(b.status);
+    if (aIdx !== bIdx) return aIdx - bIdx;
+    return a.position - b.position;
+  });
+
+  const parentMap = new Map<string, string>();
+  sortedTasks.forEach(task => {
+    const deps = task.dependsOn || [];
+    if (deps.length > 0) {
+      for (const depId of deps) {
+        const parent = sortedTasks.find(t => t.id === depId);
+        if (parent) {
+          parentMap.set(task.id, parent.id);
+          break;
+        }
+      }
+    }
+  });
+
+  if (parentMap.size === 0) {
+    const titleToId = new Map<string, string>();
+    sortedTasks.forEach(t => titleToId.set(t.title.toLowerCase(), t.id));
+    sortedTasks.forEach(task => {
+      const deps = task.aiInstructions?.dependencies || [];
+      if (deps.length > 0 && !parentMap.has(task.id)) {
+        for (const dep of deps) {
+          const pid = titleToId.get(dep.toLowerCase());
+          if (pid && pid !== task.id) {
+            parentMap.set(task.id, pid);
+            break;
+          }
+        }
+      }
+    });
+  }
+
+  const childrenMap = new Map<string, string[]>();
+  parentMap.forEach((parentId, childId) => {
+    const existing = childrenMap.get(parentId) || [];
+    existing.push(childId);
+    childrenMap.set(parentId, existing);
+  });
+
+  const rootTasks = sortedTasks.filter(t => !parentMap.has(t.id));
+  const rendered = new Set<string>();
+
+  const renderTask = (task: ProjectTaskItem, depth: number, isLastChild: boolean, parentDepths: number[]) => {
+    if (rendered.has(task.id)) return null;
+    rendered.add(task.id);
+    const config = STATUS_CONFIG[task.status] || STATUS_CONFIG.draft;
+    const hasInstructions = task.aiInstructions && (task.aiInstructions as TaskPlanInstructions).steps?.length > 0;
+    const isExpanded = expandedTaskId === task.id;
+    const children = childrenMap.get(task.id) || [];
+    const { blocked } = isTaskBlocked(task, allTasks);
+
+    return (
+      <div key={task.id} data-testid={`list-task-${task.id}`}>
+        <div
+          className={cn(
+            "group flex items-center gap-0 py-2.5 transition-colors",
+            isExpanded ? "bg-muted/20" : "hover:bg-muted/10"
+          )}
+        >
+          {depth > 0 && (
+            <div className="flex items-center shrink-0" style={{ width: `${depth * 24}px` }}>
+              {parentDepths.map((_, i) => (
+                <div key={i} className="w-6 flex justify-center shrink-0">
+                  {i < parentDepths.length - 1 ? (
+                    <div className="w-px h-full bg-border/40" />
+                  ) : null}
+                </div>
+              ))}
+              <div className="w-6 flex items-center justify-center shrink-0 relative">
+                <div className="absolute left-1/2 top-0 w-px h-1/2 bg-border/50" />
+                <div className="absolute left-1/2 top-1/2 w-3 h-px bg-border/50" />
+                {!isLastChild && (
+                  <div className="absolute left-1/2 top-1/2 w-px h-1/2 bg-border/50" />
+                )}
+              </div>
             </div>
+          )}
+
+          <div className="flex items-center flex-1 min-w-0 gap-2 px-2">
+            <StatusIcon status={task.status} />
+            <span className="text-sm font-medium truncate flex-1">{task.title}</span>
+
+            {blocked && (
+              <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-amber-500/20 bg-amber-500/10 text-amber-400 shrink-0">
+                Queued
+              </Badge>
+            )}
+
+            <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+              {task.status === "draft" && (
+                <button
+                  onClick={() => onPlan(task.id)}
+                  disabled={isPlanPending}
+                  className="text-purple-400 hover:text-purple-300 transition-colors"
+                  title="Generate AI plan"
+                  data-testid={`list-button-plan-${task.id}`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {task.status === "planned" && (
+                <button
+                  onClick={() => onStartBuild(task.id)}
+                  disabled={blocked}
+                  className={cn("transition-colors", blocked ? "text-muted-foreground" : "text-orange-400 hover:text-orange-300")}
+                  title={blocked ? "Blocked by dependencies" : "Start building"}
+                  data-testid={`list-button-build-${task.id}`}
+                >
+                  <Play className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {task.status === "building" && (
+                <button
+                  onClick={() => onUpdateStatus(task.id, "done")}
+                  className="text-emerald-400 hover:text-emerald-300 transition-colors"
+                  title="Mark done"
+                  data-testid={`list-button-done-${task.id}`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                onClick={() => onDelete(task.id)}
+                className="text-muted-foreground hover:text-red-400 transition-colors"
+                title="Delete"
+                data-testid={`list-button-delete-${task.id}`}
+              >
+                <Ban className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {hasInstructions && (
+              <button
+                onClick={() => onToggleExpand(task.id)}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                data-testid={`list-button-view-plan-${task.id}`}
+              >
+                <ExternalLink className="h-3 w-3" />
+                <span>View plan</span>
+              </button>
+            )}
+
+            <Badge
+              variant="outline"
+              className={cn("text-[10px] px-1.5 py-0 border shrink-0", config.bgColor, config.color)}
+            >
+              {config.label}
+            </Badge>
+          </div>
+        </div>
+
+        {isExpanded && hasInstructions && (
+          <div className="border-t border-border/30 bg-muted/10" style={{ paddingLeft: `${(depth * 24) + 16}px` }}>
+            <div className="p-3">
+              <InstructionsView
+                instructions={task.aiInstructions as TaskPlanInstructions}
+                taskId={task.id}
+                projectId={projectId}
+                editable={task.status === "planned" || task.status === "draft"}
+              />
+            </div>
+          </div>
+        )}
+
+        {children.length > 0 && children.map((childId, childIdx) => {
+          const childTask = sortedTasks.find(t => t.id === childId);
+          if (!childTask) return null;
+          return renderTask(
+            childTask,
+            depth + 1,
+            childIdx === children.length - 1,
+            [...parentDepths, depth]
           );
         })}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-3 flex-1 min-h-0">
+      <div className="rounded-lg border border-border/60 overflow-hidden divide-y divide-border/30 flex-1 overflow-y-auto" data-testid="task-list-view">
+        {rootTasks.map((task, idx) => renderTask(task, 0, idx === rootTasks.length - 1, []))}
+      </div>
+      <div className="flex items-center gap-1.5 px-1">
+        <Input
+          placeholder="Plan a new task…"
+          value={inlineTitle}
+          onChange={(e) => onInlineTitleChange(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && onInlineCreate()}
+          className="h-7 text-xs flex-1"
+          data-testid="list-input-add-task"
+        />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          onClick={onInlineCreate}
+          disabled={!inlineTitle.trim() || isCreatePending}
+          data-testid="list-button-add-task"
+        >
+          {isCreatePending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+        </Button>
       </div>
     </div>
   );
@@ -794,18 +1114,18 @@ function InstructionsView({ instructions, taskId, projectId, editable }: Instruc
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-5 text-[10px] gap-1 px-1.5"
+                  className="h-6 text-xs gap-1"
                   onClick={handleSave}
                   disabled={saveMutation.isPending}
                   data-testid="button-save-instructions"
                 >
-                  {saveMutation.isPending ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Save className="h-2.5 w-2.5" />}
+                  {saveMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
                   Save
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-5 text-[10px] px-1.5"
+                  className="h-6 text-xs"
                   onClick={handleCancel}
                   data-testid="button-cancel-edit"
                 >
@@ -816,11 +1136,11 @@ function InstructionsView({ instructions, taskId, projectId, editable }: Instruc
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-5 text-[10px] gap-1 px-1.5"
+                className="h-6 text-xs gap-1"
                 onClick={() => setIsEditing(true)}
                 data-testid="button-edit-instructions"
               >
-                <Pencil className="h-2.5 w-2.5" />
+                <Pencil className="h-3 w-3" />
                 Edit
               </Button>
             )}
@@ -832,28 +1152,28 @@ function InstructionsView({ instructions, taskId, projectId, editable }: Instruc
             <Textarea
               value={editSummary}
               onChange={(e) => setEditSummary(e.target.value)}
-              className="text-[10px] min-h-[30px] resize-none"
+              className="text-xs min-h-[40px] resize-none"
               placeholder="Summary"
               data-testid="input-edit-summary"
             />
             <Textarea
               value={editApproach}
               onChange={(e) => setEditApproach(e.target.value)}
-              className="text-[10px] min-h-[30px] resize-none"
+              className="text-xs min-h-[40px] resize-none"
               placeholder="Approach"
               data-testid="input-edit-approach"
             />
           </>
         ) : (
           <>
-            <p className="text-[10px] font-medium leading-tight">{instructions.summary}</p>
-            <p className="text-[10px] text-muted-foreground leading-tight">{instructions.approach}</p>
+            <p className="text-xs font-medium">{instructions.summary}</p>
+            <p className="text-xs text-muted-foreground">{instructions.approach}</p>
           </>
         )}
 
         {instructions.estimatedComplexity && (
-          <Badge variant="outline" className="text-[9px] px-1 py-0">
-            {instructions.estimatedComplexity}
+          <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+            {instructions.estimatedComplexity} complexity
           </Badge>
         )}
       </div>
@@ -862,25 +1182,25 @@ function InstructionsView({ instructions, taskId, projectId, editable }: Instruc
         <div>
           <button
             onClick={() => setShowSteps(!showSteps)}
-            className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors mb-1"
+            className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors mb-1.5"
             data-testid="button-toggle-steps"
           >
-            {showSteps ? <ChevronDown className="h-2.5 w-2.5" /> : <ChevronRight className="h-2.5 w-2.5" />}
+            {showSteps ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
             {instructions.steps.length} step{instructions.steps.length !== 1 ? "s" : ""}
           </button>
 
           {showSteps && (
-            <div className="space-y-1 ml-1">
+            <div className="space-y-1.5 ml-1">
               {instructions.steps.map((step, i) => (
-                <div key={i} className="flex gap-1.5 text-[10px]" data-testid={`step-${i}`}>
-                  <span className="text-muted-foreground shrink-0 w-3 text-right">{step.order}.</span>
+                <div key={i} className="flex gap-2 text-xs" data-testid={`step-${i}`}>
+                  <span className="text-muted-foreground shrink-0 w-4 text-right">{step.order}.</span>
                   <div className="flex-1 min-w-0">
-                    <span className="font-medium leading-tight">{step.title}</span>
-                    <p className="text-muted-foreground mt-0.5 leading-tight">{step.description}</p>
+                    <span className="font-medium">{step.title}</span>
+                    <p className="text-muted-foreground mt-0.5">{step.description}</p>
                     {step.fileTargets.length > 0 && (
-                      <div className="flex flex-wrap gap-0.5 mt-0.5">
+                      <div className="flex flex-wrap gap-1 mt-1">
                         {step.fileTargets.map((f, j) => (
-                          <code key={j} className="text-[9px] bg-muted px-0.5 py-0 rounded">{f}</code>
+                          <code key={j} className="text-[10px] bg-muted px-1 py-0.5 rounded">{f}</code>
                         ))}
                       </div>
                     )}
@@ -893,12 +1213,12 @@ function InstructionsView({ instructions, taskId, projectId, editable }: Instruc
       )}
 
       {instructions.acceptanceCriteria.length > 0 && (
-        <div className="space-y-0.5">
-          <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-wider">Acceptance Criteria</span>
+        <div className="space-y-1">
+          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Acceptance Criteria</span>
           <ul className="space-y-0.5">
             {instructions.acceptanceCriteria.map((c, i) => (
-              <li key={i} className="flex items-start gap-1 text-[10px] text-muted-foreground">
-                <ArrowRight className="h-2.5 w-2.5 shrink-0 mt-0.5" />
+              <li key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                <ArrowRight className="h-3 w-3 shrink-0 mt-0.5" />
                 {c}
               </li>
             ))}

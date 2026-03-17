@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles, MoreHorizontal, ChevronUp, ChevronDown, Search, ClipboardList, PenTool } from "lucide-react";
+import { Hammer, FolderTree, Database, TestTube, ListChecks, Activity, Brain, GitBranch, ImageIcon, Zap, WifiOff, BarChart3, Workflow, Library, GitCompare, AlertCircle, Share2, Sparkles, MoreHorizontal, ChevronUp, ChevronDown, Search, ClipboardList, PenTool, Shield } from "lucide-react";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 interface BarItem {
@@ -21,6 +21,7 @@ const ESSENTIAL_ITEMS: BarItem[] = [
   { key: "files", icon: FolderTree, label: "Files", panelKey: "showFileExplorer", stateKey: "showFileExplorer", feature: "file-explorer" },
   { key: "versions", icon: GitCompare, label: "Versions", panelKey: "showVersionHistory", stateKey: "showVersionHistory" },
   { key: "errors", icon: AlertCircle, label: "Errors", panelKey: "showErrorRecovery", stateKey: "showErrorRecovery" },
+  { key: "security", icon: Shield, label: "Security", panelKey: "showSecurityPanel", stateKey: "showSecurityPanel" },
   { key: "canvas", icon: PenTool, label: "Design Canvas", panelKey: "showDesignCanvas", stateKey: "showDesignCanvas" },
   { key: "share", icon: Share2, label: "Share / Export", panelKey: "showShareDialog", stateKey: "", action: "set" },
 ];
@@ -70,6 +71,7 @@ export function ActivityBar() {
     showErrorRecovery: w.panels.showErrorRecovery,
     showTaskBoard: w.panels.showTaskBoard,
     showDesignCanvas: w.panels.showDesignCanvas,
+    showSecurityPanel: w.panels.showSecurityPanel,
   };
 
   const getActive = (stateKey: string): boolean => {

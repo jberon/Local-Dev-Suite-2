@@ -22,6 +22,7 @@ interface HomePanelsState {
   showShareDialog: boolean;
   showTaskBoard: boolean;
   showDesignCanvas: boolean;
+  showSecurityPanel: boolean;
 }
 
 interface HomePanelsContextValue extends HomePanelsState {
@@ -57,6 +58,7 @@ const initialState: HomePanelsState = {
   showShareDialog: false,
   showTaskBoard: false,
   showDesignCanvas: false,
+  showSecurityPanel: false,
 };
 
 function homePanelsReducer(state: HomePanelsState, action: HomePanelsAction): HomePanelsState {

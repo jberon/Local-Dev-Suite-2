@@ -6,7 +6,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList, PenTool } from "lucide-react";
+import { FolderTree, Database, Brain, TestTube, Router, Layers, Library, GitCompare, AlertCircle, ClipboardList, PenTool, Shield } from "lucide-react";
 import { FileExplorer } from "@/components/file-explorer";
 import { DatabasePanel } from "@/components/database-panel";
 import { AIInsightsPanel } from "@/components/ai-insights-panel";
@@ -23,6 +23,7 @@ import { ErrorRecoveryPanel } from "@/components/error-recovery-panel";
 import { ShareProjectDialog } from "@/components/share-project-dialog";
 import { TaskBoardPanel } from "@/components/task-board-panel";
 import { DesignCanvas } from "@/components/design-canvas/design-canvas";
+import { SecurityPanel } from "@/components/security-panel";
 import { useWorkspace } from "@/contexts/workspace-context";
 
 const MemoizedFileExplorer = memo(FileExplorer);
@@ -90,6 +91,7 @@ export function SidePanels() {
     showShareDialog,
     showTaskBoard,
     showDesignCanvas,
+    showSecurityPanel,
   } = w.panels;
 
   return (
@@ -298,6 +300,22 @@ export function SidePanels() {
               <div className="flex flex-col items-center justify-center py-10 text-center">
                 <PenTool className="h-8 w-8 text-muted-foreground/40 mb-3" />
                 <p className="text-sm text-muted-foreground">Select a project to open the design canvas</p>
+              </div>
+            )}
+          </PanelBody>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showSecurityPanel} onOpenChange={(v) => setPanel('showSecurityPanel', v)}>
+        <SheetContent side="right" className="w-[500px] sm:max-w-[500px] p-0">
+          <PanelHeader icon={Shield} title="Security Scanner" description="Scan generated code for security vulnerabilities" />
+          <PanelBody className="p-4">
+            {activeProjectId ? (
+              <SecurityPanel projectId={activeProjectId} />
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <Shield className="h-8 w-8 text-muted-foreground/40 mb-3" />
+                <p className="text-sm text-muted-foreground">Select a project to scan for security issues</p>
               </div>
             )}
           </PanelBody>

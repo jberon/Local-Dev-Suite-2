@@ -7,6 +7,7 @@ import { runImportDependencyResolution } from "./code-quality/import-pass";
 import { runCodeCompleteness } from "./code-quality/completeness-pass";
 import { runCommonLLMMistakes } from "./code-quality/llm-cleanup-pass";
 import { runUIQualityPass } from "./code-quality/ui-quality-pass";
+import { runSecurityPass } from "./code-quality/security-pass";
 
 export type { Issue, PassResult, QualityReport, AnalyzeOptions } from "./code-quality/types";
 
@@ -108,6 +109,12 @@ class CodeQualityPipelineService extends BaseService implements PressureReliefCa
     currentCode = afterPass6;
     passResults.push(this.buildPassResult("UI Quality", issues6, pass6Start));
 
+    const pass7Start = Date.now();
+    const { code: afterPass7, issues: issues7 } =
+      runSecurityPass(currentCode);
+    currentCode = afterPass7;
+    passResults.push(this.buildPassResult("Security", issues7, pass7Start));
+
     const allIssues = [
       ...issues1,
       ...issues2,
@@ -115,6 +122,7 @@ class CodeQualityPipelineService extends BaseService implements PressureReliefCa
       ...issues4,
       ...issues5,
       ...issues6,
+      ...issues7,
     ];
     const totalFound = allIssues.length;
     const totalFixed = allIssues.filter((i) => i.fixed).length;

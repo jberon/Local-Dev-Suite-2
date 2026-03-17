@@ -6,3 +6,4 @@ export * from "./features";
 export * from "./business-hub";
 export * from "./knowledge-base";
 export * from "./component-memory";
+export * from "./security";

@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { logger } from "./lib/logger";
-import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns, projectTasks, projectSnapshots } from "@shared/schema";
-import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry, ProjectTask, InsertProjectTask, ProjectSnapshot, FileDiff, SnapshotTrigger } from "@shared/schema";
+import { projects, projectVersions, promptTemplates, designPresets, componentEntries, shareTokens, importJobs, codeReviews, businessHubs, businessHubActivities, businessHubDeliverables, businessHubGoals, knowledgeBases, kbResearchEntries, autofixHistory, learnedErrorPatterns, projectTasks, projectSnapshots, securityFindings } from "@shared/schema";
+import type { Project, Message, InsertProject, DataModel, GeneratedFile, ValidationResult, ProjectVersion, Plan, PromptTemplate, DesignPreset, ComponentEntry, ShareToken, ImportJob, CodeReview, ReviewFinding, BusinessHub, InsertBusinessHub, HubActivity, InsertHubActivity, HubDeliverable, InsertHubDeliverable, HubGoal, InsertHubGoal, KnowledgeBase, InsertKnowledgeBase, KBResearchEntry, InsertKBResearchEntry, AutofixHistoryEntry, InsertAutofixHistoryEntry, ProjectTask, InsertProjectTask, ProjectSnapshot, FileDiff, SnapshotTrigger, SecurityFinding, InsertSecurityFinding } from "@shared/schema";
 import { eq, desc, sql, and, isNull, gt, lt } from "drizzle-orm";
 import { randomUUID, randomBytes } from "crypto";
 
@@ -93,6 +93,11 @@ export interface IStorage {
   createProjectSnapshot(data: { projectId: string; label: string; trigger: SnapshotTrigger; fileDiff: FileDiff }): Promise<ProjectSnapshot>;
   deleteProjectSnapshot(id: string): Promise<boolean>;
   deleteProjectSnapshotsBefore(projectId: string, cutoffTimestamp: number): Promise<number>;
+
+  getSecurityFindings(projectId: string): Promise<SecurityFinding[]>;
+  createSecurityFinding(data: InsertSecurityFinding): Promise<SecurityFinding>;
+  dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined>;
+  clearSecurityFindings(projectId: string): Promise<number>;
 }
 
 function dbToProject(row: typeof projects.$inferSelect): Project {
@@ -632,6 +637,55 @@ export class MemoryStorage implements IStorage {
     for (const [id, s] of this.memSnapshots) {
       if (s.projectId === projectId && s.createdAt < cutoffTimestamp) {
         this.memSnapshots.delete(id);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private memSecurityFindings: Map<string, SecurityFinding> = new Map();
+
+  async getSecurityFindings(projectId: string): Promise<SecurityFinding[]> {
+    return Array.from(this.memSecurityFindings.values())
+      .filter(f => f.projectId === projectId)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async createSecurityFinding(data: InsertSecurityFinding): Promise<SecurityFinding> {
+    const id = randomUUID();
+    const finding: SecurityFinding = {
+      id,
+      projectId: data.projectId,
+      ruleId: data.ruleId,
+      severity: data.severity as SecurityFinding["severity"],
+      category: data.category as SecurityFinding["category"],
+      title: data.title,
+      description: data.description,
+      filePath: data.filePath || null,
+      line: data.line || null,
+      snippet: data.snippet || null,
+      suggestedFix: data.suggestedFix || null,
+      dismissed: data.dismissed ?? false,
+      dismissedAt: null,
+      createdAt: Date.now(),
+    };
+    this.memSecurityFindings.set(id, finding);
+    return finding;
+  }
+
+  async dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined> {
+    const finding = this.memSecurityFindings.get(id);
+    if (!finding) return undefined;
+    finding.dismissed = true;
+    finding.dismissedAt = Date.now();
+    return finding;
+  }
+
+  async clearSecurityFindings(projectId: string): Promise<number> {
+    let count = 0;
+    for (const [id, f] of this.memSecurityFindings) {
+      if (f.projectId === projectId) {
+        this.memSecurityFindings.delete(id);
         count++;
       }
     }
@@ -1540,6 +1594,96 @@ export class DatabaseStorage implements IStorage {
   async deleteProjectSnapshotsBefore(projectId: string, cutoffTimestamp: number): Promise<number> {
     const result = await db!.delete(projectSnapshots)
       .where(and(eq(projectSnapshots.projectId, projectId), lt(projectSnapshots.createdAt, cutoffTimestamp)))
+      .returning();
+    return result.length;
+  }
+
+  async getSecurityFindings(projectId: string): Promise<SecurityFinding[]> {
+    const rows = await db!.select().from(securityFindings)
+      .where(eq(securityFindings.projectId, projectId))
+      .orderBy(desc(securityFindings.createdAt));
+    return rows.map(r => ({
+      id: r.id,
+      projectId: r.projectId,
+      ruleId: r.ruleId,
+      severity: r.severity as SecurityFinding["severity"],
+      category: r.category as SecurityFinding["category"],
+      title: r.title,
+      description: r.description,
+      filePath: r.filePath || null,
+      line: r.line || null,
+      snippet: r.snippet || null,
+      suggestedFix: r.suggestedFix || null,
+      dismissed: r.dismissed,
+      dismissedAt: r.dismissedAt || null,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async createSecurityFinding(data: InsertSecurityFinding): Promise<SecurityFinding> {
+    const id = randomUUID();
+    const now = Date.now();
+    const [row] = await db!.insert(securityFindings).values({
+      id,
+      projectId: data.projectId,
+      ruleId: data.ruleId,
+      severity: data.severity,
+      category: data.category,
+      title: data.title,
+      description: data.description,
+      filePath: data.filePath || null,
+      line: data.line || null,
+      snippet: data.snippet || null,
+      suggestedFix: data.suggestedFix || null,
+      dismissed: data.dismissed ?? false,
+      createdAt: now,
+    }).returning();
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      ruleId: row.ruleId,
+      severity: row.severity as SecurityFinding["severity"],
+      category: row.category as SecurityFinding["category"],
+      title: row.title,
+      description: row.description,
+      filePath: row.filePath || null,
+      line: row.line || null,
+      snippet: row.snippet || null,
+      suggestedFix: row.suggestedFix || null,
+      dismissed: row.dismissed,
+      dismissedAt: row.dismissedAt || null,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async dismissSecurityFinding(id: string): Promise<SecurityFinding | undefined> {
+    const now = Date.now();
+    const [row] = await db!.update(securityFindings)
+      .set({ dismissed: true, dismissedAt: now })
+      .where(eq(securityFindings.id, id))
+      .returning();
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      ruleId: row.ruleId,
+      severity: row.severity as SecurityFinding["severity"],
+      category: row.category as SecurityFinding["category"],
+      title: row.title,
+      description: row.description,
+      filePath: row.filePath || null,
+      line: row.line || null,
+      snippet: row.snippet || null,
+      suggestedFix: row.suggestedFix || null,
+      dismissed: row.dismissed,
+      dismissedAt: row.dismissedAt || null,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async clearSecurityFindings(projectId: string): Promise<number> {
+    const result = await db!.delete(securityFindings)
+      .where(eq(securityFindings.projectId, projectId))
       .returning();
     return result.length;
   }

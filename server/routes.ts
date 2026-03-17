@@ -42,6 +42,7 @@ import componentMemoryRoutes from "./routes/component-memory";
 import taskPlannerRoutes from "./routes/task-planner";
 import deployRoutes from "./routes/deploy";
 import designCanvasRoutes from "./routes/design-canvas";
+import securityRoutes from "./routes/security";
 import { apiRateLimiter } from "./middleware/rate-limit";
 import { correlationIdMiddleware } from "./lib/correlation-id";
 import { requestMetrics } from "./middleware/request-metrics";
@@ -204,6 +205,9 @@ export async function registerRoutes(
   app.use("/api/git", apiRateLimiter, gitPublishingRoutes);
   app.use("/api/deploy", apiRateLimiter, deployRoutes);
   app.use("/api/projects", apiRateLimiter, designCanvasRoutes);
+
+  // --- Security Scanner ---
+  app.use("/api/projects", apiRateLimiter, securityRoutes);
 
   // --- Component Memory ---
   app.use("/api/component-memory", apiRateLimiter, componentMemoryRoutes);

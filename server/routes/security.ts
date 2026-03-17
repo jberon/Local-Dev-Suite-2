@@ -1,0 +1,83 @@
+import { Router } from "express";
+import { storage } from "../storage";
+import { securityScannerService } from "../services/security-scanner.service";
+
+const router = Router();
+
+router.post("/:projectId/security/scan", async (req, res) => {
+  const { projectId } = req.params;
+  const project = await storage.getProject(projectId);
+  if (!project) {
+    res.status(404).json({ error: "Project not found" });
+    return;
+  }
+
+  const files = project.generatedFiles && project.generatedFiles.length > 0
+    ? project.generatedFiles.map(f => ({ path: f.path, content: f.content }))
+    : project.generatedCode
+      ? [{ path: "app.tsx", content: project.generatedCode }]
+      : [];
+
+  await storage.clearSecurityFindings(projectId);
+
+  if (files.length === 0) {
+    res.json({
+      projectId,
+      findings: [],
+      scannedAt: Date.now(),
+      scannedFiles: 0,
+      totalIssues: 0,
+      criticalCount: 0,
+      highCount: 0,
+      mediumCount: 0,
+      lowCount: 0,
+    });
+    return;
+  }
+
+  const result = securityScannerService.scanFiles(projectId, files);
+
+  for (const finding of result.findings) {
+    await storage.createSecurityFinding({
+      projectId: finding.projectId,
+      ruleId: finding.ruleId,
+      severity: finding.severity,
+      category: finding.category,
+      title: finding.title,
+      description: finding.description,
+      filePath: finding.filePath || undefined,
+      line: finding.line || undefined,
+      snippet: finding.snippet || undefined,
+      suggestedFix: finding.suggestedFix || undefined,
+      dismissed: false,
+    });
+  }
+
+  const persisted = await storage.getSecurityFindings(projectId);
+  res.json({
+    ...result,
+    findings: persisted,
+  });
+});
+
+router.get("/:projectId/security/findings", async (req, res) => {
+  const { projectId } = req.params;
+  const findings = await storage.getSecurityFindings(projectId);
+  res.json(findings);
+});
+
+router.patch("/:projectId/security/findings/:findingId/dismiss", async (req, res) => {
+  const { projectId, findingId } = req.params;
+  const updated = await storage.dismissSecurityFinding(findingId);
+  if (!updated || updated.projectId !== projectId) {
+    res.status(404).json({ error: "Finding not found" });
+    return;
+  }
+  res.json(updated);
+});
+
+router.get("/security/rules", (_req, res) => {
+  res.json(securityScannerService.getRules());
+});
+
+export default router;
